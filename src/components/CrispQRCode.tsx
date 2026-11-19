@@ -1,0 +1,75 @@
+import { useEffect, useState } from 'react'
+import QRCode from 'qrcode'
+
+interface Props {
+  payload: string
+  className?: string
+}
+
+/**
+ * Renders a crisp vector SVG QR code.
+ * - Pure vector with shape-rendering="crispEdges"
+ * - Black modules (#000000) on pure white (#FFFFFF)
+ * - 4-module quiet zone (margin: 4)
+ * - Error correction level M (optimal density for screen scanning)
+ * - No CSS blur, no bitmap scaling artifacts
+ */
+export function CrispQRCode({ payload, className = '' }: Props) {
+  const [svgMarkup, setSvgMarkup] = useState<string>('')
+
+  useEffect(() => {
+    let isCurrent = true
+    QRCode.toString(payload, {
+      type: 'svg',
+      errorCorrectionLevel: 'M',
+      margin: 4,
+      color: {
+        dark: '#000000',
+        light: '#FFFFFF',
+      },
+    })
+      .then((svg) => {
+        if (!isCurrent) return
+        let cleanSvg = svg
+        // Guarantee shape-rendering="crispEdges" is explicitly set
+        if (!cleanSvg.includes('shape-rendering="crispEdges"')) {
+          cleanSvg = cleanSvg.replace('<svg ', '<svg shape-rendering="crispEdges" ')
+        }
+        // Scale responsively via viewBox
+        cleanSvg = cleanSvg.replace(/width="[^"]*"/, 'width="100%"')
+        cleanSvg = cleanSvg.replace(/height="[^"]*"/, 'height="100%"')
+        setSvgMarkup(cleanSvg)
+      })
+      .catch((err) => {
+        console.error('Failed to generate SVG QR:', err)
+      })
+
+    return () => {
+      isCurrent = false
+    }
+  }, [payload])
+
+  if (!svgMarkup) {
+    return (
+      <div
+        className={`flex items-center justify-center bg-white aspect-square ${className}`}
+      >
+        <span className="material-symbols-rounded animate-spin text-3xl text-primary-600">
+          progress_activity
+        </span>
+      </div>
+    )
+  }
+
+  return (
+    <div
+      className={`bg-white select-none pointer-events-none [&>svg]:w-full [&>svg]:h-full [&>svg]:block ${className}`}
+      dangerouslySetInnerHTML={{ __html: svgMarkup }}
+      style={{
+        WebkitTouchCallout: 'none',
+        WebkitUserSelect: 'none',
+        userSelect: 'none',
+      }}
+    />
+  )
+}

@@ -40,39 +40,3 @@
     @apply fixed inset-x-0 bottom-0 z-50 rounded-t-3xl bg-white shadow-bottom-sheet animate-slide-up;
   }
 }
-
-@media print {
-  @page {
-    size: 50mm 30mm;
-    margin: 0;
-  }
-
-  body * {
-    visibility: hidden;
-  }
-
-  #print-area,
-  #print-area * {
-    visibility: visible;
-  }
-
-  #print-area {
-    position: fixed;
-    top: 0;
-    left: 0;
-    width: 50mm;
-    height: 30mm;
-    page-break-after: always;
-  }
-
-  .print-label {
-    page-break-after: always;
-    width: 50mm;
-    height: 30mm;
-    overflow: hidden;
-  }
-
-  .print-label:last-child {
-    page-break-after: avoid;
-  }
-}
