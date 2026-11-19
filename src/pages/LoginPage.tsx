@@ -8,8 +8,6 @@ import { LinearBarcode } from '../components/LinearBarcode'
 
 const PREFIX = 'PRINTEC-ACCESS:v1:'
 const ADMIN_BARCODE = 'AdminWarehouse123'
-const ADMIN_INTENT_KEY = 'printec_admin_intent'
-const ADMIN_AUTHORIZED_KEY = 'printec_admin_authorized'
 const MAX_FAILED_ATTEMPTS = 5
 const LOCKOUT_SECONDS = 60
 
@@ -24,29 +22,16 @@ export function LoginPage() {
   const [lockoutRemaining, setLockoutRemaining] = useState<number>(0)
   const [isCameraActive, setIsCameraActive] = useState(false)
   const [cameraError, setCameraError] = useState<string | null>(null)
-  const [adminScanned, setAdminScanned] = useState(false)
 
   const hardwareInputRef = useRef<HTMLInputElement>(null)
   const lastScanTimeRef = useRef<number>(0)
   const lastScanCodeRef = useRef<string>('')
   const html5QrCodeRef = useRef<Html5Qrcode | null>(null)
 
-  // Redirect if already logged in; admin authorization is remembered after the first scan
+  // Redirect if already logged in; keep this page open for admin barcode scans
   useEffect(() => {
     if (!session) return
-    if (new URLSearchParams(location.search).has('admin')) {
-      if (localStorage.getItem(ADMIN_AUTHORIZED_KEY) === '1') {
-        navigate('/admin', { replace: true })
-      }
-      return
-    }
-
-    if (localStorage.getItem(ADMIN_INTENT_KEY) === '1') {
-      localStorage.removeItem(ADMIN_INTENT_KEY)
-      localStorage.setItem(ADMIN_AUTHORIZED_KEY, '1')
-      navigate('/admin', { replace: true })
-      return
-    }
+    if (new URLSearchParams(location.search).has('admin')) return
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const from = (location.state as any)?.from?.pathname || '/'
@@ -102,14 +87,8 @@ export function LoginPage() {
       lastScanCodeRef.current = trimmed
 
       if (trimmed === ADMIN_BARCODE) {
-        setAdminScanned(true)
         setErrorMessage(null)
-        localStorage.setItem(ADMIN_INTENT_KEY, '1')
-        if (session) {
-          localStorage.removeItem(ADMIN_INTENT_KEY)
-          localStorage.setItem(ADMIN_AUTHORIZED_KEY, '1')
-          navigate('/admin', { replace: true })
-        }
+        navigate('/admin', { replace: true, state: { adminScan: true } })
         return
       }
 
@@ -166,7 +145,7 @@ export function LoginPage() {
         }
       }
     },
-    [failedCount, lockoutRemaining, isLoading, session, navigate]
+    [failedCount, lockoutRemaining, isLoading, navigate]
   )
 
   // Start Camera scanner
@@ -270,13 +249,6 @@ export function LoginPage() {
           <div className="mt-4 w-full rounded-xl bg-danger-light p-3 text-xs font-semibold text-danger flex items-center justify-center gap-1.5">
             <span className="material-symbols-rounded text-base">error</span>
             <span>{errorMessage}</span>
-          </div>
-        )}
-
-        {/* Admin barcode confirmation */}
-        {adminScanned && (
-          <div className="mt-4 w-full rounded-xl bg-primary-50 p-3 text-center text-xs font-semibold text-primary-700">
-            AdminWarehouse123 — scan QR akses untuk membuka halaman admin.
           </div>
         )}
 

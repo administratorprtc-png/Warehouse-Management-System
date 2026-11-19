@@ -48,14 +48,7 @@ export default function App() {
               </ProtectedRoute>
             }
           />
-          <Route
-            path="/admin"
-            element={
-              <ProtectedRoute>
-                <AdminPage />
-              </ProtectedRoute>
-            }
-          />
+          <Route path="/admin" element={<AdminPage />} />
 
           {/* Fallback */}
           <Route path="*" element={<Navigate to="/" replace />} />

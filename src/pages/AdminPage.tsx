@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import {
   getAllItems,
   getAllLocators,
@@ -19,10 +19,10 @@ type EditState =
   | { kind: 'item'; id: string; item_name: string; qty: string; unique_id: string }
 
 const ADMIN_BARCODE = 'AdminWarehouse123'
-const ADMIN_AUTHORIZED_KEY = 'printec_admin_authorized'
 
 export function AdminPage() {
   const navigate = useNavigate()
+  const location = useLocation()
   const [locators, setLocators] = useState<Locator[]>([])
   const [items, setItems] = useState<AdminItem[]>([])
   const [isLoading, setIsLoading] = useState(true)
@@ -48,12 +48,13 @@ export function AdminPage() {
   }, [])
 
   useEffect(() => {
-    if (localStorage.getItem(ADMIN_AUTHORIZED_KEY) !== '1') {
+    const scanState = location.state as { adminScan?: boolean } | null
+    if (scanState?.adminScan !== true) {
       navigate('/masuk?admin=1', { replace: true })
       return
     }
     load()
-  }, [navigate, load])
+  }, [navigate, location, load])
 
   const notify = (message: string) => {
     setNotice(message)
