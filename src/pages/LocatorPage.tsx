@@ -5,7 +5,6 @@ import {
   getLocatorById,
   getItemsByLocator,
   createItem,
-  updateItemQty,
   softDeleteItem,
   restoreItem,
   findItemByUniqueId,
@@ -15,7 +14,6 @@ import {
 import { parseScan, type ParsedScan } from '../lib/parser'
 import { useOnlineStatus } from '../hooks/useOnlineStatus'
 import { exportToExcel } from '../lib/exportExcel'
-import { EditQtyModal } from '../components/EditQtyModal'
 import { playSuccessBeep, playDuplicateBuzz, playErrorTone } from '../lib/audio'
 
 interface PendingScan {
@@ -66,15 +64,9 @@ export function LocatorPage() {
     }
   })
 
-  // Edit Qty Modal
-  const [editingItem, setEditingItem] = useState<Item | null>(null)
-
   // Undo soft delete state
   const [deletedUndoItem, setDeletedUndoItem] = useState<Item | null>(null)
   const undoTimerRef = useRef<NodeJS.Timeout | null>(null)
-
-  // Static checkbox states (UI only, per spec)
-  const [checkedIds, setCheckedIds] = useState<Record<string, boolean>>({})
 
   // Sync pendingQueue to localStorage
   useEffect(() => {
@@ -120,10 +112,10 @@ export function LocatorPage() {
 
   // Keep input focused for continuous hardware scanning
   useEffect(() => {
-    if (!isCameraActive && !editingItem) {
+    if (!isCameraActive) {
       scanInputRef.current?.focus()
     }
-  }, [isCameraActive, editingItem, items])
+  }, [isCameraActive, items])
 
   // Handle item scan execution
   const processScan = async (rawInput: string) => {
@@ -327,12 +319,6 @@ export function LocatorPage() {
     }
   }
 
-  // Save updated Qty
-  const handleSaveQty = async (item: Item, newQty: number) => {
-    const updated = await updateItemQty(item.id, newQty)
-    setItems((prev) => prev.map((i) => (i.id === updated.id ? updated : i)))
-  }
-
   // Excel Export for this folder
   const handleExportFolder = async () => {
     if (!id || !locator) return
@@ -342,12 +328,6 @@ export function LocatorPage() {
       alert(err?.message || 'Gagal mengekspor data lokator ini.')
     }
   }
-
-  // Compute summary totals from real data
-  const totalItemCount = items.length
-  const totalQtySum = useMemo(() => {
-    return items.reduce((sum, item) => sum + (item.qty || 0), 0)
-  }, [items])
 
   if (isLoading) {
     return (
@@ -421,17 +401,6 @@ export function LocatorPage() {
             <span className="material-symbols-rounded text-lg text-success">
               table_view
             </span>
-          </button>
-
-          {/* QR Generator Link */}
-          <button
-            type="button"
-            onClick={() => navigate(`/lokator/${locator.id}/qr`)}
-            title="Cetak / Buat Label QR"
-            className="flex h-10 items-center gap-1.5 rounded-xl bg-primary-50 px-3 text-xs font-bold text-primary-700 active:scale-95 border border-primary-200"
-          >
-            <span className="material-symbols-rounded text-lg">qr_code_2</span>
-            <span>Label QR</span>
           </button>
         </div>
       </header>
@@ -600,9 +569,6 @@ export function LocatorPage() {
           <h2 className="text-xs font-bold uppercase tracking-wider text-ink-secondary">
             Daftar Item ({items.length})
           </h2>
-          <span className="text-xs text-ink-muted">
-            Tap qty untuk mengubah
-          </span>
         </div>
 
         {items.length === 0 ? (
@@ -619,7 +585,6 @@ export function LocatorPage() {
           <div className="space-y-2.5">
             {items.map((item) => {
               const isJustAdded = item.id === justAddedId
-              const isChecked = !!checkedIds[item.id]
 
               return (
                 <div
@@ -628,30 +593,7 @@ export function LocatorPage() {
                     isJustAdded ? 'animate-flash-green' : ''
                   }`}
                 >
-                  {/* Left: Static circle checkbox (UI visual only, per spec) */}
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setCheckedIds((prev) => ({
-                        ...prev,
-                        [item.id]: !prev[item.id],
-                      }))
-                    }
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 border-border text-primary-600 hover:border-primary-500 active:scale-90"
-                    title="Tandai item"
-                  >
-                    {isChecked ? (
-                      <span className="material-symbols-rounded text-2xl text-primary-600">
-                        check_circle
-                      </span>
-                    ) : (
-                      <span className="material-symbols-rounded text-xl text-ink-muted">
-                        radio_button_unchecked
-                      </span>
-                    )}
-                  </button>
-
-                  {/* Middle: Details */}
+                  {/* Details */}
                   <div className="flex-1 min-w-0">
                     <h3 className="font-semibold text-sm text-ink truncate">
                       {item.item_name}
@@ -661,19 +603,14 @@ export function LocatorPage() {
                     </p>
                   </div>
 
-                  {/* Right: Qty pill (tap to edit) + Delete button */}
+                  {/* Right: Qty + Delete button */}
                   <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => setEditingItem(item)}
-                      title="Klik untuk mengubah jumlah (Qty)"
-                      className="flex items-center gap-1 rounded-xl bg-primary-50 px-2.5 py-1.5 text-xs font-bold text-primary-700 border border-primary-200 active:scale-95"
-                    >
+                    <span className="flex items-center gap-1 rounded-xl bg-primary-50 px-2.5 py-1.5 text-xs font-bold text-primary-700 border border-primary-200">
                       <span className="text-[10px] uppercase font-normal text-primary-500">
                         Qty:
                       </span>
                       <span>{item.qty}</span>
-                    </button>
+                    </span>
 
                     <button
                       type="button"
@@ -693,50 +630,22 @@ export function LocatorPage() {
         )}
       </main>
 
-      {/* Fixed Sticky Footer Summary & Done Button */}
-      <footer className="fixed bottom-0 inset-x-0 z-30 border-t border-border bg-white px-4 py-3 shadow-lg flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div>
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted block">
-              Total Item
-            </span>
-            <span className="font-mono text-base font-bold text-ink">
-              {totalItemCount}
-            </span>
-          </div>
-
-          <div className="h-7 w-px bg-border" />
-
-          <div>
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted block">
-              Total Qty
-            </span>
-            <span className="font-mono text-base font-bold text-primary-700">
-              {totalQtySum}
-            </span>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2">
-          {/* Selesai Button: per spec, just navigates back to Home */}
-          <button
-            type="button"
-            onClick={() => navigate('/')}
-            className="btn-primary !py-2.5 !px-5 !min-h-[44px] text-xs"
-          >
-            <span className="material-symbols-rounded text-base">check</span>
-            Selesai
-          </button>
-        </div>
+      {/* Fixed Bottom Label QR Button */}
+      <footer className="fixed bottom-0 inset-x-0 z-30 border-t border-border bg-white px-4 py-3 shadow-lg">
+        <button
+          type="button"
+          disabled={items.length === 0}
+          onClick={() =>
+            navigate(`/lokator/${locator.id}/qr`, {
+              state: { items, locatorCode: locator.code },
+            })
+          }
+          className="btn-primary w-full"
+        >
+          <span className="material-symbols-rounded text-lg">qr_code_2</span>
+          Label QR
+        </button>
       </footer>
-
-      {/* Edit Qty Modal */}
-      <EditQtyModal
-        item={editingItem}
-        isOpen={!!editingItem}
-        onClose={() => setEditingItem(null)}
-        onSave={handleSaveQty}
-      />
     </div>
   )
 }

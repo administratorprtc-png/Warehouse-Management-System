@@ -1,126 +1,276 @@
-import { useNavigate, useParams } from 'react-router-dom'
+import { useCallback, useEffect, useRef, useState, type TouchEvent } from 'react'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { CrispQRCode } from '../components/CrispQRCode'
+import { getItemsByLocator, getLocatorById, type Item } from '../lib/api'
+import { formatScan } from '../lib/parser'
 
-// Step 1: Hardcoded test payload per spec instructions
-const TEST_ITEM = {
-  locatorCode: 'LOK-D1-L1',
-  itemName: 'JRY61-MA10',
-  qty: 500,
-  uniqueId: 'NER-WH26102300280084',
-  payload: 'JRY61-MA10.500.NER-WH26102300280084',
+interface GalleryState {
+  items: Item[]
+  locatorCode: string
 }
 
 export function QRPage() {
-  const navigate = useNavigate()
   const { id } = useParams<{ id: string }>()
+  const navigate = useNavigate()
+  const location = useLocation()
+  const snapshot = location.state as GalleryState | null
+
+  const [items, setItems] = useState<Item[]>(snapshot?.items ?? [])
+  const [locatorCode, setLocatorCode] = useState(snapshot?.locatorCode ?? '')
+  const [isLoading, setIsLoading] = useState(!snapshot?.items)
+  const [error, setError] = useState<string | null>(null)
+
+  const scrollerRef = useRef<HTMLDivElement>(null)
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null)
+  const targetIndexRef = useRef(0)
+  const scrollSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useEffect(() => {
+    if (snapshot?.items) return
+    let isCurrent = true
+
+    async function load() {
+      if (!id) return
+      try {
+        const [locator, list] = await Promise.all([
+          getLocatorById(id),
+          getItemsByLocator(id),
+        ])
+        if (!isCurrent) return
+        if (!locator) {
+          setError('Lokator tidak ditemukan')
+          return
+        }
+        setLocatorCode(locator.code)
+        setItems(list)
+      } catch (err: any) { // eslint-disable-line @typescript-eslint/no-explicit-any
+        if (isCurrent) setError(err?.message || 'Gagal memuat QR')
+      } finally {
+        if (isCurrent) setIsLoading(false)
+      }
+    }
+
+    load()
+    return () => {
+      isCurrent = false
+    }
+  }, [id, snapshot])
+
+  useEffect(() => {
+    let sentinel: WakeLockSentinel | null = null
+    let cancelled = false
+
+    const requestLock = async () => {
+      if (cancelled || typeof navigator.wakeLock === 'undefined') return
+      try {
+        sentinel = await navigator.wakeLock.request('screen')
+      } catch {
+        sentinel = null
+      }
+    }
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') requestLock()
+    }
+
+    requestLock()
+    document.addEventListener('visibilitychange', handleVisibility)
+
+    return () => {
+      cancelled = true
+      document.removeEventListener('visibilitychange', handleVisibility)
+      sentinel?.release().catch(() => {})
+    }
+  }, [])
+
+  const goTo = useCallback(
+    (index: number) => {
+      const scroller = scrollerRef.current
+      if (!scroller || items.length === 0) return
+      const next = Math.max(0, Math.min(items.length - 1, index))
+      targetIndexRef.current = next
+      scroller.scrollTo({ left: next * scroller.clientWidth, behavior: 'smooth' })
+    },
+    [items.length]
+  )
+
+  const handleTouchStart = (event: TouchEvent<HTMLDivElement>) => {
+    const touch = event.touches[0]
+    touchStartRef.current = { x: touch.clientX, y: touch.clientY }
+  }
+
+  const handleTouchEnd = (event: TouchEvent<HTMLDivElement>) => {
+    const start = touchStartRef.current
+    touchStartRef.current = null
+    if (!start) return
+    const touch = event.changedTouches[0]
+    const dx = touch.clientX - start.x
+    const dy = touch.clientY - start.y
+    if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+      goTo(targetIndexRef.current + (dx < 0 ? 1 : -1))
+    }
+  }
+
+  const handleScroll = () => {
+    const scroller = scrollerRef.current
+    if (!scroller || scroller.clientWidth === 0) return
+    if (scrollSyncTimerRef.current) clearTimeout(scrollSyncTimerRef.current)
+    scrollSyncTimerRef.current = setTimeout(() => {
+      targetIndexRef.current = Math.round(scroller.scrollLeft / scroller.clientWidth)
+    }, 150)
+  }
+
+  useEffect(() => {
+    return () => {
+      if (scrollSyncTimerRef.current) clearTimeout(scrollSyncTimerRef.current)
+    }
+  }, [])
+
+  useEffect(() => {
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === 'ArrowRight' || event.key === 'Enter') {
+        event.preventDefault()
+        goTo(targetIndexRef.current + 1)
+      } else if (event.key === 'ArrowLeft') {
+        event.preventDefault()
+        goTo(targetIndexRef.current - 1)
+      }
+    }
+    window.addEventListener('keydown', handleKey)
+    return () => window.removeEventListener('keydown', handleKey)
+  }, [goTo])
 
   const handleBack = () => {
-    if (id) {
-      navigate(`/lokator/${id}`)
-    } else {
-      navigate('/')
-    }
+    if (id) navigate(`/lokator/${id}`)
+    else navigate('/')
+  }
+
+  if (isLoading) {
+    return (
+      <div className="flex h-screen items-center justify-center bg-white">
+        <span className="material-symbols-rounded animate-spin text-3xl text-primary-600">
+          progress_activity
+        </span>
+      </div>
+    )
+  }
+
+  if (error || items.length === 0) {
+    return (
+      <div className="flex h-screen flex-col items-center justify-center bg-white p-6 text-center">
+        <span className="material-symbols-rounded text-4xl text-ink-muted">
+          qr_code_2
+        </span>
+        <h2 className="mt-2 text-sm font-bold text-ink">
+          {error || 'Belum Ada Item untuk Dibuatkan QR'}
+        </h2>
+        <button type="button" onClick={handleBack} className="btn-primary mt-4">
+          Kembali
+        </button>
+      </div>
+    )
   }
 
   return (
     <div
-      className="flex min-h-screen flex-col bg-surface-subtle select-none"
+      className="flex h-screen select-none flex-col overflow-hidden bg-white"
       style={{
         touchAction: 'pan-y',
         overscrollBehavior: 'contain',
         WebkitTouchCallout: 'none',
       }}
     >
-      {/* Top Header Bar */}
-      <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-border bg-white px-4 py-3 shadow-xs">
+      <header className="z-30 flex shrink-0 items-center gap-3 border-b border-border bg-white px-4 py-3 shadow-xs">
         <button
           type="button"
           onClick={handleBack}
-          className="flex h-10 w-10 items-center justify-center rounded-xl border border-border bg-white text-ink hover:bg-surface-muted active:scale-95"
-          title="Kembali"
+          className="flex h-10 w-10 items-center justify-center rounded-xl border border-border bg-white text-ink active:scale-95"
+          title="Kembali ke daftar item"
         >
           <span className="material-symbols-rounded text-xl">arrow_back</span>
         </button>
         <div>
           <h1 className="text-base font-bold text-ink">Label QR</h1>
           <p className="text-xs text-ink-secondary">
-            Lokator: <span className="font-mono font-bold text-primary-700">{TEST_ITEM.locatorCode}</span>
+            Lokator:{' '}
+            <span className="font-mono font-bold text-primary-700">
+              {locatorCode}
+            </span>
           </p>
         </div>
       </header>
 
-      {/* Main Full-Page QR Card Container */}
-      <main className="flex-1 px-4 py-5 flex flex-col items-center justify-between max-w-md mx-auto w-full">
-        {/* White Card matching design reference */}
-        <div className="w-full rounded-3xl bg-white p-5 shadow-card border border-border flex flex-col justify-between">
-          {/* Card Top: Locator and Checkmark badge */}
-          <div className="flex items-start justify-between pb-2">
-            <div>
-              <span className="text-[10px] font-bold uppercase tracking-wider text-ink-muted block">
-                LOKATOR
-              </span>
-              <span className="font-mono text-sm font-bold text-primary-700">
-                {TEST_ITEM.locatorCode}
-              </span>
-            </div>
-
-            <div className="flex h-6 w-6 items-center justify-center rounded-full bg-primary-600 text-white shadow-xs">
-              <span className="material-symbols-rounded text-base font-bold">check</span>
-            </div>
-          </div>
-
-          {/* Center: Large Vector SVG QR Code (~80% screen width, crispEdges) */}
-          <div className="py-2 flex items-center justify-center">
-            <div className="w-[82vw] max-w-[320px] aspect-square mx-auto p-2 bg-white rounded-xl flex items-center justify-center">
-              <CrispQRCode
-                payload={TEST_ITEM.payload}
-                className="w-full h-full"
-              />
-            </div>
-          </div>
-
-          {/* Below QR: Item Name & Unique ID */}
-          <div className="text-center mt-2">
-            <h2 className="text-base font-bold text-ink tracking-tight">
-              {TEST_ITEM.itemName}
-            </h2>
-            <p className="font-mono text-xs text-ink-secondary mt-0.5 tracking-wide">
-              {TEST_ITEM.uniqueId}
-            </p>
-          </div>
-
-          {/* Dotted separator line */}
-          <div className="border-t-2 border-dotted border-border my-4" />
-
-          {/* Bottom Card: QTY */}
-          <div className="flex items-center justify-between text-xs">
-            <span className="font-bold text-ink-secondary uppercase tracking-wider">
-              QTY
-            </span>
-            <span className="font-mono text-sm font-bold text-ink">
-              {TEST_ITEM.qty.toLocaleString('id-ID')} pcs
-            </span>
-          </div>
-        </div>
-
-        {/* Progress indicator */}
-        <div className="my-4 text-center">
-          <span className="font-bold text-base text-primary-700 tracking-wider">
-            1/1
-          </span>
-        </div>
-
-        {/* Big Bottom Action Button */}
-        <div className="w-full">
-          <button
-            type="button"
-            onClick={handleBack}
-            className="w-full rounded-2xl bg-primary-600 py-3.5 px-6 text-sm font-bold text-white shadow-sm transition-transform active:scale-95 flex items-center justify-center min-h-[50px]"
+      <div
+        ref={scrollerRef}
+        onTouchStart={handleTouchStart}
+        onTouchEnd={handleTouchEnd}
+        onScroll={handleScroll}
+        className="flex flex-1 snap-x snap-mandatory overflow-x-auto"
+      >
+        {items.map((item) => (
+          <section
+            key={item.id}
+            className="flex h-full w-full shrink-0 snap-start flex-col items-center justify-center overflow-y-auto px-4 py-4"
           >
-            NEXT
-          </button>
-        </div>
-      </main>
+            <div className="w-full max-w-md rounded-3xl border border-border bg-white p-5 shadow-card">
+              <div className="flex items-start justify-between pb-2">
+                <div>
+                  <span className="block text-[10px] font-bold uppercase tracking-wider text-ink-muted">
+                    LOKATOR
+                  </span>
+                  <span className="font-mono text-sm font-bold text-primary-700">
+                    {locatorCode}
+                  </span>
+                </div>
+                <div className="flex h-6 w-6 items-center justify-center rounded-full bg-primary-600 text-white shadow-xs">
+                  <span className="material-symbols-rounded text-base font-bold">
+                    check
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-center py-2">
+                <div className="mx-auto aspect-square w-[82vw] max-w-[320px] rounded-xl bg-white p-2">
+                  <CrispQRCode
+                    payload={formatScan({
+                      item_name: item.item_name,
+                      qty: item.qty,
+                      unique_id: item.unique_id,
+                    })}
+                    className="h-full w-full"
+                  />
+                </div>
+              </div>
+
+              <div className="mt-2 text-center">
+                <h2 className="text-base font-bold tracking-tight text-ink">
+                  {item.item_name}
+                </h2>
+                <p className="mt-0.5 font-mono text-xs tracking-wide text-ink-secondary">
+                  {item.unique_id}
+                </p>
+              </div>
+
+              <div className="my-4 border-t-2 border-dotted border-border" />
+
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-bold uppercase tracking-wider text-ink-secondary">
+                  QTY
+                </span>
+                <span className="font-mono text-sm font-bold text-ink">
+                  {item.qty.toLocaleString('id-ID')} pcs
+                </span>
+              </div>
+            </div>
+          </section>
+        ))}
+      </div>
+
+      <footer className="shrink-0 px-4 py-3 text-center">
+        <span className="text-xs font-medium text-ink-muted">
+          Geser ke samping untuk QR berikutnya
+        </span>
+      </footer>
     </div>
   )
 }
