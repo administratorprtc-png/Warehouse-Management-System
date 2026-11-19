@@ -192,7 +192,7 @@ export function LoginPage() {
     return () => {
       if (html5QrCodeRef.current) {
         if (html5QrCodeRef.current.isScanning) {
-          html5QrCodeRef.current.stop().catch(() => {})
+          html5QrCodeRef.current.stop().catch(() => { })
         }
       }
     }
@@ -225,7 +225,7 @@ export function LoginPage() {
 
         <h1 className="text-xl font-bold text-ink">Masuk Gudang</h1>
         <p className="mt-1 text-xs text-ink-secondary">
-          Scan QR akses yang ada di gudang untuk membuka aplikasi
+          Scan QR akses untuk masuk
         </p>
 
         {/* Lockout banner */}
@@ -255,9 +255,6 @@ export function LoginPage() {
               <span className="material-symbols-rounded text-5xl text-ink-muted mb-2 animate-pulse">
                 barcode_scanner
               </span>
-              <p className="text-xs font-medium text-ink-secondary">
-                Hardware scanner aktif
-              </p>
               <p className="text-[11px] text-ink-muted mt-1">
                 Arahkan scanner genggam ke QR akses atau aktifkan kamera
               </p>
@@ -303,7 +300,7 @@ export function LoginPage() {
         {/* Footer info */}
         <div className="mt-6 flex items-center justify-center gap-2 text-[11px] text-ink-muted">
           <span className="inline-block h-2 w-2 rounded-full bg-success"></span>
-          <span>Printec Locator System v1.0</span>
+          <span>Printec Locator System</span>
         </div>
       </div>
     </div>

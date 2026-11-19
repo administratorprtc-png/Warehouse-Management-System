@@ -14,6 +14,7 @@ import {
 import { parseScan, type ParsedScan } from '../lib/parser'
 import { useOnlineStatus } from '../hooks/useOnlineStatus'
 import { exportToExcel } from '../lib/exportExcel'
+import { LinearBarcode } from '../components/LinearBarcode'
 import { playSuccessBeep, playDuplicateBuzz, playErrorTone } from '../lib/audio'
 
 interface PendingScan {
@@ -565,6 +566,30 @@ export function LocatorPage() {
 
       {/* Items List */}
       <main className="px-4 pt-2 flex-1">
+        <div className="card mb-4 border border-border p-4">
+          <div className="mb-3 flex items-center justify-between">
+            <div>
+              <span className="block text-[10px] font-bold uppercase tracking-wider text-ink-muted">
+                Barcode Lokator
+              </span>
+              <span className="font-mono text-sm font-bold text-ink">
+                {locator.code}
+              </span>
+            </div>
+            <span className="material-symbols-rounded text-lg text-primary-600">
+              barcode
+            </span>
+          </div>
+
+          <div className="flex justify-center overflow-hidden rounded-xl bg-white p-2">
+            <LinearBarcode value={locator.code} />
+          </div>
+
+          <p className="mt-2 text-center text-[11px] text-ink-secondary">
+            Pindai barcode ini untuk membuka lokator
+          </p>
+        </div>
+
         <div className="flex items-center justify-between pb-2">
           <h2 className="text-xs font-bold uppercase tracking-wider text-ink-secondary">
             Daftar Item ({items.length})
