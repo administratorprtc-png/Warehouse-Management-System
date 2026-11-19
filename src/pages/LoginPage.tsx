@@ -4,8 +4,12 @@ import { Html5Qrcode } from 'html5-qrcode'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
 import { PrintecLogo } from '../components/PrintecLogo'
+import { LinearBarcode } from '../components/LinearBarcode'
 
 const PREFIX = 'PRINTEC-ACCESS:v1:'
+const ADMIN_BARCODE = 'AdminWarehouse123'
+const ADMIN_INTENT_KEY = 'printec_admin_intent'
+const ADMIN_AUTHORIZED_KEY = 'printec_admin_authorized'
 const MAX_FAILED_ATTEMPTS = 5
 const LOCKOUT_SECONDS = 60
 
@@ -20,19 +24,28 @@ export function LoginPage() {
   const [lockoutRemaining, setLockoutRemaining] = useState<number>(0)
   const [isCameraActive, setIsCameraActive] = useState(false)
   const [cameraError, setCameraError] = useState<string | null>(null)
+  const [adminScanned, setAdminScanned] = useState(false)
 
   const hardwareInputRef = useRef<HTMLInputElement>(null)
   const lastScanTimeRef = useRef<number>(0)
   const lastScanCodeRef = useRef<string>('')
   const html5QrCodeRef = useRef<Html5Qrcode | null>(null)
 
-  // Redirect if already logged in
+  // Redirect if already logged in; keep the page open when scanning admin barcode
   useEffect(() => {
-    if (session) {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const from = (location.state as any)?.from?.pathname || '/'
-      navigate(from, { replace: true })
+    if (!session) return
+    if (new URLSearchParams(location.search).has('admin')) return
+
+    if (sessionStorage.getItem(ADMIN_INTENT_KEY) === '1') {
+      sessionStorage.removeItem(ADMIN_INTENT_KEY)
+      sessionStorage.setItem(ADMIN_AUTHORIZED_KEY, '1')
+      navigate('/admin', { replace: true })
+      return
     }
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const from = (location.state as any)?.from?.pathname || '/'
+    navigate(from, { replace: true })
   }, [session, navigate, location])
 
   // Lockout countdown timer
@@ -82,6 +95,18 @@ export function LoginPage() {
       }
       lastScanTimeRef.current = now
       lastScanCodeRef.current = trimmed
+
+      if (trimmed === ADMIN_BARCODE) {
+        setAdminScanned(true)
+        setErrorMessage(null)
+        sessionStorage.setItem(ADMIN_INTENT_KEY, '1')
+        if (session) {
+          sessionStorage.removeItem(ADMIN_INTENT_KEY)
+          sessionStorage.setItem(ADMIN_AUTHORIZED_KEY, '1')
+          navigate('/admin', { replace: true })
+        }
+        return
+      }
 
       if (!trimmed.startsWith(PREFIX)) {
         setErrorMessage('QR bukan QR akses')
@@ -136,7 +161,7 @@ export function LoginPage() {
         }
       }
     },
-    [failedCount, lockoutRemaining, isLoading]
+    [failedCount, lockoutRemaining, isLoading, session, navigate]
   )
 
   // Start Camera scanner
@@ -243,6 +268,13 @@ export function LoginPage() {
           </div>
         )}
 
+        {/* Admin barcode confirmation */}
+        {adminScanned && (
+          <div className="mt-4 w-full rounded-xl bg-primary-50 p-3 text-center text-xs font-semibold text-primary-700">
+            AdminWarehouse123 — scan QR akses untuk membuka halaman admin.
+          </div>
+        )}
+
         {/* Camera Viewfinder / Placeholder Card */}
         <div className="mt-5 w-full overflow-hidden rounded-2xl border-2 border-dashed border-border bg-surface-subtle relative flex flex-col items-center justify-center min-h-[260px]">
           <div
@@ -296,6 +328,19 @@ export function LoginPage() {
         {cameraError && (
           <p className="mt-2 text-[11px] text-danger">{cameraError}</p>
         )}
+
+        {/* Admin barcode */}
+        <div className="mt-6 w-full border-t border-border pt-4">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-ink-muted">
+            Barcode Admin
+          </p>
+          <div className="mt-2 flex justify-center overflow-hidden rounded-xl bg-white p-2">
+            <LinearBarcode value={ADMIN_BARCODE} />
+          </div>
+          <p className="mt-1 font-mono text-[11px] text-ink-secondary">
+            {ADMIN_BARCODE}
+          </p>
+        </div>
 
         {/* Footer info */}
         <div className="mt-6 flex items-center justify-center gap-2 text-[11px] text-ink-muted">

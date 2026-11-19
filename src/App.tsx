@@ -5,6 +5,7 @@ import { LoginPage } from './pages/LoginPage'
 import { HomePage } from './pages/HomePage'
 import { LocatorPage } from './pages/LocatorPage'
 import { QRPage } from './pages/QRPage'
+import { AdminPage } from './pages/AdminPage'
 import { QrTestPage } from './pages/QrTestPage'
 import { ConfigNoticePage } from './pages/ConfigNoticePage'
 import { isSupabaseConfigured } from './lib/supabase'
@@ -44,6 +45,14 @@ export default function App() {
             element={
               <ProtectedRoute>
                 <QRPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin"
+            element={
+              <ProtectedRoute>
+                <AdminPage />
               </ProtectedRoute>
             }
           />

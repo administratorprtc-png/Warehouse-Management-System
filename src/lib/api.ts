@@ -93,6 +93,32 @@ export async function restoreLocator(id: string): Promise<void> {
   if (error) throw error
 }
 
+export async function getAllLocators(): Promise<Locator[]> {
+  const { data, error } = await fromTable('locators')
+    .select('*')
+    .is('deleted_at', null)
+    .order('code', { ascending: true })
+  if (error) throw error
+  return (data ?? []) as Locator[]
+}
+
+export async function updateLocator(
+  id: string,
+  code: string,
+  description: string | null
+): Promise<Locator> {
+  const { data, error } = await fromTable('locators')
+    .update({
+      code: code.toUpperCase().trim(),
+      description: description?.trim() || null,
+    })
+    .eq('id', id)
+    .select()
+    .single()
+  if (error) throw error
+  return data as Locator
+}
+
 // ─── Items ────────────────────────────────────────────────────────────────────
 
 export async function getItemsByLocator(locatorId: string): Promise<Item[]> {
@@ -141,6 +167,34 @@ export async function restoreItem(id: string): Promise<void> {
     .update({ deleted_at: null })
     .eq('id', id)
   if (error) throw error
+}
+
+export async function getAllItems(): Promise<
+  (Item & { locators: { code: string } | null })[]
+> {
+  const { data, error } = await fromTable('items')
+    .select('*, locators(code)')
+    .is('deleted_at', null)
+    .order('created_at', { ascending: false })
+  if (error) throw error
+  return (data ?? []) as (Item & { locators: { code: string } | null })[]
+}
+
+export async function updateItem(
+  id: string,
+  fields: { item_name: string; qty: number; unique_id: string }
+): Promise<Item> {
+  const { data, error } = await fromTable('items')
+    .update({
+      item_name: fields.item_name.trim(),
+      qty: fields.qty,
+      unique_id: fields.unique_id.trim(),
+    })
+    .eq('id', id)
+    .select()
+    .single()
+  if (error) throw error
+  return data as Item
 }
 
 export async function findItemByUniqueId(uniqueId: string): Promise<

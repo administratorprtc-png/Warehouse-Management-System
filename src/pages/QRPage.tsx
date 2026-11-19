@@ -19,6 +19,7 @@ export function QRPage() {
   const [locatorCode, setLocatorCode] = useState(snapshot?.locatorCode ?? '')
   const [isLoading, setIsLoading] = useState(!snapshot?.items)
   const [error, setError] = useState<string | null>(null)
+  const [activeIndex, setActiveIndex] = useState(0)
 
   const scrollerRef = useRef<HTMLDivElement>(null)
   const touchStartRef = useRef<{ x: number; y: number } | null>(null)
@@ -89,6 +90,7 @@ export function QRPage() {
       if (!scroller || items.length === 0) return
       const next = Math.max(0, Math.min(items.length - 1, index))
       targetIndexRef.current = next
+      setActiveIndex(next)
       scroller.scrollTo({ left: next * scroller.clientWidth, behavior: 'smooth' })
     },
     [items.length]
@@ -116,7 +118,9 @@ export function QRPage() {
     if (!scroller || scroller.clientWidth === 0) return
     if (scrollSyncTimerRef.current) clearTimeout(scrollSyncTimerRef.current)
     scrollSyncTimerRef.current = setTimeout(() => {
-      targetIndexRef.current = Math.round(scroller.scrollLeft / scroller.clientWidth)
+      const index = Math.round(scroller.scrollLeft / scroller.clientWidth)
+      targetIndexRef.current = index
+      setActiveIndex(index)
     }, 150)
   }
 
@@ -198,6 +202,9 @@ export function QRPage() {
             </span>
           </p>
         </div>
+        <span className="ml-auto font-mono text-sm font-bold text-primary-700">
+          {activeIndex + 1}/{items.length}
+        </span>
       </header>
 
       <div

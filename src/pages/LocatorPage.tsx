@@ -11,7 +11,7 @@ import {
   type Locator,
   type Item,
 } from '../lib/api'
-import { parseScan, type ParsedScan } from '../lib/parser'
+import { formatScan, parseScan, type ParsedScan } from '../lib/parser'
 import { useOnlineStatus } from '../hooks/useOnlineStatus'
 import { exportToExcel } from '../lib/exportExcel'
 import { LinearBarcode } from '../components/LinearBarcode'
@@ -36,8 +36,12 @@ export function LocatorPage() {
   const [error, setError] = useState<string | null>(null)
 
   // Scanner state
-  const [scanText, setScanText] = useState('')
   const [scanError, setScanError] = useState<{ raw: string; message: string } | null>(null)
+  const [scanToast, setScanToast] = useState<{
+    kind: 'success' | 'duplicate'
+    text: string
+  } | null>(null)
+  const toastTimerRef = useRef<NodeJS.Timeout | null>(null)
   const [duplicateBanner, setDuplicateBanner] = useState<{
     uniqueId: string
     existingLocatorCode: string | null
@@ -118,6 +122,12 @@ export function LocatorPage() {
     }
   }, [isCameraActive, items])
 
+  const showScanToast = (kind: 'success' | 'duplicate', text: string) => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current)
+    setScanToast({ kind, text })
+    toastTimerRef.current = setTimeout(() => setScanToast(null), 3500)
+  }
+
   // Handle item scan execution
   const processScan = async (rawInput: string) => {
     if (!id) return
@@ -158,11 +168,12 @@ export function LocatorPage() {
       setJustAddedId(newItem.id)
       setTimeout(() => setJustAddedId(null), 1200)
 
-      setScanText('')
+      showScanToast('success', `Item ${formatScan(result.value)} Masuk`)
       scanInputRef.current?.focus()
     } catch (err: any) { // eslint-disable-line @typescript-eslint/no-explicit-any
       if (err?.code === '23505') {
         playDuplicateBuzz()
+        showScanToast('duplicate', `Item ${formatScan(result.value)} gagal, sudah di scan`)
         // Duplicate unique_id violation
         const existing = await findItemByUniqueId(unique_id)
         setDuplicateBanner({
@@ -181,7 +192,6 @@ export function LocatorPage() {
           errorMsg: err?.message || 'Gagal terhubung ke server',
         }
         setPendingQueue((prev) => [pendingItem, ...prev])
-        setScanText('')
       }
     }
   }
@@ -280,6 +290,7 @@ export function LocatorPage() {
       if (html5QrCodeRef.current?.isScanning) {
         html5QrCodeRef.current.stop().catch(() => {})
       }
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current)
     }
   }, [])
 
@@ -462,56 +473,57 @@ export function LocatorPage() {
         </div>
       )}
 
-      {/* Sticky Hardware & Camera Scan Bar */}
-      <section className="sticky top-[61px] z-20 bg-surface-subtle px-4 pt-3 pb-2">
-        <div className="rounded-2xl bg-white p-2 shadow-card border border-border">
-          <div className="relative flex items-center">
-            <span className="material-symbols-rounded absolute left-3 text-xl text-primary-600 pointer-events-none">
-              barcode_scanner
-            </span>
-            <input
-              ref={scanInputRef}
-              type="text"
-              value={scanText}
-              onChange={(e) => setScanText(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault()
-                  if (scanText.trim()) {
-                    processScan(scanText)
-                  }
-                }
-              }}
-              placeholder="Scan barcode item (Enter)..."
-              className="input-field pl-10 pr-12 font-mono text-xs font-semibold !h-11 !min-h-[44px]"
-            />
-            <button
-              type="button"
-              onClick={isCameraActive ? stopCamera : startCamera}
-              title="Buka kamera scan"
-              className="absolute right-2 rounded-lg p-2 text-ink-secondary hover:text-primary-600 active:scale-95"
-            >
-              <span className="material-symbols-rounded text-2xl">
-                photo_camera
-              </span>
-            </button>
-          </div>
+      {/* Hidden input keeps the hardware wedge scanner connected */}
+      <input
+        ref={scanInputRef}
+        type="text"
+        inputMode="none"
+        autoComplete="off"
+        className="fixed -top-96 left-0 opacity-0 pointer-events-none"
+        aria-hidden="true"
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            const value = e.currentTarget.value
+            e.currentTarget.value = ''
+            if (value.trim()) processScan(value)
+          }
+        }}
+      />
 
-          {/* Camera Viewfinder */}
-          <div
-            className={`mt-3 overflow-hidden rounded-2xl bg-black relative ${
-              isCameraActive ? 'block' : 'hidden'
-            }`}
-          >
-            <div id="locator-folder-camera" className="w-full min-h-[220px]" />
-            <button
-              type="button"
-              onClick={stopCamera}
-              className="absolute top-2 right-2 rounded-full bg-black/60 p-1.5 text-white backdrop-blur-sm z-10"
-            >
-              <span className="material-symbols-rounded text-lg">close</span>
-            </button>
+      {/* Scan result popup */}
+      {scanToast && (
+        <div
+          role="status"
+          className={`fixed inset-x-4 top-[70px] z-50 mx-auto max-w-sm animate-fade-in rounded-2xl border p-3.5 text-xs font-semibold shadow-lg ${
+            scanToast.kind === 'success'
+              ? 'border-success/30 bg-success-light text-success'
+              : 'border-danger/30 bg-danger-light text-danger'
+          }`}
+        >
+          <div className="flex items-start gap-2">
+            <span className="material-symbols-rounded text-lg">
+              {scanToast.kind === 'success' ? 'check_circle' : 'error'}
+            </span>
+            <span className="font-mono break-all">{scanToast.text}</span>
           </div>
+        </div>
+      )}
+
+      {/* Camera viewfinder */}
+      <section
+        className={`fixed inset-x-0 bottom-[132px] z-40 px-4 ${
+          isCameraActive ? 'block' : 'hidden'
+        }`}
+      >
+        <div className="relative overflow-hidden rounded-2xl bg-black p-2 shadow-lg">
+          <div id="locator-folder-camera" className="w-full min-h-[220px]" />
+          <button
+            type="button"
+            onClick={stopCamera}
+            className="absolute top-3 right-3 rounded-full bg-black/60 p-1.5 text-white backdrop-blur-sm z-10"
+          >
+            <span className="material-symbols-rounded text-lg">close</span>
+          </button>
         </div>
       </section>
 
@@ -657,19 +669,30 @@ export function LocatorPage() {
 
       {/* Fixed Bottom Label QR Button */}
       <footer className="fixed bottom-0 inset-x-0 z-30 border-t border-border bg-white px-4 py-3 shadow-lg">
-        <button
-          type="button"
-          disabled={items.length === 0}
-          onClick={() =>
-            navigate(`/lokator/${locator.id}/qr`, {
-              state: { items, locatorCode: locator.code },
-            })
-          }
-          className="btn-primary w-full"
-        >
-          <span className="material-symbols-rounded text-lg">qr_code_2</span>
-          Label QR
-        </button>
+        <div className="flex flex-col gap-2">
+          <button
+            type="button"
+            onClick={isCameraActive ? stopCamera : startCamera}
+            className="btn-secondary w-full"
+          >
+            <span className="material-symbols-rounded text-lg">photo_camera</span>
+            Scan QR Code
+          </button>
+
+          <button
+            type="button"
+            disabled={items.length === 0}
+            onClick={() =>
+              navigate(`/lokator/${locator.id}/qr`, {
+                state: { items, locatorCode: locator.code },
+              })
+            }
+            className="btn-primary w-full"
+          >
+            <span className="material-symbols-rounded text-lg">qr_code_2</span>
+            Label QR
+          </button>
+        </div>
       </footer>
     </div>
   )
