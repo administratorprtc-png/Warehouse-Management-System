@@ -34,8 +34,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [])
 
   const signOut = useCallback(async () => {
-    sessionStorage.removeItem('printec_admin_authorized')
-    sessionStorage.removeItem('printec_admin_intent')
+    localStorage.removeItem('printec_admin_intent')
     await supabase.auth.signOut()
     setSession(null)
   }, [])

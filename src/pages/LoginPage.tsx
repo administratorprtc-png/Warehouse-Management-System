@@ -31,14 +31,19 @@ export function LoginPage() {
   const lastScanCodeRef = useRef<string>('')
   const html5QrCodeRef = useRef<Html5Qrcode | null>(null)
 
-  // Redirect if already logged in; keep the page open when scanning admin barcode
+  // Redirect if already logged in; admin authorization is remembered after the first scan
   useEffect(() => {
     if (!session) return
-    if (new URLSearchParams(location.search).has('admin')) return
+    if (new URLSearchParams(location.search).has('admin')) {
+      if (localStorage.getItem(ADMIN_AUTHORIZED_KEY) === '1') {
+        navigate('/admin', { replace: true })
+      }
+      return
+    }
 
-    if (sessionStorage.getItem(ADMIN_INTENT_KEY) === '1') {
-      sessionStorage.removeItem(ADMIN_INTENT_KEY)
-      sessionStorage.setItem(ADMIN_AUTHORIZED_KEY, '1')
+    if (localStorage.getItem(ADMIN_INTENT_KEY) === '1') {
+      localStorage.removeItem(ADMIN_INTENT_KEY)
+      localStorage.setItem(ADMIN_AUTHORIZED_KEY, '1')
       navigate('/admin', { replace: true })
       return
     }
@@ -99,10 +104,10 @@ export function LoginPage() {
       if (trimmed === ADMIN_BARCODE) {
         setAdminScanned(true)
         setErrorMessage(null)
-        sessionStorage.setItem(ADMIN_INTENT_KEY, '1')
+        localStorage.setItem(ADMIN_INTENT_KEY, '1')
         if (session) {
-          sessionStorage.removeItem(ADMIN_INTENT_KEY)
-          sessionStorage.setItem(ADMIN_AUTHORIZED_KEY, '1')
+          localStorage.removeItem(ADMIN_INTENT_KEY)
+          localStorage.setItem(ADMIN_AUTHORIZED_KEY, '1')
           navigate('/admin', { replace: true })
         }
         return

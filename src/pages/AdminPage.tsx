@@ -48,7 +48,7 @@ export function AdminPage() {
   }, [])
 
   useEffect(() => {
-    if (sessionStorage.getItem(ADMIN_AUTHORIZED_KEY) !== '1') {
+    if (localStorage.getItem(ADMIN_AUTHORIZED_KEY) !== '1') {
       navigate('/masuk?admin=1', { replace: true })
       return
     }
