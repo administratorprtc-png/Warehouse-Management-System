@@ -5,16 +5,22 @@ import { LoginPage } from './pages/LoginPage'
 import { HomePage } from './pages/HomePage'
 import { LocatorPage } from './pages/LocatorPage'
 import { QRPage } from './pages/QRPage'
+import { ConfigNoticePage } from './pages/ConfigNoticePage'
+import { isSupabaseConfigured } from './lib/supabase'
 
 export default function App() {
+  if (!isSupabaseConfigured) {
+    return <ConfigNoticePage />
+  }
+
   return (
     <BrowserRouter>
       <AuthProvider>
         <Routes>
-          {/* Public */}
+          {/* Public Login */}
           <Route path="/masuk" element={<LoginPage />} />
 
-          {/* Protected */}
+          {/* Protected Routes */}
           <Route
             path="/"
             element={

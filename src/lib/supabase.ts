@@ -1,12 +1,21 @@
 import { createClient } from '@supabase/supabase-js'
 import type { Database } from './database.types'
 
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string
-const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string
+const rawUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined
+const rawKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
 
-if (!supabaseUrl || !supabaseAnonKey) {
-  throw new Error('Missing VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY env vars')
-}
+export const isSupabaseConfigured = Boolean(
+  rawUrl &&
+  rawKey &&
+  rawUrl.trim() !== '' &&
+  rawKey.trim() !== '' &&
+  !rawUrl.includes('your-project-ref')
+)
+
+// Fallback to placeholder credentials if .env is not yet configured,
+// so module imports do not crash React with a blank white screen.
+const supabaseUrl = isSupabaseConfigured ? rawUrl!.trim() : 'https://placeholder-project.supabase.co'
+const supabaseAnonKey = isSupabaseConfigured ? rawKey!.trim() : 'placeholder-anon-key'
 
 export const supabase = createClient<Database>(supabaseUrl, supabaseAnonKey, {
   auth: {
