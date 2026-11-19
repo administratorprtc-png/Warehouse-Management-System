@@ -4,10 +4,10 @@ node_modules/
 # Build output
 dist/
 
-# Environment files — NEVER commit these
-.env
-.env.local
-.env.admin
+# # Environment files — NEVER commit these
+# .env
+# .env.local
+# .env.admin
 
 # Generated QR — printed artifact, never commit
 access-qr.png
