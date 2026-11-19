@@ -5,11 +5,12 @@ import { LoginPage } from './pages/LoginPage'
 import { HomePage } from './pages/HomePage'
 import { LocatorPage } from './pages/LocatorPage'
 import { QRPage } from './pages/QRPage'
+import { QrTestPage } from './pages/QrTestPage'
 import { ConfigNoticePage } from './pages/ConfigNoticePage'
 import { isSupabaseConfigured } from './lib/supabase'
 
 export default function App() {
-  if (!isSupabaseConfigured) {
+  if (!isSupabaseConfigured && window.location.pathname !== '/qr-test') {
     return <ConfigNoticePage />
   }
 
@@ -19,6 +20,7 @@ export default function App() {
         <Routes>
           {/* Public Login */}
           <Route path="/masuk" element={<LoginPage />} />
+          <Route path="/qr-test" element={<QrTestPage />} />
 
           {/* Protected Routes */}
           <Route
