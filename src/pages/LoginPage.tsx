@@ -4,7 +4,6 @@ import { Html5Qrcode } from 'html5-qrcode'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
 import { PrintecLogo } from '../components/PrintecLogo'
-import { LinearBarcode } from '../components/LinearBarcode'
 
 const PREFIX = 'PRINTEC-ACCESS:v1:'
 const ADMIN_BARCODE = 'AdminWarehouse123'
@@ -305,19 +304,6 @@ export function LoginPage() {
         {cameraError && (
           <p className="mt-2 text-[11px] text-danger">{cameraError}</p>
         )}
-
-        {/* Admin barcode */}
-        <div className="mt-6 w-full border-t border-border pt-4">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-ink-muted">
-            Barcode Admin
-          </p>
-          <div className="mt-2 flex justify-center overflow-hidden rounded-xl bg-white p-2">
-            <LinearBarcode value={ADMIN_BARCODE} />
-          </div>
-          <p className="mt-1 font-mono text-[11px] text-ink-secondary">
-            {ADMIN_BARCODE}
-          </p>
-        </div>
 
         {/* Footer info */}
         <div className="mt-6 flex items-center justify-center gap-2 text-[11px] text-ink-muted">
