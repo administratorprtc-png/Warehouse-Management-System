@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
-import { Html5Qrcode } from 'html5-qrcode'
+import { Html5Qrcode, Html5QrcodeSupportedFormats } from 'html5-qrcode'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
 import { PrintecLogo } from '../components/PrintecLogo'
@@ -26,6 +26,7 @@ export function LoginPage() {
   const lastScanTimeRef = useRef<number>(0)
   const lastScanCodeRef = useRef<string>('')
   const html5QrCodeRef = useRef<Html5Qrcode | null>(null)
+  const isStartingCameraRef = useRef(false)
 
   // Redirect if already logged in; keep this page open for admin barcode scans
   useEffect(() => {
@@ -149,11 +150,19 @@ export function LoginPage() {
 
   // Start Camera scanner
   const startCamera = async () => {
+    if (isStartingCameraRef.current || html5QrCodeRef.current) return
+    isStartingCameraRef.current = true
     setCameraError(null)
     setIsCameraActive(true)
 
     try {
-      const qrCode = new Html5Qrcode('camera-viewfinder')
+      const qrCode = new Html5Qrcode('camera-viewfinder', {
+        verbose: false,
+        formatsToSupport: [
+          Html5QrcodeSupportedFormats.QR_CODE,
+          Html5QrcodeSupportedFormats.CODE_128,
+        ],
+      })
       html5QrCodeRef.current = qrCode
 
       await qrCode.start(
@@ -171,10 +180,14 @@ export function LoginPage() {
       )
     } catch (err) {
       console.error(err)
+      html5QrCodeRef.current?.clear()
+      html5QrCodeRef.current = null
       setIsCameraActive(false)
       setCameraError(
         'Kamera tidak dapat diakses. Pastikan izin kamera aktif dan menggunakan HTTPS.'
       )
+    } finally {
+      isStartingCameraRef.current = false
     }
   }
 
@@ -198,10 +211,13 @@ export function LoginPage() {
   // Clean up camera on unmount
   useEffect(() => {
     return () => {
-      if (html5QrCodeRef.current) {
-        if (html5QrCodeRef.current.isScanning) {
-          html5QrCodeRef.current.stop().catch(() => { })
+      const scanner = html5QrCodeRef.current
+      if (scanner) {
+        if (scanner.isScanning) {
+          scanner.stop().catch(() => { })
         }
+        scanner.clear()
+        html5QrCodeRef.current = null
       }
     }
   }, [])
