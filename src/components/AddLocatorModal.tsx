@@ -57,26 +57,38 @@ export function AddLocatorModal({ isOpen, onClose, onSuccess }: Props) {
     setError(null)
     setIsCameraActive(true)
 
-    try {
-      const qrScanner = new Html5Qrcode('locator-camera-viewfinder')
-      html5QrCodeRef.current = qrScanner
+    setTimeout(async () => {
+      try {
+        if (html5QrCodeRef.current) {
+          try {
+            if (html5QrCodeRef.current.isScanning) {
+              await html5QrCodeRef.current.stop()
+            }
+            html5QrCodeRef.current.clear()
+          } catch {}
+          html5QrCodeRef.current = null
+        }
 
-      await qrScanner.start(
-        { facingMode: 'environment' },
-        { fps: 10, qrbox: { width: 220, height: 220 } },
-        (decodedText) => {
-          const { code: normalized } = normaliseLocatorCode(decodedText)
-          setCode(normalized)
-          stopCamera()
-          inputRef.current?.focus()
-        },
-        () => {}
-      )
-    } catch (err) {
-      console.error(err)
-      setIsCameraActive(false)
-      setError('Kamera tidak dapat diakses')
-    }
+        const qrScanner = new Html5Qrcode('locator-camera-viewfinder')
+        html5QrCodeRef.current = qrScanner
+
+        await qrScanner.start(
+          { facingMode: 'environment' },
+          { fps: 10, qrbox: { width: 220, height: 220 } },
+          (decodedText) => {
+            const { code: normalized } = normaliseLocatorCode(decodedText)
+            setCode(normalized)
+            stopCamera()
+            inputRef.current?.focus()
+          },
+          () => {}
+        )
+      } catch (err) {
+        console.error(err)
+        setIsCameraActive(false)
+        setError('Kamera tidak dapat diakses')
+      }
+    }, 50)
   }
 
   const handleCodeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -204,19 +216,21 @@ export function AddLocatorModal({ isOpen, onClose, onSuccess }: Props) {
           </div>
         )}
 
-        {/* Camera container if open */}
-        {isCameraActive && (
-          <div className="mt-4 overflow-hidden rounded-2xl border border-border relative bg-black">
-            <div id="locator-camera-viewfinder" className="w-full" />
-            <button
-              type="button"
-              onClick={stopCamera}
-              className="absolute top-2 right-2 rounded-full bg-black/60 p-1.5 text-white shadow backdrop-blur-sm"
-            >
-              <span className="material-symbols-rounded text-base">close</span>
-            </button>
-          </div>
-        )}
+        {/* Camera container */}
+        <div
+          className={`mt-4 overflow-hidden rounded-2xl border border-border relative bg-black ${
+            isCameraActive ? 'block' : 'hidden'
+          }`}
+        >
+          <div id="locator-camera-viewfinder" className="w-full min-h-[200px]" />
+          <button
+            type="button"
+            onClick={stopCamera}
+            className="absolute top-2 right-2 rounded-full bg-black/60 p-1.5 text-white shadow backdrop-blur-sm z-10"
+          >
+            <span className="material-symbols-rounded text-base">close</span>
+          </button>
+        </div>
 
         <form onSubmit={handleSubmit} className="mt-4 space-y-4">
           <div>

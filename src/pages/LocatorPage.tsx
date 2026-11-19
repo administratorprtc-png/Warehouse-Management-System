@@ -227,25 +227,40 @@ export function LocatorPage() {
   const startCamera = async () => {
     setIsCameraActive(true)
     setScanError(null)
-    try {
-      const scanner = new Html5Qrcode('locator-folder-camera')
-      html5QrCodeRef.current = scanner
-      await scanner.start(
-        { facingMode: 'environment' },
-        { fps: 10, qrbox: { width: 240, height: 240 } },
-        (decodedText) => {
-          processScan(decodedText)
-          stopCamera()
-        },
-        () => {}
-      )
-    } catch {
-      setIsCameraActive(false)
-      setScanError({
-        raw: '',
-        message: 'Kamera tidak dapat diakses. Pastikan izin kamera aktif.',
-      })
-    }
+
+    setTimeout(async () => {
+      try {
+        // If an instance was previously initialized, make sure it's cleared
+        if (html5QrCodeRef.current) {
+          try {
+            if (html5QrCodeRef.current.isScanning) {
+              await html5QrCodeRef.current.stop()
+            }
+            html5QrCodeRef.current.clear()
+          } catch {}
+          html5QrCodeRef.current = null
+        }
+
+        const scanner = new Html5Qrcode('locator-folder-camera')
+        html5QrCodeRef.current = scanner
+        await scanner.start(
+          { facingMode: 'environment' },
+          { fps: 10, qrbox: { width: 240, height: 240 } },
+          (decodedText) => {
+            processScan(decodedText)
+            stopCamera()
+          },
+          () => {}
+        )
+      } catch (err: any) { // eslint-disable-line @typescript-eslint/no-explicit-any
+        console.error('Camera start error:', err)
+        setIsCameraActive(false)
+        setScanError({
+          raw: '',
+          message: 'Kamera tidak dapat diakses. Pastikan izin kamera aktif.',
+        })
+      }
+    }, 50)
   }
 
   const stopCamera = async () => {
@@ -512,19 +527,21 @@ export function LocatorPage() {
             </button>
           </div>
 
-          {/* Camera Viewfinder if opened */}
-          {isCameraActive && (
-            <div className="mt-3 overflow-hidden rounded-2xl bg-black relative">
-              <div id="locator-folder-camera" className="w-full min-h-[220px]" />
-              <button
-                type="button"
-                onClick={stopCamera}
-                className="absolute top-2 right-2 rounded-full bg-black/60 p-1.5 text-white backdrop-blur-sm"
-              >
-                <span className="material-symbols-rounded text-lg">close</span>
-              </button>
-            </div>
-          )}
+          {/* Camera Viewfinder */}
+          <div
+            className={`mt-3 overflow-hidden rounded-2xl bg-black relative ${
+              isCameraActive ? 'block' : 'hidden'
+            }`}
+          >
+            <div id="locator-folder-camera" className="w-full min-h-[220px]" />
+            <button
+              type="button"
+              onClick={stopCamera}
+              className="absolute top-2 right-2 rounded-full bg-black/60 p-1.5 text-white backdrop-blur-sm z-10"
+            >
+              <span className="material-symbols-rounded text-lg">close</span>
+            </button>
+          </div>
         </div>
       </section>
 

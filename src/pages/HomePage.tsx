@@ -119,20 +119,34 @@ export function HomePage() {
   const openQuickScan = async () => {
     setIsQuickScanOpen(true)
     setQuickScanError(null)
-    try {
-      const scanner = new Html5Qrcode('quick-search-viewfinder')
-      quickScannerRef.current = scanner
-      await scanner.start(
-        { facingMode: 'environment' },
-        { fps: 10, qrbox: { width: 220, height: 220 } },
-        (decodedText) => {
-          handleQuickScan(decodedText)
-        },
-        () => {}
-      )
-    } catch {
-      setQuickScanError('Kamera tidak dapat diakses')
-    }
+
+    setTimeout(async () => {
+      try {
+        if (quickScannerRef.current) {
+          try {
+            if (quickScannerRef.current.isScanning) {
+              await quickScannerRef.current.stop()
+            }
+            quickScannerRef.current.clear()
+          } catch {}
+          quickScannerRef.current = null
+        }
+
+        const scanner = new Html5Qrcode('quick-search-viewfinder')
+        quickScannerRef.current = scanner
+        await scanner.start(
+          { facingMode: 'environment' },
+          { fps: 10, qrbox: { width: 220, height: 220 } },
+          (decodedText) => {
+            handleQuickScan(decodedText)
+          },
+          () => {}
+        )
+      } catch (err) {
+        console.error('Quick scanner error:', err)
+        setQuickScanError('Kamera tidak dapat diakses')
+      }
+    }, 50)
   }
 
   const closeQuickScan = async () => {
