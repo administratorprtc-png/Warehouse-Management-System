@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+  <rect width="48" height="48" rx="12" fill="#1A56DB"/>
+  <!-- Scanner icon -->
+  <path d="M14 18V14h4v-2h-6v6h2zm16-6v2h4v4h2v-6h-6zm4 22h-4v2h6v-6h-2v4zM18 34h-4v-4h-2v6h6v-2zm-2-8h16v-4H16v4zm0-6h16v-2H16v2zm0 10h16v-2H16v2z" fill="#FFFFFF"/>
+</svg>

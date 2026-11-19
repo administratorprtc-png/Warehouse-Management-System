@@ -1,0 +1,189 @@
+/**
+ * Data-access layer — all Supabase calls are here, never in components.
+ */
+import { supabase } from './supabase'
+import type { Database } from './database.types'
+
+// ─── Re-exported types ────────────────────────────────────────────────────────
+
+export type Locator = Database['public']['Tables']['locators']['Row']
+export type Item    = Database['public']['Tables']['items']['Row']
+
+export interface LocatorSummary {
+  id: string
+  code: string
+  description: string | null
+  item_count: number
+  total_qty: number
+  last_item_name: string | null
+  last_updated: string
+}
+
+// Helper to access untyped table query builder when needed
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const fromTable = (table: string) => (supabase as any).from(table)
+
+// ─── Auth ─────────────────────────────────────────────────────────────────────
+
+export async function getSession() {
+  const { data, error } = await supabase.auth.getSession()
+  if (error) throw error
+  return data.session
+}
+
+export async function signOut() {
+  const { error } = await supabase.auth.signOut()
+  if (error) throw error
+}
+
+// ─── Locators ─────────────────────────────────────────────────────────────────
+
+export async function getLocatorSummaries(): Promise<LocatorSummary[]> {
+  const { data, error } = await supabase.rpc('get_locator_summary')
+  if (error) throw error
+  return (data ?? []) as LocatorSummary[]
+}
+
+export async function getLocatorById(id: string): Promise<Locator | null> {
+  const { data, error } = await fromTable('locators')
+    .select('*')
+    .eq('id', id)
+    .is('deleted_at', null)
+    .single()
+  if (error) {
+    if (error.code === 'PGRST116') return null
+    throw error
+  }
+  return data as Locator
+}
+
+export async function getLocatorByCode(code: string): Promise<Locator | null> {
+  const { data, error } = await fromTable('locators')
+    .select('*')
+    .eq('code', code.toUpperCase().trim())
+    .is('deleted_at', null)
+    .maybeSingle()
+  if (error) throw error
+  return data as Locator | null
+}
+
+export async function createLocator(
+  code: string,
+  description?: string
+): Promise<Locator> {
+  const { data, error } = await fromTable('locators')
+    .insert({ code: code.toUpperCase().trim(), description: description ?? null })
+    .select()
+    .single()
+  if (error) throw error
+  return data as Locator
+}
+
+export async function softDeleteLocator(id: string): Promise<void> {
+  const { error } = await fromTable('locators')
+    .update({ deleted_at: new Date().toISOString() })
+    .eq('id', id)
+  if (error) throw error
+}
+
+export async function restoreLocator(id: string): Promise<void> {
+  const { error } = await fromTable('locators')
+    .update({ deleted_at: null })
+    .eq('id', id)
+  if (error) throw error
+}
+
+// ─── Items ────────────────────────────────────────────────────────────────────
+
+export async function getItemsByLocator(locatorId: string): Promise<Item[]> {
+  const { data, error } = await fromTable('items')
+    .select('*')
+    .eq('locator_id', locatorId)
+    .is('deleted_at', null)
+    .order('created_at', { ascending: false })
+  if (error) throw error
+  return (data ?? []) as Item[]
+}
+
+export async function createItem(
+  locatorId: string,
+  itemName: string,
+  qty: number,
+  uniqueId: string
+): Promise<Item> {
+  const { data, error } = await fromTable('items')
+    .insert({ locator_id: locatorId, item_name: itemName, qty, unique_id: uniqueId })
+    .select()
+    .single()
+  if (error) throw error
+  return data as Item
+}
+
+export async function updateItemQty(id: string, qty: number): Promise<Item> {
+  const { data, error } = await fromTable('items')
+    .update({ qty, updated_at: new Date().toISOString() })
+    .eq('id', id)
+    .select()
+    .single()
+  if (error) throw error
+  return data as Item
+}
+
+export async function softDeleteItem(id: string): Promise<void> {
+  const { error } = await fromTable('items')
+    .update({ deleted_at: new Date().toISOString() })
+    .eq('id', id)
+  if (error) throw error
+}
+
+export async function restoreItem(id: string): Promise<void> {
+  const { error } = await fromTable('items')
+    .update({ deleted_at: null })
+    .eq('id', id)
+  if (error) throw error
+}
+
+export async function findItemByUniqueId(uniqueId: string): Promise<
+  (Item & { locators: { id: string; code: string } | null }) | null
+> {
+  const { data, error } = await fromTable('items')
+    .select('*, locators(id, code)')
+    .eq('unique_id', uniqueId)
+    .is('deleted_at', null)
+    .maybeSingle()
+  if (error) throw error
+  return data as (Item & { locators: { id: string; code: string } | null }) | null
+}
+
+// ─── Export data ──────────────────────────────────────────────────────────────
+
+export interface ExportRow {
+  Lokator: string
+  'Nama Item': string
+  Qty: number
+  'Unique ID': string
+  'Waktu Scan': string
+}
+
+export async function getExportData(locatorId?: string): Promise<ExportRow[]> {
+  let query = fromTable('items')
+    .select('*, locators(code)')
+    .is('deleted_at', null)
+    .order('created_at', { ascending: true })
+
+  if (locatorId) {
+    query = query.eq('locator_id', locatorId)
+  }
+
+  const { data, error } = await query
+  if (error) throw error
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  return (data ?? []).map((row: any) => ({
+    Lokator: row.locators?.code ?? '',
+    'Nama Item': row.item_name,
+    Qty: row.qty,
+    'Unique ID': row.unique_id,
+    'Waktu Scan': new Date(row.created_at).toLocaleString('id-ID'),
+  }))
+}

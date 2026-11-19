@@ -1,0 +1,95 @@
+// Auto-generated Supabase database types.
+// Update with: npx supabase gen types typescript --project-id <id> > src/lib/database.types.ts
+
+export type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | { [key: string]: Json | undefined }
+  | Json[]
+
+export interface Database {
+  public: {
+    Tables: {
+      locators: {
+        Row: {
+          id: string
+          code: string
+          description: string | null
+          created_at: string
+          updated_at: string
+          deleted_at: string | null
+        }
+        Insert: {
+          id?: string
+          code: string
+          description?: string | null
+          created_at?: string
+          updated_at?: string
+          deleted_at?: string | null
+        }
+        Update: {
+          id?: string
+          code?: string
+          description?: string | null
+          created_at?: string
+          updated_at?: string
+          deleted_at?: string | null
+        }
+      }
+      items: {
+        Row: {
+          id: string
+          locator_id: string
+          item_name: string
+          qty: number
+          unique_id: string
+          created_at: string
+          updated_at: string
+          deleted_at: string | null
+        }
+        Insert: {
+          id?: string
+          locator_id: string
+          item_name: string
+          qty: number
+          unique_id: string
+          created_at?: string
+          updated_at?: string
+          deleted_at?: string | null
+        }
+        Update: {
+          id?: string
+          locator_id?: string
+          item_name?: string
+          qty?: number
+          unique_id?: string
+          created_at?: string
+          updated_at?: string
+          deleted_at?: string | null
+        }
+      }
+    }
+    Views: {
+      [_ in never]: never
+    }
+    Functions: {
+      get_locator_summary: {
+        Args: Record<PropertyKey, never>
+        Returns: Array<{
+          id: string
+          code: string
+          description: string | null
+          item_count: number
+          total_qty: number
+          last_item_name: string | null
+          last_updated: string
+        }>
+      }
+    }
+    Enums: {
+      [_ in never]: never
+    }
+  }
+}
