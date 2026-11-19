@@ -61,6 +61,12 @@ create trigger items_updated_at
   before update on public.items
   for each row execute function public.set_updated_at();
 
+-- ─── Grants for Supabase Roles ───────────────────────────────
+-- PostgreSQL requires table-level grants before Row Level Security (RLS) policies apply.
+grant usage on schema public to anon, authenticated;
+grant select, insert, update on table public.locators to anon, authenticated;
+grant select, insert, update on table public.items to anon, authenticated;
+
 -- ─── Home list RPC ───────────────────────────────────────────
 -- Returns one row per active locator with computed aggregates.
 
@@ -103,12 +109,13 @@ as $$
   order by greatest(l.updated_at, max(i.updated_at)) desc nulls last;
 $$;
 
--- ─── Row Level Security ──────────────────────────────────────
+-- ─── Row Level Security (RLS) ────────────────────────────────
 
 alter table public.locators enable row level security;
 alter table public.items     enable row level security;
 
--- Only authenticated users can read/write; anon key gets nothing.
+-- Policies: only authenticated role can actually read/insert/update rows.
+-- Anon role gets 0 rows and cannot insert, upholding the warehouse access security model.
 create policy "auth_select_locators" on public.locators
   for select to authenticated using (true);
 
