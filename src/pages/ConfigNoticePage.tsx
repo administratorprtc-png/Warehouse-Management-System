@@ -35,10 +35,6 @@ export function ConfigNoticePage() {
             <span className="text-sky-300">VITE_AUTH_EMAIL_DOMAIN</span>=
             <span className="text-emerald-300">warehouse.local</span>
           </p>
-          <p className="mt-1">
-            <span className="text-sky-300">VITE_ADMIN_NIK</span>=
-            <span className="text-emerald-300">1234567890123456,987...</span>
-          </p>
         </div>
 
         {/* Step by step guide */}
@@ -49,6 +45,7 @@ export function ConfigNoticePage() {
             <li>Jalankan <strong>001_init.sql</strong> lalu <strong>002_multi_user.sql</strong> di SQL Editor Supabase.</li>
             <li>Salin Project URL dan anon public key dari <strong>Project Settings → API</strong>.</li>
             <li>Buat akun dengan <strong>scripts/create-users.mjs</strong> dari <strong>users.json</strong>.</li>
+            <li>Tambahkan NIK admin ke <strong>admin.json</strong>.</li>
             <li>Simpan file <strong>.env</strong>, lalu restart <code>npm run dev</code> di terminal.</li>
           </ol>
         </div>

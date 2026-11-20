@@ -1,3 +1,5 @@
+import adminNiks from '../../admin.json'
+
 export function normalizeNik(value: string): string {
   return value.trim().replace(/\s+/g, '')
 }
@@ -17,8 +19,7 @@ export function authEmailForNik(nik: string): string {
 }
 
 export function getAdminNiks(): string[] {
-  const raw = (import.meta.env.VITE_ADMIN_NIK as string | undefined) ?? ''
-  return raw.split(',').map(normalizeNik).filter(Boolean)
+  return (adminNiks as string[]).map(normalizeNik).filter(Boolean)
 }
 
 export function isAdminNik(nik: string): boolean {

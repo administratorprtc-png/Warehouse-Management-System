@@ -41,7 +41,7 @@ if (!supabaseUrl || !serviceRoleKey || !password || !domain) {
 const usersPath = path.resolve(process.cwd(), process.argv[2] || 'users.json')
 if (!fs.existsSync(usersPath)) {
   console.error(`❌ File ${usersPath} tidak ditemukan.`)
-  console.error('Salin scripts/users.example.json menjadi users.json lalu isi datanya.')
+  console.error('Salin scripts/users.json menjadi users.json lalu isi datanya.')
   process.exit(1)
 }
 
@@ -146,7 +146,7 @@ async function run() {
   console.log(`🎉 Selesai: ${created} akun baru, ${updated} akun diperbarui.`)
   console.log('⚠️ Password bersama tersimpan di .env.admin — jangan dikomit.')
   console.log('⚠️ Samakan AUTH_EMAIL_DOMAIN dengan VITE_AUTH_EMAIL_DOMAIN di .env.')
-  console.log('⚠️ Masukkan NIK admin ke VITE_ADMIN_NIK di .env (dipisah koma).')
+  console.log('⚠️ Masukkan NIK admin ke admin.json (satu NIK per entri array).')
   console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━')
 }
 

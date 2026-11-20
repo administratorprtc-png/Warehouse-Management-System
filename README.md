@@ -33,7 +33,6 @@ npm run dev
 | `VITE_SUPABASE_URL` | Your Supabase project URL |
 | `VITE_SUPABASE_ANON_KEY` | Supabase anon/public key (safe in frontend) |
 | `VITE_AUTH_EMAIL_DOMAIN` | Domain used to build each user's internal auth email from NIK, e.g. `warehouse.local` |
-| `VITE_ADMIN_NIK` | Comma-separated NIKs allowed to open `/admin` |
 
 ### `.env.admin` (local only, never shipped)
 
@@ -46,6 +45,14 @@ npm run dev
 
 > The shared password is typed by the user at login and only used by the provisioning script. It is never bundled into the frontend.
 
+### `admin.json` (bundled with the app)
+
+NIKs listed here can open `/admin`. This replaces the old `VITE_ADMIN_NIK` variable, so no Vercel env var is needed for admins.
+
+```json
+["MG057"]
+```
+
 ## Supabase Manual Steps
 
 1. Create a Supabase project at [supabase.com](https://supabase.com).
@@ -56,7 +63,7 @@ npm run dev
 
 ## Create User Accounts
 
-1. Copy `scripts/users.example.json` to `users.json` in the project root.
+1. Fill in `users.json` in the project root (see `scripts/users.json` for a multi-user example).
 2. Fill it with one entry per person:
 
 ```json
@@ -80,7 +87,7 @@ Re-run after editing `users.json` or rotating `WAREHOUSE_PASSWORD` — existing 
 
 - `/masuk` shows a plain form: **Nama**, **NIK (ID)**, **Password**. Barcode/QR login has been removed.
 - Supabase signs in with the NIK-derived email and the shared password; the entered name must match the account metadata.
-- Put admin NIKs in `VITE_ADMIN_NIK` (comma-separated). Admin users get an **Admin Database** button on the home screen; non-admins are redirected away from `/admin`.
+- Put admin NIKs in `admin.json`. Admin users get an **Admin Database** button on the home screen; non-admins are redirected away from `/admin`.
 - Every scanned item stores `user_nik` and `user_name`, shown in the item list and included in Excel exports.
 - After 5 failed logins the form locks for 60 seconds.
 
@@ -97,6 +104,6 @@ npm test          # run unit tests
 
 1. Push the repo to GitHub/GitLab.
 2. Import the project in Vercel.
-3. Set `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_AUTH_EMAIL_DOMAIN`, and `VITE_ADMIN_NIK` in Vercel project settings.
+3. Set `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, and `VITE_AUTH_EMAIL_DOMAIN` in Vercel project settings. Admin NIKs come from the committed `admin.json`.
 4. Framework preset: **Vite**. Build command: `npm run build`. Output: `dist`.
 5. Deploy. No server is needed — the app is fully static.

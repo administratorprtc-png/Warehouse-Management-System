@@ -24,6 +24,7 @@ A mobile-first warehouse scanning web application for rugged Android handhelds (
 ```
 ├── .env.example              # Template for public frontend environment variables
 ├── .env.admin.example        # Template for admin script credentials (never committed)
+├── admin.json                # NIKs allowed to open /admin (bundled at build time)
 ├── .gitignore                # Excludes node_modules, dist, .env, .env.admin, access-qr.png
 ├── vercel.json               # SPA routing rewrite rule
 ├── vite.config.ts            # Vite configuration with manual code splitting chunks
@@ -37,7 +38,7 @@ A mobile-first warehouse scanning web application for rugged Android handhelds (
 │       └── 002_multi_user.sql # Adds user_nik / user_name attribution columns to items
 ├── scripts/
 │   ├── create-users.mjs      # Local admin script: provisions auth users from users.json
-│   └── users.example.json    # Template for the user list (name, NIK, role)
+│   └── users.json            # Example user list (name, NIK, role)
 └── src/
     ├── __tests__/
     │   ├── parser.test.ts    # 17 unit tests for barcode/scan parsing & locator normalization
@@ -109,7 +110,7 @@ Defined in `supabase/migrations/001_init.sql`:
 - **Shared Password**: Every account uses the same password (`WAREHOUSE_PASSWORD` in `.env.admin`), set by `scripts/create-users.mjs` from `users.json`. The password is never bundled into the frontend.
 - **Form**: Staff enter **Nama**, **NIK (ID)**, **Password**. Barcode/QR login and the admin barcode have been removed.
 - **Validation**: `signInWithPassword` is called with the NIK-derived email; the returned `user_metadata.name` / `.nik` must match the form values, otherwise the session is signed out.
-- **Admin Gate**: NIKs listed in `VITE_ADMIN_NIK` (comma-separated) get `isAdmin: true`, an Admin Database button, and access to `/admin`. All other authenticated users are redirected to `/`.
+- **Admin Gate**: NIKs listed in `admin.json` get `isAdmin: true`, an Admin Database button, and access to `/admin`. All other authenticated users are redirected to `/`.
 - **Rate Limiting**: After 5 failed attempts, the UI locks for 60 seconds with an active countdown.
 - **Attribution**: Each scan writes `user_nik` and `user_name` onto the item; offline queue entries carry the same attribution until they are sent.
 
@@ -187,5 +188,4 @@ npm run preview   # Preview built app locally
    - `VITE_SUPABASE_URL`
    - `VITE_SUPABASE_ANON_KEY`
    - `VITE_AUTH_EMAIL_DOMAIN`
-   - `VITE_ADMIN_NIK`
 4. Deploy! `vercel.json` already contains SPA fallback rewrite rule.
