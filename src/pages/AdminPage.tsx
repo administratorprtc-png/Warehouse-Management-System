@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import {
   getAllItems,
   getAllLocators,
@@ -8,6 +8,7 @@ import {
   type Item,
   type Locator,
 } from '../lib/api'
+import { useAuth } from '../contexts/AuthContext'
 
 type AdminItem = Item & { locators: { code: string } | null }
 
@@ -17,7 +18,7 @@ type EditState =
 
 export function AdminPage() {
   const navigate = useNavigate()
-  const location = useLocation()
+  const { user, signOut } = useAuth()
   const [, setLocators] = useState<Locator[]>([])
   const [, setItems] = useState<AdminItem[]>([])
   const [, setIsLoading] = useState(true)
@@ -43,13 +44,8 @@ export function AdminPage() {
   }, [])
 
   useEffect(() => {
-    const scanState = location.state as { adminScan?: boolean } | null
-    if (scanState?.adminScan !== true) {
-      navigate('/masuk?admin=1', { replace: true })
-      return
-    }
     load()
-  }, [navigate, location, load])
+  }, [load])
 
   const notify = (message: string) => {
     setNotice(message)
@@ -100,10 +96,20 @@ export function AdminPage() {
         >
           <span className="material-symbols-rounded text-xl">arrow_back</span>
         </button>
-        <div>
+        <div className="min-w-0 flex-1">
           <h1 className="text-base font-bold text-ink">Admin Database</h1>
-          <p className="text-xs text-ink-secondary">Edit dan hapus data lokator & item</p>
+          <p className="truncate text-xs text-ink-secondary">
+            {user?.name} · {user?.nik}
+          </p>
         </div>
+        <button
+          type="button"
+          onClick={() => signOut()}
+          title="Keluar"
+          className="flex h-10 w-10 items-center justify-center rounded-xl border border-border bg-white text-ink-secondary hover:text-danger active:scale-95"
+        >
+          <span className="material-symbols-rounded text-xl">logout</span>
+        </button>
       </header>
 
       {editState && (

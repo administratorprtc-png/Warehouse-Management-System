@@ -4,10 +4,11 @@ import { useAuth } from '../contexts/AuthContext'
 
 interface Props {
   children: React.ReactNode
+  requireAdmin?: boolean
 }
 
-export function ProtectedRoute({ children }: Props) {
-  const { session, loading } = useAuth()
+export function ProtectedRoute({ children, requireAdmin = false }: Props) {
+  const { session, loading, user } = useAuth()
   const location = useLocation()
 
   if (loading) {
@@ -20,8 +21,12 @@ export function ProtectedRoute({ children }: Props) {
     )
   }
 
-  if (!session) {
+  if (!session || !user) {
     return <Navigate to="/masuk" state={{ from: location }} replace />
+  }
+
+  if (requireAdmin && !user.isAdmin) {
+    return <Navigate to="/" replace />
   }
 
   return <>{children}</>

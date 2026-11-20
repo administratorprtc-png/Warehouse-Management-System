@@ -17,7 +17,7 @@ export function ConfigNoticePage() {
           <code className="rounded bg-surface-muted px-1.5 py-0.5 font-mono text-[11px] font-bold text-ink">
             .env
           </code>{' '}
-          di root folder proyek dan isi ketiga variabel berikut:
+          di root folder proyek dan isi variabel berikut:
         </p>
 
         {/* Code Block Example */}
@@ -32,8 +32,12 @@ export function ConfigNoticePage() {
             <span className="text-emerald-300">eyJhbGciOi...</span>
           </p>
           <p className="mt-1">
-            <span className="text-sky-300">VITE_SHARED_EMAIL</span>=
-            <span className="text-emerald-300">warehouse@printec.com</span>
+            <span className="text-sky-300">VITE_AUTH_EMAIL_DOMAIN</span>=
+            <span className="text-emerald-300">warehouse.local</span>
+          </p>
+          <p className="mt-1">
+            <span className="text-sky-300">VITE_ADMIN_NIK</span>=
+            <span className="text-emerald-300">1234567890123456,987...</span>
           </p>
         </div>
 
@@ -42,8 +46,9 @@ export function ConfigNoticePage() {
           <p className="font-semibold text-ink">Langkah Cepat:</p>
           <ol className="list-decimal list-inside space-y-1 text-[11px]">
             <li>Buka dashboard project di <strong>supabase.com</strong>.</li>
-            <li>Jalankan SQL script dari file <strong>supabase/migrations/001_init.sql</strong> di SQL Editor.</li>
+            <li>Jalankan <strong>001_init.sql</strong> lalu <strong>002_multi_user.sql</strong> di SQL Editor Supabase.</li>
             <li>Salin Project URL dan anon public key dari <strong>Project Settings → API</strong>.</li>
+            <li>Buat akun dengan <strong>scripts/create-users.mjs</strong> dari <strong>users.json</strong>.</li>
             <li>Simpan file <strong>.env</strong>, lalu restart <code>npm run dev</code> di terminal.</li>
           </ol>
         </div>

@@ -16,7 +16,7 @@ import { PrintecLogo } from '../components/PrintecLogo'
 
 export function HomePage() {
   const navigate = useNavigate()
-  const { signOut } = useAuth()
+  const { user, signOut } = useAuth()
   const isOnline = useOnlineStatus()
 
   const [locators, setLocators] = useState<LocatorSummary[]>([])
@@ -193,7 +193,9 @@ export function HomePage() {
                 {isOnline ? 'Online' : 'Offline'}
               </span>
             </div>
-            <p className="text-[11px] text-ink-secondary">Printec Warehouse</p>
+            <p className="text-[11px] text-ink-secondary">
+              {user?.name ?? 'Printec Warehouse'}
+            </p>
           </div>
         </div>
 
@@ -228,6 +230,20 @@ export function HomePage() {
               refresh
             </span>
           </button>
+
+          {/* Admin panel (only for admin NIKs) */}
+          {user?.isAdmin && (
+            <button
+              type="button"
+              onClick={() => navigate('/admin')}
+              title="Admin Database"
+              className="flex h-10 w-10 items-center justify-center rounded-xl border border-primary-200 bg-primary-50 text-primary-700 active:scale-95"
+            >
+              <span className="material-symbols-rounded text-xl">
+                admin_panel_settings
+              </span>
+            </button>
+          )}
 
           {/* Logout / Keluar Button */}
           <button

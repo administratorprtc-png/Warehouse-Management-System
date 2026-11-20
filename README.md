@@ -1,15 +1,16 @@
 # Locator List — Printec Warehouse Scan Helper
 
-A mobile-first web app for warehouse teams to scan and track item locations using barcode/QR scanners.
+A mobile-first web app for warehouse teams to scan and track item locations. Each staff member has their own account (name + NIK) and shares one common password.
 
 ## Table of Contents
 
 1. [Setup](#setup)
 2. [Environment Variables](#environment-variables)
 3. [Supabase Manual Steps](#supabase-manual-steps)
-4. [Running the App](#running-the-app)
-5. [Access QR — Generate & Rotate](#access-qr--generate--rotate)
-6. [Deploy to Vercel](#deploy-to-vercel)
+4. [Create User Accounts](#create-user-accounts)
+5. [Login & Roles](#login--roles)
+6. [Running the App](#running-the-app)
+7. [Deploy to Vercel](#deploy-to-vercel)
 
 ---
 
@@ -18,39 +19,70 @@ A mobile-first web app for warehouse teams to scan and track item locations usin
 ```bash
 npm install
 cp .env.example .env
-# Fill in .env with real values
+cp .env.admin.example .env.admin
+# Fill in both env files, then create users.json
 npm run dev
 ```
 
 ## Environment Variables
 
+### `.env` (shipped to the browser)
+
 | Variable | Description |
 |---|---|
 | `VITE_SUPABASE_URL` | Your Supabase project URL |
 | `VITE_SUPABASE_ANON_KEY` | Supabase anon/public key (safe in frontend) |
-| `VITE_SHARED_EMAIL` | Email of the shared warehouse user (see below) |
+| `VITE_AUTH_EMAIL_DOMAIN` | Domain used to build each user's internal auth email from NIK, e.g. `warehouse.local` |
+| `VITE_ADMIN_NIK` | Comma-separated NIKs allowed to open `/admin` |
 
-> **Never** put the `service_role` key in `.env` or any file that ships to the browser.
+### `.env.admin` (local only, never shipped)
+
+| Variable | Description |
+|---|---|
+| `SUPABASE_URL` | Same Supabase project URL |
+| `SUPABASE_SERVICE_ROLE_KEY` | Service role key — **never** put this in `.env` |
+| `WAREHOUSE_PASSWORD` | The one shared password for every user |
+| `AUTH_EMAIL_DOMAIN` | Must be identical to `VITE_AUTH_EMAIL_DOMAIN` |
+
+> The shared password is typed by the user at login and only used by the provisioning script. It is never bundled into the frontend.
 
 ## Supabase Manual Steps
 
-1. **Create a Supabase project** at [supabase.com](https://supabase.com).
+1. Create a Supabase project at [supabase.com](https://supabase.com).
+2. In **SQL Editor**, run `supabase/migrations/001_init.sql`, then `supabase/migrations/002_multi_user.sql`.
+3. **Authentication → Providers → Email**: turn **Enable Email Signup** OFF.
+4. **Authentication → Settings**: turn **Confirm email** OFF (the script also sets `email_confirm: true`).
+5. Copy Project URL and anon public key into `.env` (**Project Settings → API**).
 
-2. **Run the migration**:
-   - Go to **SQL Editor** → paste contents of `supabase/migrations/001_init.sql` → Run.
+## Create User Accounts
 
-3. **Disable public sign-ups**:
-   - Go to **Authentication → Providers → Email** → toggle **Enable Email Signup** OFF.
+1. Copy `scripts/users.example.json` to `users.json` in the project root.
+2. Fill it with one entry per person:
 
-4. **Create the shared warehouse user**:
-   - Go to **Authentication → Users** → **Add user**.
-   - Email: whatever you put in `VITE_SHARED_EMAIL`.
-   - Set a temporary password (it will be rotated by the QR generator script).
-   - **Disable email confirmation** (Auth → Settings → Confirm email → OFF).
+```json
+[
+  { "name": "Dani", "nik": "1234567890123456", "role": "admin" },
+  { "name": "Budi", "nik": "9876543210987654", "role": "user" }
+]
+```
 
-5. **Copy your project credentials** into `.env`:
-   - `VITE_SUPABASE_URL` → Project Settings → API → Project URL
-   - `VITE_SUPABASE_ANON_KEY` → Project Settings → API → `anon` public key
+3. Run:
+
+```bash
+node scripts/create-users.mjs
+```
+
+The script creates (or updates) one Supabase Auth user per NIK with the shared password. Their internal email is `<NIK>@<AUTH_EMAIL_DOMAIN>`, and their name/NIK are stored in `user_metadata` so the app can verify them at login.
+
+Re-run after editing `users.json` or rotating `WAREHOUSE_PASSWORD` — existing users are updated, not duplicated.
+
+## Login & Roles
+
+- `/masuk` shows a plain form: **Nama**, **NIK (ID)**, **Password**. Barcode/QR login has been removed.
+- Supabase signs in with the NIK-derived email and the shared password; the entered name must match the account metadata.
+- Put admin NIKs in `VITE_ADMIN_NIK` (comma-separated). Admin users get an **Admin Database** button on the home screen; non-admins are redirected away from `/admin`.
+- Every scanned item stores `user_nik` and `user_name`, shown in the item list and included in Excel exports.
+- After 5 failed logins the form locks for 60 seconds.
 
 ## Running the App
 
@@ -61,43 +93,10 @@ npm run preview   # preview production build locally
 npm test          # run unit tests
 ```
 
-## Access QR — Generate & Rotate
-
-The warehouse access QR contains a secret that authenticates users. **It must be printed and placed inside the warehouse.**
-
-### First-time setup
-
-```bash
-cp .env.admin.example .env.admin
-# Fill in SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, VITE_SHARED_EMAIL
-node scripts/generate-access-qr.mjs
-```
-
-This will:
-- Generate a new cryptographically random secret (≥32 bytes).
-- Update the shared user's password in Supabase via the Admin API.
-- Write `access-qr.png` — a printable QR label — to the project root.
-
-### Rotation (when staff leave or QR is compromised)
-
-Run the same command again:
-```bash
-node scripts/generate-access-qr.mjs
-```
-
-The old QR immediately stops working. Print the new `access-qr.png` and replace physical copies.
-
-> `access-qr.png` and `.env.admin` are in `.gitignore` and must never be committed.
-
 ## Deploy to Vercel
 
 1. Push the repo to GitHub/GitLab.
-2. Import the project in [Vercel](https://vercel.com).
-3. Set environment variables in Vercel project settings:
-   - `VITE_SUPABASE_URL`
-   - `VITE_SUPABASE_ANON_KEY`
-   - `VITE_SHARED_EMAIL`
+2. Import the project in Vercel.
+3. Set `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_AUTH_EMAIL_DOMAIN`, and `VITE_ADMIN_NIK` in Vercel project settings.
 4. Framework preset: **Vite**. Build command: `npm run build`. Output: `dist`.
-5. Deploy.
-
-> No server is needed — the app is fully static.
+5. Deploy. No server is needed — the app is fully static.

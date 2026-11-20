@@ -45,6 +45,8 @@ export interface Database {
           item_name: string
           qty: number
           unique_id: string
+          user_nik: string | null
+          user_name: string | null
           created_at: string
           updated_at: string
           deleted_at: string | null
@@ -55,6 +57,8 @@ export interface Database {
           item_name: string
           qty: number
           unique_id: string
+          user_nik?: string | null
+          user_name?: string | null
           created_at?: string
           updated_at?: string
           deleted_at?: string | null
@@ -65,6 +69,8 @@ export interface Database {
           item_name?: string
           qty?: number
           unique_id?: string
+          user_nik?: string | null
+          user_name?: string | null
           created_at?: string
           updated_at?: string
           deleted_at?: string | null

@@ -3,12 +3,15 @@ import type { Database } from './database.types'
 
 const rawUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined
 const rawKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
+const rawDomain = import.meta.env.VITE_AUTH_EMAIL_DOMAIN as string | undefined
 
 export const isSupabaseConfigured = Boolean(
   rawUrl &&
   rawKey &&
+  rawDomain &&
   rawUrl.trim() !== '' &&
   rawKey.trim() !== '' &&
+  rawDomain.trim() !== '' &&
   !rawUrl.includes('your-project-ref')
 )
 

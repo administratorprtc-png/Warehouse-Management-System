@@ -7,7 +7,7 @@ A mobile-first warehouse scanning web application for rugged Android handhelds (
 ## 1. Tech Stack & Environment
 
 - **Frontend**: Vite 5 + React 18 + TypeScript + Tailwind CSS (proper PostCSS build) + React Router v6
-- **Database & Auth**: Supabase (PostgreSQL with Row Level Security, RPC for aggregated summaries, shared user login)
+- **Database & Auth**: Supabase (PostgreSQL with Row Level Security, RPC for aggregated summaries, one auth user per staff member via name + NIK + shared password)
 - **Scanning**:
   - Hardware keyboard-wedge barcode scanner (Enter-terminated, debounce-protected)
   - Camera scanning via `html5-qrcode`
@@ -33,9 +33,11 @@ A mobile-first warehouse scanning web application for rugged Android handhelds (
 ├── PROJECT.md                # This comprehensive architecture & progress document
 ├── supabase/
 │   └── migrations/
-│       └── 001_init.sql      # Database schema, indexes, RPC function, RLS policies
+│       ├── 001_init.sql      # Database schema, indexes, RPC function, RLS policies
+│       └── 002_multi_user.sql # Adds user_nik / user_name attribution columns to items
 ├── scripts/
-│   └── generate-access-qr.mjs # Local admin script: generates secret, updates auth user, creates access-qr.png
+│   ├── create-users.mjs      # Local admin script: provisions auth users from users.json
+│   └── users.example.json    # Template for the user list (name, NIK, role)
 └── src/
     ├── __tests__/
     │   ├── parser.test.ts    # 17 unit tests for barcode/scan parsing & locator normalization
@@ -44,12 +46,13 @@ A mobile-first warehouse scanning web application for rugged Android handhelds (
     │   ├── AddLocatorModal.tsx # Bottom sheet modal for adding new shelf locators
     │   ├── EditQtyModal.tsx  # Modal to adjust item quantity (integer >= 0)
     │   ├── PrintecLogo.tsx   # Printec visual brand logo
-    │   └── ProtectedRoute.tsx # Route guard: redirects unauthenticated users to /masuk
+    │   └── ProtectedRoute.tsx # Route guard: auth + optional admin NIK check
     ├── contexts/
-    │   └── AuthContext.tsx   # React context managing Supabase session and signOut
+    │   └── AuthContext.tsx   # React context: session, user profile, signIn, signOut
     ├── hooks/
     │   └── useOnlineStatus.ts # Real-time online/offline network indicator
     ├── lib/
+    │   ├── auth.ts           # NIK/name normalization, NIK-derived email, admin NIK list
     │   ├── api.ts            # Centralized typed data-access layer (all Supabase calls)
     │   ├── audio.ts          # Synthesized Web Audio API cues (success, duplicate, error)
     │   ├── database.types.ts # TypeScript database schema types
@@ -59,7 +62,7 @@ A mobile-first warehouse scanning web application for rugged Android handhelds (
     ├── pages/
     │   ├── HomePage.tsx      # Main locator list, search, quick-scan, FAB, export
     │   ├── LocatorPage.tsx   # Item scanner, continuous wedge input, pending queue, soft delete
-    │   ├── LoginPage.tsx     # /masuk access QR scanner, rate limit lockout, hidden wedge input
+    │   ├── LoginPage.tsx     # /masuk name + NIK + shared password form, rate limit lockout
     │   └── QRPage.tsx        # 50x30mm thermal label QR generator & print preview
     ├── App.tsx               # Route definitions
     ├── index.css             # Tailwind base + @media print thermal label styles
@@ -100,17 +103,15 @@ Defined in `supabase/migrations/001_init.sql`:
 
 ---
 
-## 4. Warehouse Access QR Flow (`/masuk`)
+## 4. Multi-User Login Flow (`/masuk`)
 
-- **Security Model**: The app URL alone cannot grant access. Warehouse staff scan a physical QR code printed inside the warehouse.
-- **Shared Account**: Single Supabase Auth user (`VITE_SHARED_EMAIL`) with a cryptographically generated 32-byte secret password.
-- **QR Format**: `PRINTEC-ACCESS:v1:<secret>`
-- **Validation**:
-  - Scans not starting with `PRINTEC-ACCESS:v1:` are rejected with `"QR bukan QR akses"` (prevents scanning item labels on the login screen).
-  - Valid prefix extracts `<secret>` and calls `supabase.auth.signInWithPassword({ email, password: secret })`.
-  - Secret is immediately wiped from memory (set to `null`) and never logged or stored in `localStorage`.
-  - **Rate Limiting**: After 5 failed attempts, the UI locks for 60 seconds with an active countdown.
-  - Double-submit prevention: scans within 1000ms are ignored.
+- **Account Model**: One Supabase Auth user per staff member. Internal email is `<NIK>@<VITE_AUTH_EMAIL_DOMAIN>`; `user_metadata` stores the real name, NIK, and role.
+- **Shared Password**: Every account uses the same password (`WAREHOUSE_PASSWORD` in `.env.admin`), set by `scripts/create-users.mjs` from `users.json`. The password is never bundled into the frontend.
+- **Form**: Staff enter **Nama**, **NIK (ID)**, **Password**. Barcode/QR login and the admin barcode have been removed.
+- **Validation**: `signInWithPassword` is called with the NIK-derived email; the returned `user_metadata.name` / `.nik` must match the form values, otherwise the session is signed out.
+- **Admin Gate**: NIKs listed in `VITE_ADMIN_NIK` (comma-separated) get `isAdmin: true`, an Admin Database button, and access to `/admin`. All other authenticated users are redirected to `/`.
+- **Rate Limiting**: After 5 failed attempts, the UI locks for 60 seconds with an active countdown.
+- **Attribution**: Each scan writes `user_nik` and `user_name` onto the item; offline queue entries carry the same attribution until they are sent.
 
 ---
 
@@ -148,21 +149,22 @@ When scanning inside a locator folder (`/lokator/:id`):
 | Phase | Description | Status |
 |---|---|---|
 | **Phase 1** | Scaffold, Tailwind tokens, routing, Supabase client, migration SQL | ✅ Completed |
-| **Phase 2** | `/masuk` login flow + route protection + `generate-access-qr.mjs` script | ✅ Completed |
+| **Phase 2** | `/masuk` login flow + route protection | ✅ Completed |
 | **Phase 3** | Home (Daftar Lokator) + Add Locator bottom sheet + Excel export | ✅ Completed |
 | **Phase 4** | Locator Folder (scan bar, parser tests, duplicates, edit qty, soft delete/undo, pending queue) | ✅ Completed |
 | **Phase 5** | QR Generator + print CSS (50x30mm) + Excel export per folder | ✅ Completed |
 | **Phase 6** | Build verification, security audit, Vercel readiness | ✅ Completed |
+| **Phase 7** | Multi-user name + NIK login, admin NIK gate, per-user scan attribution, `create-users.mjs` | ✅ Completed |
 
 ---
 
 ## 9. Acceptance Checklist Verification
 
 - [x] **Route Protection**: Opening `/` without an active session redirects to `/masuk`. Unauthenticated anon requests to tables return no rows due to RLS.
-- [x] **Login Rejection**: Scanning an item barcode on `/masuk` is rejected with `"QR bukan QR akses"`.
+- [x] **Login Validation**: `/masuk` accepts only name + NIK + password; a mismatch with account metadata is rejected and the session is cleared.
 - [x] **Duplicate Detection**: Scanning `JRY61-MA10.500.NER-WH26102300280084` creates a row. Scanning it again shows the red duplicate banner `"Sudah di-scan!"` specifying the locator holding it.
 - [x] **QR Roundtrip Fidelity**: Unit tests in `src/__tests__/qrRoundtrip.test.ts` confirm generated QR payloads decode back to the exact original scan string.
-- [x] **Excel Export**: SheetJS exports `.xlsx` with columns: `Lokator`, `Nama Item`, `Qty`, `Unique ID`, `Waktu Scan`.
+- [x] **Excel Export**: SheetJS exports `.xlsx` with columns: `Lokator`, `Nama Item`, `Qty`, `Unique ID`, `NIK`, `Nama User`, `Waktu Scan`.
 - [x] **No Secrets in Bundle**: Production build (`dist/`) grepped; no service_role keys or access secrets exist in client code.
 - [x] **Continuous Hardware Scanning**: Inputs remain auto-focused with Enter submission.
 
@@ -184,5 +186,6 @@ npm run preview   # Preview built app locally
 3. Add Environment Variables in Vercel Dashboard:
    - `VITE_SUPABASE_URL`
    - `VITE_SUPABASE_ANON_KEY`
-   - `VITE_SHARED_EMAIL`
+   - `VITE_AUTH_EMAIL_DOMAIN`
+   - `VITE_ADMIN_NIK`
 4. Deploy! `vercel.json` already contains SPA fallback rewrite rule.

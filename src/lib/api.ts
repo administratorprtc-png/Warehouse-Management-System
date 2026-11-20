@@ -131,14 +131,27 @@ export async function getItemsByLocator(locatorId: string): Promise<Item[]> {
   return (data ?? []) as Item[]
 }
 
+export interface ScanAttribution {
+  nik: string
+  name: string
+}
+
 export async function createItem(
   locatorId: string,
   itemName: string,
   qty: number,
-  uniqueId: string
+  uniqueId: string,
+  scannedBy: ScanAttribution
 ): Promise<Item> {
   const { data, error } = await fromTable('items')
-    .insert({ locator_id: locatorId, item_name: itemName, qty, unique_id: uniqueId })
+    .insert({
+      locator_id: locatorId,
+      item_name: itemName,
+      qty,
+      unique_id: uniqueId,
+      user_nik: scannedBy.nik,
+      user_name: scannedBy.name,
+    })
     .select()
     .single()
   if (error) throw error
@@ -216,6 +229,8 @@ export interface ExportRow {
   'Nama Item': string
   Qty: number
   'Unique ID': string
+  NIK: string
+  'Nama User': string
   'Waktu Scan': string
 }
 
@@ -238,6 +253,8 @@ export async function getExportData(locatorId?: string): Promise<ExportRow[]> {
     'Nama Item': row.item_name,
     Qty: row.qty,
     'Unique ID': row.unique_id,
+    NIK: row.user_nik ?? '',
+    'Nama User': row.user_name ?? '',
     'Waktu Scan': new Date(row.created_at).toLocaleString('id-ID'),
   }))
 }
