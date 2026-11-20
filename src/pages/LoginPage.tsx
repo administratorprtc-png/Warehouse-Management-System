@@ -24,8 +24,8 @@ export function LoginPage() {
     (location.state as { from?: { pathname?: string } } | null)?.from?.pathname || ''
 
   useEffect(() => {
-    if (!session || !user) return
-    navigate(fromPath || (user.isAdmin ? '/admin' : '/'), { replace: true })
+    if (!session) return
+    navigate(fromPath || (user?.isAdmin ? '/admin' : '/'), { replace: true })
   }, [session, user, fromPath, navigate])
 
   useEffect(() => {
@@ -121,7 +121,7 @@ export function LoginPage() {
             <input
               type="text"
               className="input-field mt-1 font-mono"
-              placeholder="Contoh: 1234567890123456"
+              placeholder="Contoh: MG057"
               autoComplete="off"
               autoCapitalize="none"
               spellCheck={false}

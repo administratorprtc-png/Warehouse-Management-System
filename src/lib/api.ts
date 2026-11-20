@@ -36,6 +36,40 @@ export async function signOut() {
   if (error) throw error
 }
 
+// ─── Profiles / admin ─────────────────────────────────────────
+
+export type Profile = Database['public']['Tables']['profiles']['Row']
+
+export async function getProfiles(): Promise<Profile[]> {
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('*')
+    .order('approved', { ascending: true })
+    .order('name', { ascending: true })
+  if (error) throw error
+  return (data ?? []) as Profile[]
+}
+
+export async function adminSetUser(
+  userId: string,
+  approved: boolean,
+  role: 'staff' | 'admin'
+): Promise<void> {
+  const { error } = await (supabase as any).rpc('admin_set_user', {
+    user_id: userId,
+    approved,
+    role,
+  })
+  if (error) throw error
+}
+
+export async function adminDeleteLocator(locatorId: string): Promise<void> {
+  const { error } = await (supabase as any).rpc('admin_delete_locator', {
+    locator_id: locatorId,
+  })
+  if (error) throw error
+}
+
 // ─── Locators ─────────────────────────────────────────────────────────────────
 
 export async function getLocatorSummaries(): Promise<LocatorSummary[]> {
@@ -131,17 +165,11 @@ export async function getItemsByLocator(locatorId: string): Promise<Item[]> {
   return (data ?? []) as Item[]
 }
 
-export interface ScanAttribution {
-  nik: string
-  name: string
-}
-
 export async function createItem(
   locatorId: string,
   itemName: string,
   qty: number,
-  uniqueId: string,
-  scannedBy: ScanAttribution
+  uniqueId: string
 ): Promise<Item> {
   const { data, error } = await fromTable('items')
     .insert({
@@ -149,8 +177,6 @@ export async function createItem(
       item_name: itemName,
       qty,
       unique_id: uniqueId,
-      user_nik: scannedBy.nik,
-      user_name: scannedBy.name,
     })
     .select()
     .single()

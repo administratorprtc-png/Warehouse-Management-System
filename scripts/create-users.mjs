@@ -146,7 +146,7 @@ async function run() {
   console.log(`🎉 Selesai: ${created} akun baru, ${updated} akun diperbarui.`)
   console.log('⚠️ Password bersama tersimpan di .env.admin — jangan dikomit.')
   console.log('⚠️ Samakan AUTH_EMAIL_DOMAIN dengan VITE_AUTH_EMAIL_DOMAIN di .env.')
-  console.log('⚠️ Masukkan NIK admin ke admin.json (satu NIK per entri array).')
+  console.log('⚠️ Jalankan 003_access_control.sql, lalu set role admin di tabel profiles.')
   console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━')
 }
 

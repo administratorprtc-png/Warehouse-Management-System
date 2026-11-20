@@ -42,10 +42,10 @@ export function ConfigNoticePage() {
           <p className="font-semibold text-ink">Langkah Cepat:</p>
           <ol className="list-decimal list-inside space-y-1 text-[11px]">
             <li>Buka dashboard project di <strong>supabase.com</strong>.</li>
-            <li>Jalankan <strong>001_init.sql</strong> lalu <strong>002_multi_user.sql</strong> di SQL Editor Supabase.</li>
+            <li>Jalankan <strong>001_init.sql</strong>, <strong>002_multi_user.sql</strong>, lalu <strong>003_access_control.sql</strong> di SQL Editor Supabase.</li>
             <li>Salin Project URL dan anon public key dari <strong>Project Settings → API</strong>.</li>
             <li>Buat akun dengan <strong>scripts/create-users.mjs</strong> dari <strong>users.json</strong>.</li>
-            <li>Tambahkan NIK admin ke <strong>admin.json</strong>.</li>
+            <li>Set akun pertama menjadi admin lewat tabel <strong>profiles</strong> di Supabase.</li>
             <li>Simpan file <strong>.env</strong>, lalu restart <code>npm run dev</code> di terminal.</li>
           </ol>
         </div>

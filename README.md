@@ -45,25 +45,27 @@ npm run dev
 
 > The shared password is only used by the provisioning script and is never bundled into the frontend. Self-registered users choose their own password.
 
-### `admin.json` (bundled with the app)
+### Access control (database-authoritative)
 
-NIKs listed here can open `/admin`. This replaces the old `VITE_ADMIN_NIK` variable, so no Vercel env var is needed for admins.
+There is no `admin.json` and no frontend admin check. `supabase/migrations/003_access_control.sql` creates a `profiles` table; `approved` and `role` there are the only source of truth. A new account starts `approved = false` and cannot read or write data until an admin approves it. Admins manage users at `/admin/pengguna`.
 
-```json
-["MG057"]
+Run this once in the Supabase SQL Editor to make your own account the first admin (replace the NIK):
+
+```sql
+update public.profiles set role = 'admin', approved = true where nik = 'MG057';
 ```
 
 ## Supabase Manual Steps
 
 1. Create a Supabase project at [supabase.com](https://supabase.com).
-2. In **SQL Editor**, run `supabase/migrations/001_init.sql`, then `supabase/migrations/002_multi_user.sql`.
+2. In **SQL Editor**, run `supabase/migrations/001_init.sql`, `002_multi_user.sql`, then `003_access_control.sql` (this one also prints the first-admin snippet).
 3. **Authentication → Providers → Email**: turn **Enable Email Signup** ON so `/daftar` can create accounts.
 4. **Authentication → Settings**: turn **Confirm email** OFF so new users are signed in immediately.
 5. Copy Project URL and anon public key into `.env` (**Project Settings → API**).
 
 ## Create User Accounts
 
-New employees register themselves at `/daftar` with their own password — no `users.json` edit or redeploy needed. Their NIK-derived email is `<NIK>@<AUTH_EMAIL_DOMAIN>`, and name/NIK are saved in `user_metadata`. Admin rights still come only from `admin.json`.
+New employees register themselves at `/daftar` with their own password — no `users.json` edit or redeploy needed. Their NIK-derived email is `<NIK>@<AUTH_EMAIL_DOMAIN>`; the signup trigger creates a `profiles` row with `approved = false`, `role = 'staff'`. An admin must approve them at `/admin/pengguna` before the app shows any data. Admin rights come only from the database.
 
 Bulk provisioning with the shared password is optional:
 
@@ -71,8 +73,8 @@ Bulk provisioning with the shared password is optional:
 
 ```json
 [
-  { "name": "Dani", "nik": "1234567890123456", "role": "admin" },
-  { "name": "Budi", "nik": "9876543210987654", "role": "user" }
+  { "name": "Dani", "nik": "MG057", "role": "admin" },
+  { "name": "Budi", "nik": "STAFF02", "role": "user" }
 ]
 ```
 
@@ -89,9 +91,12 @@ Re-run after editing `users.json` or rotating `WAREHOUSE_PASSWORD` — existing 
 ## Login & Roles
 
 - `/masuk` shows a plain form: **Nama**, **NIK (ID)**, **Password**. Barcode/QR login has been removed.
-- `/daftar` (linked from `/masuk`) lets anyone create an account with their own password; the entered name must match the NIK saved at registration.
+- `/daftar` (linked from `/masuk`) lets anyone create an account with their own password. Until an admin approves it, the app shows only **Menunggu persetujuan admin** and the API returns no data.
 - Supabase signs in with the NIK-derived email; pre-provisioned users use the shared password, self-registered users use their own.
-- Put admin NIKs in `admin.json`. Admin users get an **Admin Database** button on the home screen; non-admins are redirected away from `/admin`.
+- Role/approval live in `public.profiles`, not in `user_metadata` or a bundled file. `/admin/pengguna` is admins-only and can approve/revoke access and promote/demote staff (never the last admin, never yourself).
+- Admin users get an **Admin Database** button; admin accounts cannot open the scan page `/lokator/:id` (server RLS also blocks admin inserts). Scan attribution is written by a database trigger from `profiles`, not from the client.
+- `/admin` is read-only per locator: pick a locator and only its items load, with the selection persisted in `?lokator=<id>`. Admins can soft-delete a locator (and its items) via an RPC; editing scan data is intentionally blocked by RLS.
+- A shared left profile drawer is available from every protected page header; it shows name/NIK/role/status and links to Beranda, admin pages, and Keluar.
 - Every scanned item stores `user_nik` and `user_name`, shown in the item list and included in Excel exports.
 - After 5 failed logins the form locks for 60 seconds.
 
@@ -108,6 +113,17 @@ npm test          # run unit tests
 
 1. Push the repo to GitHub/GitLab.
 2. Import the project in Vercel.
-3. Set `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, and `VITE_AUTH_EMAIL_DOMAIN` in Vercel project settings. Admin NIKs come from the committed `admin.json`.
+3. Set `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, and `VITE_AUTH_EMAIL_DOMAIN` in Vercel project settings. Roles/approvals live in Supabase, so no redeploy is needed to approve a user.
 4. Framework preset: **Vite**. Build command: `npm run build`. Output: `dist`.
 5. Deploy. No server is needed — the app is fully static.
+
+## Access-control verification checklist
+
+Run after `003_access_control.sql` is applied. This workspace has no SQL/DB CLI, so these are manual checks against the real project:
+
+1. Register a new account at `/daftar`. It must land on **Menunggu persetujuan admin**, and its token must return `[]` from `/rest/v1/locators?select=id` and `/rest/v1/items?select=id`; an `insert` must fail with a policy error.
+2. Approve that account from `/admin/pengguna`. It must then see the app and be able to scan.
+3. As an approved staff account, call `admin_set_user` / `admin_delete_locator` via the API — both must fail with the Indonesian admin-only error. Direct `update ... set deleted_at = now()` on a locator must also fail for staff.
+4. Edit your own `user_metadata` (name/NIK/role) and reload — nothing grants admin or data access; only `profiles.role` / `profiles.approved` matter.
+5. Promote a second admin, then demote/revoke one of them. The last remaining admin cannot be demoted, and an admin cannot change their own row from `/admin/pengguna`.
+6. Delete a locator from `/admin`; re-scan one of its old `unique_id` values into another locator — the insert must succeed because `admin_delete_locator` soft-deleted its items too.

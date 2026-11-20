@@ -1,5 +1,3 @@
-import adminNiks from '../../admin.json'
-
 export function normalizeNik(value: string): string {
   return value.trim().replace(/\s+/g, '')
 }
@@ -16,12 +14,4 @@ export function getEmailDomain(): string {
 
 export function authEmailForNik(nik: string): string {
   return `${normalizeNik(nik).toLowerCase()}@${getEmailDomain()}`
-}
-
-export function getAdminNiks(): string[] {
-  return (adminNiks as string[]).map(normalizeNik).filter(Boolean)
-}
-
-export function isAdminNik(nik: string): boolean {
-  return getAdminNiks().includes(normalizeNik(nik))
 }

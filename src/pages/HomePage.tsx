@@ -13,6 +13,7 @@ import { exportToExcel } from '../lib/exportExcel'
 import { parseScan, normaliseLocatorCode } from '../lib/parser'
 import { AddLocatorModal } from '../components/AddLocatorModal'
 import { PrintecLogo } from '../components/PrintecLogo'
+import { ProfileButton } from '../components/ProfileDrawer'
 
 export function HomePage() {
   const navigate = useNavigate()
@@ -231,7 +232,7 @@ export function HomePage() {
             </span>
           </button>
 
-          {/* Admin panel (only for admin NIKs) */}
+          {/* Admin panel (admin role only) */}
           {user?.isAdmin && (
             <button
               type="button"
@@ -244,6 +245,8 @@ export function HomePage() {
               </span>
             </button>
           )}
+
+          <ProfileButton />
 
           {/* Logout / Keluar Button */}
           <button

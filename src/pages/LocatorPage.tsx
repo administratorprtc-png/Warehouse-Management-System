@@ -16,13 +16,12 @@ import { useOnlineStatus } from '../hooks/useOnlineStatus'
 import { exportToExcel } from '../lib/exportExcel'
 import { LinearBarcode } from '../components/LinearBarcode'
 import { playSuccessBeep, playDuplicateBuzz, playErrorTone } from '../lib/audio'
-import { useAuth } from '../contexts/AuthContext'
+import { ProfileButton } from '../components/ProfileDrawer'
 
 interface PendingScan {
   tempId: string
   locatorId: string
   scan: ParsedScan
-  scannedBy: { nik: string; name: string }
   timestamp: number
   errorMsg?: string
 }
@@ -31,12 +30,6 @@ export function LocatorPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const isOnline = useOnlineStatus()
-  const { user } = useAuth()
-
-  const scannedBy = useMemo(
-    () => ({ nik: user?.nik ?? '', name: user?.name ?? '' }),
-    [user]
-  )
 
   const [locator, setLocator] = useState<Locator | null>(null)
   const [items, setItems] = useState<Item[]>([])
@@ -169,7 +162,7 @@ export function LocatorPage() {
     const { item_name, qty, unique_id } = result.value
 
     try {
-      const newItem = await createItem(id, item_name, qty, unique_id, scannedBy)
+      const newItem = await createItem(id, item_name, qty, unique_id)
       playSuccessBeep()
       // Add row at top
       setItems((prev) => [newItem, ...prev])
@@ -196,7 +189,6 @@ export function LocatorPage() {
           tempId: `pending_${Date.now()}_${Math.random()}`,
           locatorId: id,
           scan: result.value,
-          scannedBy,
           timestamp: Date.now(),
           errorMsg: err?.message || 'Gagal terhubung ke server',
         }
@@ -217,8 +209,7 @@ export function LocatorPage() {
           id,
           item.scan.item_name,
           item.scan.qty,
-          item.scan.unique_id,
-          item.scannedBy ?? scannedBy
+          item.scan.unique_id
         )
         setItems((prev) => [created, ...prev])
       } catch (err: any) { // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -424,6 +415,7 @@ export function LocatorPage() {
               table_view
             </span>
           </button>
+          <ProfileButton />
         </div>
       </header>
 

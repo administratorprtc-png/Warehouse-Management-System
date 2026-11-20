@@ -3,6 +3,7 @@ import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { CrispQRCode } from '../components/CrispQRCode'
 import { getItemsByLocator, getLocatorById, type Item } from '../lib/api'
 import { formatScan } from '../lib/parser'
+import { ProfileButton } from '../components/ProfileDrawer'
 
 interface GalleryState {
   items: Item[]
@@ -205,6 +206,7 @@ export function QRPage() {
         <span className="ml-auto font-mono text-sm font-bold text-primary-700">
           {activeIndex + 1}/{items.length}
         </span>
+        <ProfileButton />
       </header>
 
       <div

@@ -24,7 +24,6 @@ A mobile-first warehouse scanning web application for rugged Android handhelds (
 ```
 ├── .env.example              # Template for public frontend environment variables
 ├── .env.admin.example        # Template for admin script credentials (never committed)
-├── admin.json                # NIKs allowed to open /admin (bundled at build time)
 ├── .gitignore                # Excludes node_modules, dist, .env, .env.admin, access-qr.png
 ├── vercel.json               # SPA routing rewrite rule
 ├── vite.config.ts            # Vite configuration with manual code splitting chunks
@@ -35,7 +34,8 @@ A mobile-first warehouse scanning web application for rugged Android handhelds (
 ├── supabase/
 │   └── migrations/
 │       ├── 001_init.sql      # Database schema, indexes, RPC function, RLS policies
-│       └── 002_multi_user.sql # Adds user_nik / user_name attribution columns to items
+│       ├── 002_multi_user.sql # Adds user_nik / user_name attribution columns to items
+│       └── 003_access_control.sql # profiles, approval/role RLS, admin RPCs, trigger attribution
 ├── scripts/
 │   ├── create-users.mjs      # Local admin script: provisions auth users from users.json
 │   └── users.json            # Example user list (name, NIK, role)
@@ -47,13 +47,14 @@ A mobile-first warehouse scanning web application for rugged Android handhelds (
     │   ├── AddLocatorModal.tsx # Bottom sheet modal for adding new shelf locators
     │   ├── EditQtyModal.tsx  # Modal to adjust item quantity (integer >= 0)
     │   ├── PrintecLogo.tsx   # Printec visual brand logo
-    │   └── ProtectedRoute.tsx # Route guard: auth + optional admin NIK check
+    │   ├── ProfileDrawer.tsx # Shared left profile drawer + provider + ProfileButton
+    │   └── ProtectedRoute.tsx # Route guard: auth + approved + adminOnly / staffOnly
     ├── contexts/
-    │   └── AuthContext.tsx   # React context: session, user profile, signIn, signOut
+    │   └── AuthContext.tsx   # React context: session, profiles row, refreshProfile, signIn, signOut
     ├── hooks/
     │   └── useOnlineStatus.ts # Real-time online/offline network indicator
     ├── lib/
-    │   ├── auth.ts           # NIK/name normalization, NIK-derived email, admin NIK list
+    │   ├── auth.ts           # NIK/name normalization and NIK-derived email only
     │   ├── api.ts            # Centralized typed data-access layer (all Supabase calls)
     │   ├── audio.ts          # Synthesized Web Audio API cues (success, duplicate, error)
     │   ├── database.types.ts # TypeScript database schema types
@@ -61,9 +62,12 @@ A mobile-first warehouse scanning web application for rugged Android handhelds (
     │   ├── parser.ts         # Item scan string regex parser & locator code normalizer
     │   └── supabase.ts       # Supabase client initializer
     ├── pages/
+    │   ├── AdminPage.tsx     # /admin read-only per-locator view + RPC delete
     │   ├── HomePage.tsx      # Main locator list, search, quick-scan, FAB, export
-    │   ├── LocatorPage.tsx   # Item scanner, continuous wedge input, pending queue, soft delete
+    │   ├── LocatorPage.tsx   # Item scanner, continuous wedge input, pending queue, soft delete (staff only)
     │   ├── LoginPage.tsx     # /masuk name + NIK + password form, rate limit lockout
+    │   ├── ManageUsersPage.tsx # /admin/pengguna approval / role management
+    │   ├── PendingApprovalPage.tsx # Full-screen gate for unapproved accounts
     │   ├── SignUpPage.tsx    # /daftar self-registration with own password
     │   └── QRPage.tsx        # 50x30mm thermal label QR generator & print preview
     ├── App.tsx               # Route definitions
@@ -75,7 +79,7 @@ A mobile-first warehouse scanning web application for rugged Android handhelds (
 
 ## 3. Data Model & Supabase Setup
 
-Defined in `supabase/migrations/001_init.sql`:
+Defined in `supabase/migrations/001_init.sql`, then amended by `002_multi_user.sql` and `003_access_control.sql`:
 
 1. **`locators` table**:
    - `id`: `uuid` PK default `gen_random_uuid()`
@@ -90,31 +94,47 @@ Defined in `supabase/migrations/001_init.sql`:
    - `item_name`: `text not null`
    - `qty`: `integer not null check (qty >= 0)`
    - `unique_id`: `text not null` (globally unique across all locators)
-   - `created_at`, `updated_at`, `deleted_at`: `timestamptz`
-   - Partial unique index: `uq_items_unique_id_active` on `unique_id` WHERE `deleted_at IS NULL`
-   - Index: `idx_items_locator_id` on `locator_id`
+    - `created_at`, `updated_at`, `deleted_at`: `timestamptz`
+    - `user_nik`, `user_name`: `text` (stamped by trigger from `profiles`, never from client)
+    - Partial unique index: `uq_items_unique_id_active` on `unique_id` WHERE `deleted_at IS NULL`
+    - Index: `idx_items_locator_id` on `locator_id`
 
-3. **`get_locator_summary()` RPC**:
+3. **`profiles` table** (`003_access_control.sql`):
+   - `id`: `uuid` PK/FK to `auth.users` (one row per auth user, created by trigger)
+   - `nik`, `name`: `text not null` mirrored from signup metadata for display
+   - `approved`: `boolean not null default false`
+   - `role`: `text not null default 'staff' check (role in ('staff','admin'))`
+   - RLS: users can read only their own row; writes only through `admin_set_user` / bootstrap SQL
+
+4. **`get_locator_summary()` RPC**:
    - Computes server-side aggregates per active locator: `item_count`, `total_qty`, `last_item_name`, `last_updated`.
 
-4. **Row Level Security (RLS)**:
-   - Enabled on `locators` and `items`.
-   - Access restricted to `authenticated` role only.
-   - Deletion is soft delete (`deleted_at = now()`), allowing 5-second undo.
-   - RPC execution revoked from `anon` and granted to `authenticated`.
+5. **Row Level Security (RLS)**:
+   - Enabled on `locators`, `items`, and `profiles`.
+   - `locators` / `items`: only `authenticated` users whose own `profiles.approved = true` can select or insert; admins can delete locators only via `admin_delete_locator`.
+   - Deletion is soft delete (`deleted_at = now()`), allowing 5-second undo; `admin_delete_locator` also soft-deletes that locator's active items.
+   - RPC execution revoked from `anon` and granted to `authenticated`; admin RPCs re-check caller role inside `security definer`.
    - Supabase Auth: **Enable Email Signup** ON, **Confirm email** OFF so `/daftar` can create and immediately sign in users.
+
+6. **Access-control RPCs** (`003_access_control.sql`):
+   - `admin_set_user(user_id, approved, role)`: blocks self-edit and demoting the last admin; raises Indonesian error messages.
+   - `admin_delete_locator(locator_id)`: admin-only soft delete of locator + its active items.
+   - `set_item_attribution()` trigger: overwrites `user_nik` / `user_name` from `profiles` and blocks admin inserts.
 
 ---
 
 ## 4. Multi-User Login & Sign-Up Flow (`/masuk`, `/daftar`)
 
-- **Account Model**: One Supabase Auth user per staff member. Internal email is `<NIK>@<VITE_AUTH_EMAIL_DOMAIN>`; `user_metadata` stores the real name, NIK, and role.
+- **Account Model**: One Supabase Auth user per staff member. Internal email is `<NIK>@<VITE_AUTH_EMAIL_DOMAIN>`. `user_metadata` only mirrors the name/NIK for display; authority lives in `public.profiles` (`nik`, `name`, `approved`, `role`).
 - **Passwords**: New users register at `/daftar` with their own password. Pre-provisioned accounts from `users.json` use the shared password (`WAREHOUSE_PASSWORD` in `.env.admin`), which is never bundled into the frontend.
 - **Form**: Staff enter **Nama**, **NIK (ID)**, **Password**. Barcode/QR login and the admin barcode have been removed.
-- **Validation**: `signInWithPassword` is called with the NIK-derived email; the returned `user_metadata.name` / `.nik` must match the form values, otherwise the session is signed out.
-- **Admin Gate**: NIKs listed in `admin.json` get `isAdmin: true`, an Admin Database button, and access to `/admin`. All other authenticated users are redirected to `/`.
+- **Validation**: `signInWithPassword` is called with the NIK-derived email; the loaded `profiles.name` / `.nik` must match the form values, otherwise the session is signed out.
+- **Approval Gate**: `profiles.approved` defaults to `false`. Unapproved users see only `PendingApprovalPage` and every data request is blocked by RLS. An approved admin grants access at `/admin/pengguna`.
+- **Admin Gate**: `profiles.role = 'admin' AND approved = true` is the only admin source. Admins get the **Admin Database** button and `/admin`; admins are redirected away from `/lokator/:id`. Admin-only RPCs are enforced by `security definer` functions with in-function role checks.
 - **Rate Limiting**: After 5 failed attempts, the UI locks for 60 seconds with an active countdown.
-- **Attribution**: Each scan writes `user_nik` and `user_name` onto the item; offline queue entries carry the same attribution until they are sent.
+- **Attribution**: The client sends no attribution. A `before insert` trigger resolves `auth.uid()` to `profiles` and stamps `user_nik` / `user_name`; offline queue entries simply replay the scan payload later.
+- **Admin UI**: `/admin` loads only the selected locator's items via `getItemsByLocator`; the selection lives in `?lokator=<id>`. It is read-only (RLS blocks admin edits) and deletes through `admin_delete_locator`. `/admin/pengguna` handles approval/roles.
+- **Shared Drawer**: `ProfileDrawerProvider` in `App.tsx` provides one left drawer for all protected headers via `ProfileButton`; it shows identity/role/status and admin navigation.
 
 ---
 

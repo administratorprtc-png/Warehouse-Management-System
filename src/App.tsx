@@ -1,11 +1,13 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { AuthProvider } from './contexts/AuthContext'
 import { ProtectedRoute } from './components/ProtectedRoute'
+import { ProfileDrawerProvider } from './components/ProfileDrawer'
 import { LoginPage } from './pages/LoginPage'
 import { HomePage } from './pages/HomePage'
 import { LocatorPage } from './pages/LocatorPage'
 import { QRPage } from './pages/QRPage'
 import { AdminPage } from './pages/AdminPage'
+import { ManageUsersPage } from './pages/ManageUsersPage'
 import { QrTestPage } from './pages/QrTestPage'
 import { SignUpPage } from './pages/SignUpPage'
 import { ConfigNoticePage } from './pages/ConfigNoticePage'
@@ -19,6 +21,7 @@ export default function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
+        <ProfileDrawerProvider>
         <Routes>
           {/* Public Login & Registration */}
           <Route path="/masuk" element={<LoginPage />} />
@@ -37,7 +40,7 @@ export default function App() {
           <Route
             path="/lokator/:id"
             element={
-              <ProtectedRoute>
+              <ProtectedRoute staffOnly>
                 <LocatorPage />
               </ProtectedRoute>
             }
@@ -58,10 +61,19 @@ export default function App() {
               </ProtectedRoute>
             }
           />
+          <Route
+            path="/admin/pengguna"
+            element={
+              <ProtectedRoute requireAdmin>
+                <ManageUsersPage />
+              </ProtectedRoute>
+            }
+          />
 
           {/* Fallback */}
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+        </ProfileDrawerProvider>
       </AuthProvider>
     </BrowserRouter>
   )

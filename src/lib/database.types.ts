@@ -12,6 +12,32 @@ export type Json =
 export interface Database {
   public: {
     Tables: {
+      profiles: {
+        Row: {
+          id: string
+          name: string
+          nik: string
+          role: 'staff' | 'admin'
+          approved: boolean
+          created_at: string
+        }
+        Insert: {
+          id: string
+          name: string
+          nik: string
+          role?: 'staff' | 'admin'
+          approved?: boolean
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          name?: string
+          nik?: string
+          role?: 'staff' | 'admin'
+          approved?: boolean
+          created_at?: string
+        }
+      }
       locators: {
         Row: {
           id: string
@@ -81,6 +107,14 @@ export interface Database {
       [_ in never]: never
     }
     Functions: {
+      admin_set_user: {
+        Args: { user_id: string; approved: boolean; role: 'staff' | 'admin' }
+        Returns: undefined
+      }
+      admin_delete_locator: {
+        Args: { locator_id: string }
+        Returns: undefined
+      }
       get_locator_summary: {
         Args: Record<PropertyKey, never>
         Returns: Array<{
