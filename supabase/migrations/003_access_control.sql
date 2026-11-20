@@ -14,18 +14,32 @@ create table if not exists public.profiles (
   created_at timestamptz not null default now()
 );
 
--- Backfill existing auth users. They start unapproved; seed the first admin
--- with the snippet at the bottom of this file.
+-- Backfill accounts that already existed before this migration. Those were
+-- provisioned by scripts/create-users.mjs, so their metadata has a `role` key;
+-- they are trusted and start approved. Accounts created later via /daftar have
+-- no `role` metadata and correctly start unapproved.
 insert into public.profiles (id, name, nik, role, approved)
 select
   u.id,
   coalesce(nullif(u.raw_user_meta_data ->> 'name', ''), split_part(u.email, '@', 1)),
   coalesce(nullif(u.raw_user_meta_data ->> 'nik', ''), split_part(u.email, '@', 1)),
-  'staff',
-  false
+  case when lower(coalesce(u.raw_user_meta_data ->> 'role', '')) = 'admin' then 'admin' else 'staff' end,
+  u.raw_user_meta_data ? 'role'
 from auth.users u
 where not exists (select 1 from public.profiles p where p.id = u.id)
 on conflict (nik) do nothing;
+
+-- Repair profiles created by an earlier run of this migration: re-approve and
+-- re-promote any account whose auth metadata says it was provisioned as admin.
+update public.profiles p
+   set approved = true,
+       role = case
+         when lower(coalesce(u.raw_user_meta_data ->> 'role', '')) = 'admin' then 'admin'
+         else p.role
+       end
+  from auth.users u
+ where u.id = p.id
+   and u.raw_user_meta_data ? 'role';
 
 -- Create a profile for every new signup. name/nik are display data only.
 create or replace function public.handle_new_user()
@@ -328,11 +342,13 @@ create trigger items_attribution
   for each row execute function public.set_item_attribution();
 
 -- ============================================================
--- SEED FIRST ADMIN — run this once manually in the SQL Editor:
+-- OPTIONAL BOOTSTRAP — only if your admin account was created via /daftar
+-- (no `role` in auth metadata) and is therefore still waiting for approval:
 --
 -- update public.profiles set role = 'admin', approved = true
--- where nik = '<MY_NIK>';
+-- where nik = 'MG057';
 --
--- Replace <MY_NIK> with your own NIK (e.g. MG057). Every other account stays
--- unapproved until an admin approves it from /admin/pengguna.
+-- Accounts created by scripts/create-users.mjs were already approved above,
+-- so MG057 does not need this step. New /daftar users remain unapproved until
+-- an admin approves them from /admin/pengguna.
 -- ============================================================

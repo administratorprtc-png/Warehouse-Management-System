@@ -47,9 +47,12 @@ npm run dev
 
 ### Access control (database-authoritative)
 
-There is no `admin.json` and no frontend admin check. `supabase/migrations/003_access_control.sql` creates a `profiles` table; `approved` and `role` there are the only source of truth. A new account starts `approved = false` and cannot read or write data until an admin approves it. Admins manage users at `/admin/pengguna`.
+There is no `admin.json` and no frontend admin check. `supabase/migrations/003_access_control.sql` creates a `profiles` table; `approved` and `role` there are the only source of truth.
 
-Run this once in the Supabase SQL Editor to make your own account the first admin (replace the NIK):
+- Accounts provisioned by `scripts/create-users.mjs` already have `role` in their auth metadata, so the migration backfills them as **approved** (`MG057` becomes admin). They do **not** wait for approval.
+- Only accounts created at `/daftar` start `approved = false` and need approval at `/admin/pengguna`.
+
+If an admin account was created via `/daftar` instead of the script, bootstrap it manually once:
 
 ```sql
 update public.profiles set role = 'admin', approved = true where nik = 'MG057';
@@ -58,7 +61,7 @@ update public.profiles set role = 'admin', approved = true where nik = 'MG057';
 ## Supabase Manual Steps
 
 1. Create a Supabase project at [supabase.com](https://supabase.com).
-2. In **SQL Editor**, run `supabase/migrations/001_init.sql`, `002_multi_user.sql`, then `003_access_control.sql` (this one also prints the first-admin snippet).
+2. In **SQL Editor**, run `supabase/migrations/001_init.sql`, `002_multi_user.sql`, then `003_access_control.sql` (re-running it is safe; it repairs provisioned admins).
 3. **Authentication → Providers → Email**: turn **Enable Email Signup** ON so `/daftar` can create accounts.
 4. **Authentication → Settings**: turn **Confirm email** OFF so new users are signed in immediately.
 5. Copy Project URL and anon public key into `.env` (**Project Settings → API**).
@@ -121,9 +124,10 @@ npm test          # run unit tests
 
 Run after `003_access_control.sql` is applied. This workspace has no SQL/DB CLI, so these are manual checks against the real project:
 
-1. Register a new account at `/daftar`. It must land on **Menunggu persetujuan admin**, and its token must return `[]` from `/rest/v1/locators?select=id` and `/rest/v1/items?select=id`; an `insert` must fail with a policy error.
-2. Approve that account from `/admin/pengguna`. It must then see the app and be able to scan.
-3. As an approved staff account, call `admin_set_user` / `admin_delete_locator` via the API — both must fail with the Indonesian admin-only error. Direct `update ... set deleted_at = now()` on a locator must also fail for staff.
-4. Edit your own `user_metadata` (name/NIK/role) and reload — nothing grants admin or data access; only `profiles.role` / `profiles.approved` matter.
-5. Promote a second admin, then demote/revoke one of them. The last remaining admin cannot be demoted, and an admin cannot change their own row from `/admin/pengguna`.
-6. Delete a locator from `/admin`; re-scan one of its old `unique_id` values into another locator — the insert must succeed because `admin_delete_locator` soft-deleted its items too.
+1. Log in as `MG057`. It must go straight to the app/admin (no approval screen), because it was provisioned with `role` metadata.
+2. Register a new account at `/daftar`. It must land on **Menunggu persetujuan admin**, and its token must return `[]` from `/rest/v1/locators?select=id` and `/rest/v1/items?select=id`; an `insert` must fail with a policy error.
+3. Approve that account from `/admin/pengguna`. It must then see the app and be able to scan.
+4. As an approved staff account, call `admin_set_user` / `admin_delete_locator` via the API — both must fail with the Indonesian admin-only error. Direct `update ... set deleted_at = now()` on a locator must also fail for staff.
+5. Edit your own `user_metadata` (name/NIK/role) and reload — nothing grants admin or data access; only `profiles.role` / `profiles.approved` matter.
+6. Promote a second admin, then demote/revoke one of them. The last remaining admin cannot be demoted, and an admin cannot change their own row from `/admin/pengguna`.
+7. Delete a locator from `/admin`; re-scan one of its old `unique_id` values into another locator — the insert must succeed because `admin_delete_locator` soft-deleted its items too.
