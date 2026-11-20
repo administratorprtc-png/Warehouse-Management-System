@@ -20,6 +20,12 @@ export function HomePage() {
   const { user, signOut } = useAuth()
   const isOnline = useOnlineStatus()
 
+  useEffect(() => {
+    if (user?.isAdmin) {
+      navigate('/admin', { replace: true })
+    }
+  }, [user, navigate])
+
   const [locators, setLocators] = useState<LocatorSummary[]>([])
   const [searchQuery, setSearchQuery] = useState('')
   const [isLoading, setIsLoading] = useState(true)
