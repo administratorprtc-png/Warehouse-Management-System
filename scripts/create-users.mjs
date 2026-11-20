@@ -88,16 +88,17 @@ const supabaseAdmin = createClient(supabaseUrl, serviceRoleKey, {
 
 async function listAllUsers() {
   const all = []
+  const perPage = 1000
   let page = 1
 
   while (true) {
     const { data, error } = await supabaseAdmin.auth.admin.listUsers({
       page,
-      perPage: 1000,
+      perPage,
     })
     if (error) throw error
     all.push(...data.users)
-    if (all.length >= data.totalUserCount) break
+    if (data.users.length < perPage) break
     page += 1
   }
 
