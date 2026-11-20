@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { useNavigate, useLocation } from 'react-router-dom'
+import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { PrintecLogo } from '../components/PrintecLogo'
 
@@ -176,6 +176,13 @@ export function LoginPage() {
             )}
           </button>
         </form>
+
+        <div className="mt-5 text-xs text-ink-secondary">
+          Belum punya akun?{' '}
+          <Link to="/daftar" className="font-semibold text-primary-600 hover:text-primary-700">
+            Daftar
+          </Link>
+        </div>
 
         <div className="mt-6 flex items-center justify-center gap-2 text-[11px] text-ink-muted">
           <span className="inline-block h-2 w-2 rounded-full bg-success"></span>

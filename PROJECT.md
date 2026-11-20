@@ -63,7 +63,8 @@ A mobile-first warehouse scanning web application for rugged Android handhelds (
     ├── pages/
     │   ├── HomePage.tsx      # Main locator list, search, quick-scan, FAB, export
     │   ├── LocatorPage.tsx   # Item scanner, continuous wedge input, pending queue, soft delete
-    │   ├── LoginPage.tsx     # /masuk name + NIK + shared password form, rate limit lockout
+    │   ├── LoginPage.tsx     # /masuk name + NIK + password form, rate limit lockout
+    │   ├── SignUpPage.tsx    # /daftar self-registration with own password
     │   └── QRPage.tsx        # 50x30mm thermal label QR generator & print preview
     ├── App.tsx               # Route definitions
     ├── index.css             # Tailwind base + @media print thermal label styles
@@ -101,13 +102,14 @@ Defined in `supabase/migrations/001_init.sql`:
    - Access restricted to `authenticated` role only.
    - Deletion is soft delete (`deleted_at = now()`), allowing 5-second undo.
    - RPC execution revoked from `anon` and granted to `authenticated`.
+   - Supabase Auth: **Enable Email Signup** ON, **Confirm email** OFF so `/daftar` can create and immediately sign in users.
 
 ---
 
-## 4. Multi-User Login Flow (`/masuk`)
+## 4. Multi-User Login & Sign-Up Flow (`/masuk`, `/daftar`)
 
 - **Account Model**: One Supabase Auth user per staff member. Internal email is `<NIK>@<VITE_AUTH_EMAIL_DOMAIN>`; `user_metadata` stores the real name, NIK, and role.
-- **Shared Password**: Every account uses the same password (`WAREHOUSE_PASSWORD` in `.env.admin`), set by `scripts/create-users.mjs` from `users.json`. The password is never bundled into the frontend.
+- **Passwords**: New users register at `/daftar` with their own password. Pre-provisioned accounts from `users.json` use the shared password (`WAREHOUSE_PASSWORD` in `.env.admin`), which is never bundled into the frontend.
 - **Form**: Staff enter **Nama**, **NIK (ID)**, **Password**. Barcode/QR login and the admin barcode have been removed.
 - **Validation**: `signInWithPassword` is called with the NIK-derived email; the returned `user_metadata.name` / `.nik` must match the form values, otherwise the session is signed out.
 - **Admin Gate**: NIKs listed in `admin.json` get `isAdmin: true`, an Admin Database button, and access to `/admin`. All other authenticated users are redirected to `/`.

@@ -14,11 +14,17 @@ export interface AuthUser {
   isAdmin: boolean
 }
 
+export interface SignUpResult {
+  user: AuthUser | null
+  needsConfirmation: boolean
+}
+
 interface AuthContextValue {
   session: Session | null
   loading: boolean
   user: AuthUser | null
   signIn: (name: string, nik: string, password: string) => Promise<AuthUser>
+  signUp: (name: string, nik: string, password: string) => Promise<SignUpResult>
   signOut: () => Promise<void>
 }
 
@@ -27,6 +33,7 @@ const AuthContext = createContext<AuthContextValue>({
   loading: true,
   user: null,
   signIn: async () => ({ name: '', nik: '', isAdmin: false }),
+  signUp: async () => ({ user: null, needsConfirmation: false }),
   signOut: async () => {},
 })
 
@@ -105,6 +112,53 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     []
   )
 
+  const signUp = useCallback(
+    async (name: string, nik: string, password: string): Promise<SignUpResult> => {
+      const cleanName = name.trim()
+      const cleanNik = normalizeNik(nik)
+
+      if (!cleanName || !cleanNik || !password) {
+        throw new Error('Nama, NIK, dan password wajib diisi')
+      }
+      if (!/^[a-z0-9]+$/i.test(cleanNik)) {
+        throw new Error('NIK hanya boleh huruf dan angka')
+      }
+
+      const { data, error } = await supabase.auth.signUp({
+        email: authEmailForNik(cleanNik),
+        password,
+        options: {
+          data: { name: cleanName, nik: cleanNik, role: 'user' },
+        },
+      })
+
+      if (error) {
+        if (error.message.toLowerCase().includes('signups not allowed')) {
+          throw new Error('Pendaftaran belum diaktifkan di Supabase. Hubungi admin.')
+        }
+        throw new Error(error.message)
+      }
+      if (!data.user) throw new Error('Gagal membuat akun. Silakan coba lagi.')
+
+      if (!data.session) {
+        return { user: null, needsConfirmation: true }
+      }
+
+      const metaName = String(data.user.user_metadata?.name ?? '').trim()
+      const metaNik = normalizeNik(String(data.user.user_metadata?.nik ?? ''))
+      const profile: AuthUser = {
+        name: metaName || cleanName,
+        nik: metaNik || cleanNik,
+        isAdmin: isAdminNik(metaNik || cleanNik),
+      }
+
+      setSession(data.session)
+      setUser(profile)
+      return { user: profile, needsConfirmation: false }
+    },
+    []
+  )
+
   const signOut = useCallback(async () => {
     await supabase.auth.signOut()
     setSession(null)
@@ -112,7 +166,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [])
 
   return (
-    <AuthContext.Provider value={{ session, loading, user, signIn, signOut }}>
+    <AuthContext.Provider value={{ session, loading, user, signIn, signUp, signOut }}>
       {children}
     </AuthContext.Provider>
   )

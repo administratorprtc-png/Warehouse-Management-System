@@ -7,6 +7,7 @@ import { LocatorPage } from './pages/LocatorPage'
 import { QRPage } from './pages/QRPage'
 import { AdminPage } from './pages/AdminPage'
 import { QrTestPage } from './pages/QrTestPage'
+import { SignUpPage } from './pages/SignUpPage'
 import { ConfigNoticePage } from './pages/ConfigNoticePage'
 import { isSupabaseConfigured } from './lib/supabase'
 
@@ -19,8 +20,9 @@ export default function App() {
     <BrowserRouter>
       <AuthProvider>
         <Routes>
-          {/* Public Login */}
+          {/* Public Login & Registration */}
           <Route path="/masuk" element={<LoginPage />} />
+          <Route path="/daftar" element={<SignUpPage />} />
           <Route path="/qr-test" element={<QrTestPage />} />
 
           {/* Protected Routes */}

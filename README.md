@@ -43,7 +43,7 @@ npm run dev
 | `WAREHOUSE_PASSWORD` | The one shared password for every user |
 | `AUTH_EMAIL_DOMAIN` | Must be identical to `VITE_AUTH_EMAIL_DOMAIN` |
 
-> The shared password is typed by the user at login and only used by the provisioning script. It is never bundled into the frontend.
+> The shared password is only used by the provisioning script and is never bundled into the frontend. Self-registered users choose their own password.
 
 ### `admin.json` (bundled with the app)
 
@@ -57,14 +57,17 @@ NIKs listed here can open `/admin`. This replaces the old `VITE_ADMIN_NIK` varia
 
 1. Create a Supabase project at [supabase.com](https://supabase.com).
 2. In **SQL Editor**, run `supabase/migrations/001_init.sql`, then `supabase/migrations/002_multi_user.sql`.
-3. **Authentication → Providers → Email**: turn **Enable Email Signup** OFF.
-4. **Authentication → Settings**: turn **Confirm email** OFF (the script also sets `email_confirm: true`).
+3. **Authentication → Providers → Email**: turn **Enable Email Signup** ON so `/daftar` can create accounts.
+4. **Authentication → Settings**: turn **Confirm email** OFF so new users are signed in immediately.
 5. Copy Project URL and anon public key into `.env` (**Project Settings → API**).
 
 ## Create User Accounts
 
-1. Fill in `users.json` in the project root (see `scripts/users.json` for a multi-user example).
-2. Fill it with one entry per person:
+New employees register themselves at `/daftar` with their own password — no `users.json` edit or redeploy needed. Their NIK-derived email is `<NIK>@<AUTH_EMAIL_DOMAIN>`, and name/NIK are saved in `user_metadata`. Admin rights still come only from `admin.json`.
+
+Bulk provisioning with the shared password is optional:
+
+1. Fill in `users.json` in the project root (see `scripts/users.json` for a multi-user example), one entry per person:
 
 ```json
 [
@@ -73,20 +76,21 @@ NIKs listed here can open `/admin`. This replaces the old `VITE_ADMIN_NIK` varia
 ]
 ```
 
-3. Run:
+2. Run:
 
 ```bash
 node scripts/create-users.mjs
 ```
 
-The script creates (or updates) one Supabase Auth user per NIK with the shared password. Their internal email is `<NIK>@<AUTH_EMAIL_DOMAIN>`, and their name/NIK are stored in `user_metadata` so the app can verify them at login.
+The script creates (or updates) one Supabase Auth user per NIK with the shared password from `.env.admin`.
 
 Re-run after editing `users.json` or rotating `WAREHOUSE_PASSWORD` — existing users are updated, not duplicated.
 
 ## Login & Roles
 
 - `/masuk` shows a plain form: **Nama**, **NIK (ID)**, **Password**. Barcode/QR login has been removed.
-- Supabase signs in with the NIK-derived email and the shared password; the entered name must match the account metadata.
+- `/daftar` (linked from `/masuk`) lets anyone create an account with their own password; the entered name must match the NIK saved at registration.
+- Supabase signs in with the NIK-derived email; pre-provisioned users use the shared password, self-registered users use their own.
 - Put admin NIKs in `admin.json`. Admin users get an **Admin Database** button on the home screen; non-admins are redirected away from `/admin`.
 - Every scanned item stores `user_nik` and `user_name`, shown in the item list and included in Excel exports.
 - After 5 failed logins the form locks for 60 seconds.
