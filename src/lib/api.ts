@@ -201,6 +201,14 @@ export async function softDeleteItem(id: string): Promise<void> {
   if (error) throw error
 }
 
+export async function softDeleteItems(ids: string[]): Promise<void> {
+  if (ids.length === 0) return
+  const { error } = await fromTable('items')
+    .update({ deleted_at: new Date().toISOString() })
+    .in('id', ids)
+  if (error) throw error
+}
+
 export async function restoreItem(id: string): Promise<void> {
   const { error } = await fromTable('items')
     .update({ deleted_at: null })

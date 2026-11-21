@@ -1,207 +1,246 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { useAuth } from '../contexts/AuthContext'
 import {
   adminDeleteLocator,
-  getLocatorSummaries,
+  getAllItems,
   getItemsByLocator,
+  getLocatorSummaries,
   softDeleteItem,
+  softDeleteItems,
   type Item,
   type LocatorSummary,
 } from '../lib/api'
 import { exportToExcel } from '../lib/exportExcel'
-import { useProfileDrawer } from '../components/ProfileDrawer'
+
+// MD cutoff date stored in localStorage. Items with a MMDD date suffix in
+// their name that falls ON OR BEFORE this date are flagged as expired.
+// Items without any MMDD suffix are always considered "aman" (safe).
+const MD_DATE_KEY = 'printec_md_cutoff_date_v1'
+
+/** Extract MMDD date suffix from an item name, e.g. "JJN62-4B10 1103" → Date(currentYear, 10, 3) */
+function extractItemDate(itemName: string): Date | null {
+  const m = itemName.match(/\b(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])\b/)
+  if (!m) return null
+  const month = parseInt(m[1], 10) // 1-based
+  const day   = parseInt(m[2], 10)
+  const year  = new Date().getFullYear()
+  return new Date(year, month - 1, day)
+}
 
 export function AdminPage() {
+  const { user, signOut } = useAuth()
+  const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
-  const { openDrawer } = useProfileDrawer()
 
+  // Data states
   const [locators, setLocators] = useState<LocatorSummary[]>([])
-  const [items, setItems] = useState<Item[]>([])
+  const [allItems, setAllItems] = useState<(Item & { locators: { code: string } | null })[]>([])
+  const [locatorItems, setLocatorItems] = useState<Item[]>([])
   const [loadingLocators, setLoadingLocators] = useState(true)
   const [loadingItems, setLoadingItems] = useState(false)
-  const [isRefreshing, setIsRefreshing] = useState(false)
   const [isExporting, setIsExporting] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
-  const [lastUpdatedTime, setLastUpdatedTime] = useState<string>('')
-  const [error, setError] = useState<string | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
+  const [lastSyncTime, setLastSyncTime] = useState<string>('')
+  const [selectedItemIds, setSelectedItemIds] = useState<Set<string>>(new Set())
 
-  // Deletion modals
-  const [locatorToDelete, setLocatorToDelete] = useState<LocatorSummary | null>(null)
-  const [itemToDelete, setItemToDelete] = useState<Item | null>(null)
-  const [isDeleting, setIsDeleting] = useState(false)
+  // MD cutoff date — a single ISO date string "YYYY-MM-DD".
+  // Any item whose MMDD suffix date <= mdCutoffDate is flagged expired.
+  const [mdCutoffDate, setMdCutoffDate] = useState<string>(() => {
+    return localStorage.getItem(MD_DATE_KEY) ?? ''
+  })
+  const [mdFormDate, setMdFormDate] = useState<string>('')
+  const [isMDListOpen, setIsMDListOpen] = useState(false)
 
-  const selectedId = searchParams.get('lokator') ?? ''
-  const selectedLocator = useMemo(
-    () => locators.find((l) => l.id === selectedId) ?? null,
-    [locators, selectedId]
+  // UI Drawer & Modals state
+  const [isAccountDrawerOpen, setIsAccountDrawerOpen] = useState(false)
+  const [isInsertMDModalOpen, setIsInsertMDModalOpen] = useState(false)
+  const [toast, setToast] = useState<{ title: string; desc: string } | null>(null)
+
+  // Confirmation Modals
+  const [pendingConfirm, setPendingConfirm] = useState<{
+    type: 'deleteLocator' | 'deleteItem' | 'bulkDelete' | 'logout'
+    targetId?: string
+    targetName?: string
+    count?: number
+  } | null>(null)
+
+  // Selected locator from URL param
+  const activeLocatorId = searchParams.get('lokator')
+  const activeLocator = useMemo(
+    () => locators.find((l) => l.id === activeLocatorId) ?? null,
+    [locators, activeLocatorId]
   )
 
-  const notify = useCallback((message: string) => {
-    setNotice(message)
-    window.setTimeout(() => setNotice(null), 3500)
+  const showToast = useCallback((title: string, desc: string) => {
+    setToast({ title, desc })
   }, [])
 
-  // Format current time as HH:mm
-  const updateCurrentTime = () => {
+  const hideToast = useCallback(() => {
+    setToast(null)
+  }, [])
+
+  // Auto-dismiss toast
+  useEffect(() => {
+    if (toast) {
+      const timer = window.setTimeout(() => setToast(null), 4000)
+      return () => window.clearTimeout(timer)
+    }
+  }, [toast])
+
+  // Persist MD cutoff date to localStorage whenever it changes
+  useEffect(() => {
+    if (mdCutoffDate) {
+      localStorage.setItem(MD_DATE_KEY, mdCutoffDate)
+    } else {
+      localStorage.removeItem(MD_DATE_KEY)
+    }
+  }, [mdCutoffDate])
+
+  // Update current sync time (HH:mm WIB)
+  const updateSyncTimestamp = () => {
     const now = new Date()
     const hh = String(now.getHours()).padStart(2, '0')
     const mm = String(now.getMinutes()).padStart(2, '0')
-    setLastUpdatedTime(`${hh}:${mm}`)
+    setLastSyncTime(`${hh}:${mm} WIB`)
   }
 
-  // Load locators summary from database
-  const loadLocators = useCallback(async () => {
+  // Load all locators & all items
+  const loadData = useCallback(async () => {
     try {
-      setError(null)
-      const data = await getLocatorSummaries()
-      setLocators(data)
-      updateCurrentTime()
-      return data
+      const [locSummary, allItemsData] = await Promise.all([
+        getLocatorSummaries(),
+        getAllItems(),
+      ])
+      setLocators(locSummary)
+      setAllItems(allItemsData)
+      updateSyncTimestamp()
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Gagal memuat daftar lokator')
-      return []
+      console.error('Gagal memuat data:', err)
+      showToast('Gagal Memuat Data', err instanceof Error ? err.message : 'Koneksi ke database bermasalah.')
     } finally {
       setLoadingLocators(false)
-      setIsRefreshing(false)
     }
-  }, [])
+  }, [showToast])
 
   useEffect(() => {
-    void loadLocators().then((rows) => {
-      const current = searchParams.get('lokator')
-      if ((!current || !rows.some((r) => r.id === current)) && rows.length > 0) {
-        setSearchParams({ lokator: rows[0].id }, { replace: true })
-      }
-    })
-  }, [loadLocators, searchParams, setSearchParams])
+    void loadData()
+  }, [loadData])
 
-  // Load items for selected locator
-  const loadItems = useCallback(async () => {
-    if (!selectedId) {
-      setItems([])
+  // Load items for active locator
+  const loadActiveLocatorItems = useCallback(async () => {
+    if (!activeLocatorId) {
+      setLocatorItems([])
       return
     }
     setLoadingItems(true)
     try {
-      const rows = await getItemsByLocator(selectedId)
-      setItems(rows)
-      setError(null)
+      const rows = await getItemsByLocator(activeLocatorId)
+      setLocatorItems(rows)
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Gagal memuat item lokator')
+      console.error('Gagal memuat item lokator:', err)
+      showToast('Gagal Memuat Item', err instanceof Error ? err.message : 'Koneksi ke database bermasalah.')
     } finally {
       setLoadingItems(false)
     }
-  }, [selectedId])
+  }, [activeLocatorId, showToast])
 
   useEffect(() => {
-    void loadItems()
-  }, [loadItems])
+    void loadActiveLocatorItems()
+    setSelectedItemIds(new Set())
+  }, [loadActiveLocatorItems])
 
-  const handleRefresh = async () => {
-    setIsRefreshing(true)
-    await Promise.all([loadLocators(), loadItems()])
-  }
+  // Helper: check if item has expired (MD)
+  // Rule: item must have a MMDD suffix in its name AND that date must be on or
+  // before the mdCutoffDate. Items with NO suffix are always "aman" (safe).
+  const checkIsExpired = useCallback(
+    (item: { item_name: string }) => {
+      if (!mdCutoffDate) return false
+      const itemDate = extractItemDate(item.item_name)
+      if (!itemDate) return false // no date suffix → safe
+      // Compare item's MMDD date vs cutoff
+      const cutoff = new Date(mdCutoffDate + 'T23:59:59')
+      return itemDate.getTime() <= cutoff.getTime()
+    },
+    [mdCutoffDate]
+  )
+
+  // Helper: check if item is manual input
+  const checkIsManual = useCallback((item: { unique_id: string; item_name: string }) => {
+    return (
+      item.unique_id.toUpperCase().startsWith('MANUAL-') ||
+      item.unique_id.toUpperCase().startsWith('-VACUM') ||
+      item.item_name.toLowerCase().includes('manual')
+    )
+  }, [])
 
   // Filter locators based on search query
   const filteredLocators = useMemo(() => {
     const q = searchQuery.toLowerCase().trim()
     if (!q) return locators
-    return locators.filter(
-      (loc) =>
-        loc.code.toLowerCase().includes(q) ||
-        (loc.description && loc.description.toLowerCase().includes(q))
-    )
-  }, [locators, searchQuery])
 
-  // Filter items in the selected locator based on search query
-  const filteredItems = useMemo(() => {
+    return locators.filter((loc) => {
+      const matchCode = loc.code.toLowerCase().includes(q)
+      const matchDesc = loc.description ? loc.description.toLowerCase().includes(q) : false
+      // Also match if any item inside this locator matches
+      const matchItems = allItems.some(
+        (it) =>
+          it.locator_id === loc.id &&
+          (it.item_name.toLowerCase().includes(q) || it.unique_id.toLowerCase().includes(q))
+      )
+      return matchCode || matchDesc || matchItems
+    })
+  }, [locators, searchQuery, allItems])
+
+  // Filter items in active locator based on search query
+  const filteredActiveItems = useMemo(() => {
     const q = searchQuery.toLowerCase().trim()
-    if (!q) return items
-    return items.filter(
-      (item) =>
-        item.item_name.toLowerCase().includes(q) ||
-        item.unique_id.toLowerCase().includes(q)
+    if (!q) return locatorItems
+    return locatorItems.filter(
+      (it) =>
+        it.item_name.toLowerCase().includes(q) ||
+        it.unique_id.toLowerCase().includes(q) ||
+        (activeLocator?.code && activeLocator.code.toLowerCase().includes(q))
     )
-  }, [items, searchQuery])
+  }, [locatorItems, searchQuery, activeLocator])
 
-  // Aggregate stats across all locators
-  const totalLocatorsCount = locators.length
-  const totalItemCount = useMemo(
-    () => locators.reduce((sum, loc) => sum + (loc.item_count || 0), 0),
-    [locators]
-  )
-  const totalQuantitySum = useMemo(
-    () => locators.reduce((sum, loc) => sum + (loc.total_qty || 0), 0),
-    [locators]
-  )
+  // Stats calculation across ALL items
+  const statsSummary = useMemo(() => {
+    const totalQty = allItems.reduce((sum, it) => sum + (it.qty || 0), 0)
+    const expiredCount = allItems.filter(checkIsExpired).length
+    const manualCount = allItems.filter(checkIsManual).length
+    return {
+      totalLocators: locators.length,
+      totalItems: allItems.length,
+      totalQty,
+      expiredCount,
+      manualCount,
+    }
+  }, [locators, allItems, checkIsExpired, checkIsManual])
 
-  // Selected locator total quantity
-  const selectedTotalQty = useMemo(
-    () => filteredItems.reduce((sum, item) => sum + (item.qty || 0), 0),
-    [filteredItems]
-  )
-
-  // Delete locator
-  const confirmDeleteLocator = async () => {
-    if (!locatorToDelete) return
-    setIsDeleting(true)
-    setError(null)
-    try {
-      await adminDeleteLocator(locatorToDelete.id)
-      notify(`Lokator ${locatorToDelete.code} dan seluruh itemnya berhasil dihapus.`)
-      setLocatorToDelete(null)
-
-      const remaining = await loadLocators()
-      const next = remaining.find((l) => l.id !== locatorToDelete.id)
-      if (next) {
-        setSearchParams({ lokator: next.id }, { replace: true })
-      } else {
-        setSearchParams({}, { replace: true })
+  // Locator stats helper (items count, total qty, expired count, manual count for a given locator)
+  const getLocatorStats = useCallback(
+    (locId: string) => {
+      const locItems = allItems.filter((i) => i.locator_id === locId)
+      const totalQty = locItems.reduce((sum, i) => sum + (i.qty || 0), 0)
+      const expiredCount = locItems.filter(checkIsExpired).length
+      const manualCount = locItems.filter(checkIsManual).length
+      return {
+        count: locItems.length,
+        totalQty,
+        expiredCount,
+        manualCount,
       }
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Gagal menghapus lokator')
-    } finally {
-      setIsDeleting(false)
-    }
+    },
+    [allItems, checkIsExpired, checkIsManual]
+  )
+
+  // Format numbers e.g. 4.550
+  const formatNumber = (num: number) => {
+    return num.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.')
   }
 
-  // Delete item
-  const confirmDeleteItem = async () => {
-    if (!itemToDelete) return
-    setIsDeleting(true)
-    setError(null)
-    try {
-      await softDeleteItem(itemToDelete.id)
-      notify(`Item "${itemToDelete.item_name}" (${itemToDelete.unique_id}) berhasil dihapus.`)
-      setItemToDelete(null)
-      await Promise.all([loadItems(), loadLocators()])
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Gagal menghapus item')
-    } finally {
-      setIsDeleting(false)
-    }
-  }
-
-  // Export to Excel
-  const handleExportExcel = async () => {
-    setIsExporting(true)
-    try {
-      if (selectedLocator) {
-        await exportToExcel(selectedLocator.id, selectedLocator.code)
-        notify(`File Excel untuk lokator ${selectedLocator.code} berhasil diunduh.`)
-      } else {
-        await exportToExcel()
-        notify('File Excel semua lokator berhasil diunduh.')
-      }
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Gagal mengunduh file Excel.')
-    } finally {
-      setIsExporting(false)
-    }
-  }
-
-  // Format time display
+  // Format time e.g. 13:30 WIB
   const formatTime = (isoString: string) => {
     try {
       const d = new Date(isoString)
@@ -213,455 +252,1090 @@ export function AdminPage() {
     }
   }
 
+  // Navigation handlers
+  const handleSelectLocator = (id: string | null) => {
+    if (id) {
+      setSearchParams({ lokator: id })
+    } else {
+      setSearchParams({})
+    }
+    setSelectedItemIds(new Set())
+  }
+
+  // Selection handlers
+  const handleToggleSelectItem = (id: string, checked: boolean) => {
+    setSelectedItemIds((prev) => {
+      const next = new Set(prev)
+      if (checked) next.add(id)
+      else next.delete(id)
+      return next
+    })
+  }
+
+  const handleToggleSelectAll = (checked: boolean) => {
+    if (checked) {
+      const allIds = new Set(filteredActiveItems.map((i) => i.id))
+      setSelectedItemIds(allIds)
+    } else {
+      setSelectedItemIds(new Set())
+    }
+  }
+
+  // Actions: Delete Locator
+  const promptDeleteLocator = (locatorId: string, locatorCode: string) => {
+    setPendingConfirm({
+      type: 'deleteLocator',
+      targetId: locatorId,
+      targetName: locatorCode,
+    })
+  }
+
+  // Actions: Delete Item
+  const promptDeleteItem = (itemId: string, itemName: string) => {
+    setPendingConfirm({
+      type: 'deleteItem',
+      targetId: itemId,
+      targetName: itemName,
+    })
+  }
+
+  // Actions: Bulk Delete
+  const promptBulkDelete = () => {
+    if (selectedItemIds.size === 0) return
+    setPendingConfirm({
+      type: 'bulkDelete',
+      count: selectedItemIds.size,
+    })
+  }
+
+  // Actions: Logout
+  const promptLogout = () => {
+    setPendingConfirm({ type: 'logout' })
+  }
+
+  // Execute confirmed modal action
+  const executePendingAction = async () => {
+    if (!pendingConfirm) return
+    const { type, targetId, targetName, count } = pendingConfirm
+    setPendingConfirm(null)
+
+    try {
+      if (type === 'deleteLocator' && targetId) {
+        await adminDeleteLocator(targetId)
+        showToast('Lokator Dihapus', `Folder lokator ${targetName ?? ''} berhasil dihapus.`)
+        if (activeLocatorId === targetId) {
+          handleSelectLocator(null)
+        }
+        await loadData()
+      } else if (type === 'deleteItem' && targetId) {
+        await softDeleteItem(targetId)
+        showToast('Item Dihapus', `Item "${targetName ?? ''}" berhasil dihapus.`)
+        await Promise.all([loadData(), loadActiveLocatorItems()])
+        setSelectedItemIds((prev) => {
+          const next = new Set(prev)
+          next.delete(targetId)
+          return next
+        })
+      } else if (type === 'bulkDelete') {
+        const ids = Array.from(selectedItemIds)
+        await softDeleteItems(ids)
+        showToast('Item Dihapus', `${count ?? ids.length} item berhasil dihapus.`)
+        setSelectedItemIds(new Set())
+        await Promise.all([loadData(), loadActiveLocatorItems()])
+      } else if (type === 'logout') {
+        await signOut()
+        navigate('/masuk')
+      }
+    } catch (err: unknown) {
+      showToast('Gagal Menghapus', err instanceof Error ? err.message : 'Terjadi kesalahan sistem.')
+    }
+  }
+
+  // Export to Excel: All items across all locators
+  const handleExportExcel = async () => {
+    setIsExporting(true)
+    try {
+      await exportToExcel()
+      showToast(
+        'Excel Berhasil Diunduh',
+        `Berhasil mengekspor ${locators.length} lokator dan ${allItems.length} item.`
+      )
+    } catch (err: unknown) {
+      showToast('Gagal Mengunduh Excel', err instanceof Error ? err.message : 'Gagal menyiapkan data Excel.')
+    } finally {
+      setIsExporting(false)
+    }
+  }
+
+  // Handle Save MD cutoff date
+  const handleSaveMDDate = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!mdFormDate) return
+    setMdCutoffDate(mdFormDate)
+    setMdFormDate('')
+    showToast(
+      'Tanggal MD Disimpan',
+      `Semua item dengan tanggal material ≤ ${mdFormDate} akan ditandai expired.`
+    )
+  }
+
+  // Clear MD cutoff date
+  const handleClearMDDate = () => {
+    setMdCutoffDate('')
+    showToast('MD Direset', 'Semua item kini dianggap aman (tidak ada aturan MD aktif).')
+  }
+
+  // Compute list of all items that are currently expired (for the collapsible list)
+  const expiredItemsList = useMemo(() => {
+    return allItems
+      .filter(checkIsExpired)
+      .map((it) => ({
+        id: it.id,
+        item_name: it.item_name,
+        locatorCode: it.locators?.code ?? '-',
+        itemDate: extractItemDate(it.item_name),
+      }))
+  }, [allItems, checkIsExpired])
+
+  const userInitial = user?.name ? user.name.charAt(0).toUpperCase() : 'A'
+
   return (
-    <div className="min-h-screen bg-[#EEF2F6] p-4 md:p-6 lg:p-8">
-      {/* Outer Card Container */}
-      <div className="mx-auto max-w-7xl rounded-3xl bg-white p-5 md:p-7 shadow-sm border border-slate-200/90">
-        {/* Top Header Bar */}
-        <header className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between pb-6 border-b border-slate-100">
-          {/* Left: Drawer Toggle Button & Branding */}
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={openDrawer}
-              title="Buka Menu Profil Admin"
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#2563EB] text-white shadow-sm hover:bg-blue-700 active:scale-95 transition"
-            >
-              <span className="material-symbols-rounded text-2xl">tune</span>
-            </button>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-lg font-bold text-slate-900 tracking-tight">Locator List</h1>
-                <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-bold text-blue-700 uppercase tracking-wider">
-                  ADMIN
-                </span>
-              </div>
-              <p className="text-xs text-slate-500 font-medium">Panel Manajemen Lokator &amp; Inventaris Gudang</p>
+    <div className="min-h-screen bg-[#F8FAFC] flex flex-row">
+      {/* ─────────────────────────────────────────────────────────── */}
+      {/* LEFT PERSISTENT SIDEBAR                                    */}
+      {/* ─────────────────────────────────────────────────────────── */}
+      <aside className="w-64 shrink-0 bg-white border-r border-slate-200 min-h-screen flex flex-col justify-between sticky top-0 z-30 shadow-sm">
+        {/* Top Brand & Navigation */}
+        <div className="flex flex-col">
+          {/* Brand */}
+          <div className="px-5 py-4 border-b border-slate-100 flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-[#1E3A8A] text-white flex items-center justify-center shrink-0 shadow-sm">
+              <span className="material-symbols-outlined text-2xl">qr_code_scanner</span>
+            </div>
+            <div className="min-w-0">
+              <h1 className="font-bold text-base text-slate-900 tracking-tight truncate">Locator List</h1>
+              <p className="text-xs text-slate-500 truncate font-medium">Printec Locator System</p>
             </div>
           </div>
 
-          {/* Center: Search Bar */}
-          <div className="relative w-full md:max-w-md">
-            <span className="material-symbols-rounded absolute left-3.5 top-1/2 -translate-y-1/2 text-lg text-slate-400 pointer-events-none">
-              search
-            </span>
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Cari lokator, nama item, atau ID unik..."
-              className="w-full rounded-xl border border-slate-200 bg-slate-50/80 py-2.5 pl-10 pr-10 text-xs text-slate-800 placeholder-slate-400 focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-100 transition"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-              >
-                <span className="material-symbols-rounded text-base">close</span>
-              </button>
-            )}
-          </div>
-
-          {/* Right: Unduh Excel Button */}
-          <div className="flex items-center justify-end">
+          {/* Navigation Links */}
+          <nav aria-label="Navigasi Admin" className="p-3 flex flex-col gap-1.5">
             <button
               type="button"
-              onClick={handleExportExcel}
-              disabled={isExporting}
-              className="flex h-11 items-center gap-2 rounded-xl bg-[#1E3A8A] px-4 text-xs font-semibold text-white shadow-sm hover:bg-[#1E40AF] active:scale-95 transition disabled:opacity-50"
+              onClick={() => handleSelectLocator(null)}
+              className="min-h-[44px] px-3.5 rounded-xl flex items-center gap-3 text-sm font-semibold bg-[#DBEAFE] text-[#1E3A8A] transition-colors text-left"
             >
-              <span className="material-symbols-rounded text-lg">table_view</span>
-              <span>Unduh Excel (.xlsx)</span>
+              <span
+                className="material-symbols-outlined text-xl text-[#1E3A8A]"
+                style={{ fontVariationSettings: "'FILL' 1" }}
+              >
+                database
+              </span>
+              <span>Admin Database</span>
             </button>
+
+            {/* Insert MD Navigation Item */}
+            <button
+              type="button"
+              onClick={() => setIsInsertMDModalOpen(true)}
+              className="min-h-[44px] px-3.5 rounded-xl flex items-center gap-3 text-sm font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors text-left"
+            >
+              <span className="material-symbols-outlined text-xl text-amber-600">event_busy</span>
+              <div className="flex items-center justify-between w-full">
+                <span>Insert MD</span>
+                <span className="text-[10px] font-bold bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full">
+                  {statsSummary.expiredCount}
+                </span>
+              </div>
+            </button>
+
+            <Link
+              to="/admin/pengguna"
+              className="min-h-[44px] px-3.5 rounded-xl flex items-center gap-3 text-sm font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors"
+            >
+              <span className="material-symbols-outlined text-xl text-slate-500">group</span>
+              <span>Kelola Pengguna</span>
+            </Link>
+          </nav>
+        </div>
+
+        {/* Bottom-Left Account Drawer + Profile Trigger */}
+        <div className="p-3 border-t border-slate-100 flex flex-col gap-2 relative">
+          {/* Account Drawer Popup */}
+          {isAccountDrawerOpen && (
+            <div
+              id="account-drawer"
+              role="region"
+              aria-label="Keterangan Akun dan Keluar"
+              className="absolute bottom-16 left-3 right-3 bg-white border border-slate-200 rounded-2xl p-4 shadow-xl flex flex-col gap-3.5 z-40 animate-slide-up"
+            >
+              <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
+                <span className="text-xs font-semibold text-slate-500">Profil Pengguna</span>
+                <button
+                  type="button"
+                  onClick={() => setIsAccountDrawerOpen(false)}
+                  aria-label="Tutup panel akun"
+                  className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition"
+                >
+                  <span className="material-symbols-outlined text-lg">close</span>
+                </button>
+              </div>
+
+              <div className="flex items-center gap-3">
+                <div className="w-11 h-11 rounded-xl bg-[#DBEAFE] text-[#1E3A8A] flex items-center justify-center font-bold text-lg shrink-0">
+                  {userInitial}
+                </div>
+                <div className="min-w-0">
+                  <p className="font-bold text-sm text-slate-900 truncate">{user?.name || 'Dani'}</p>
+                  <p className="font-mono text-xs text-slate-500 truncate">{user?.nik || 'MG057'}</p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-700 font-bold text-[11px] uppercase tracking-wide">
+                  ADMIN
+                </span>
+                <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[11px]">
+                  Disetujui
+                </span>
+              </div>
+
+              <div className="pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsAccountDrawerOpen(false)
+                    promptLogout()
+                  }}
+                  className="w-full min-h-[40px] px-3 rounded-xl text-red-600 hover:bg-red-50 font-bold text-sm flex items-center gap-2.5 transition-colors"
+                >
+                  <span className="material-symbols-outlined text-lg">logout</span>
+                  <span>Keluar</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Bottom-Left Profile Icon Trigger */}
+          <button
+            id="profile-trigger-btn"
+            type="button"
+            onClick={() => setIsAccountDrawerOpen((prev) => !prev)}
+            aria-expanded={isAccountDrawerOpen}
+            aria-controls="account-drawer"
+            className="w-full min-h-[48px] p-2 rounded-xl bg-slate-50 border border-slate-200 hover:border-blue-500 flex items-center justify-between gap-2.5 transition-all text-left"
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-9 h-9 rounded-full bg-[#1E3A8A] text-white flex items-center justify-center shrink-0 shadow-sm">
+                <span className="material-symbols-outlined text-lg">person</span>
+              </div>
+              <div className="text-left min-w-0">
+                <p className="font-bold text-xs text-slate-900 truncate leading-snug">
+                  {user?.name || 'Dani'}
+                </p>
+                <p className="font-mono text-[10px] text-slate-500 truncate leading-none">
+                  {user?.nik || 'MG057'} • ADMIN
+                </p>
+              </div>
+            </div>
+            <span className="material-symbols-outlined text-lg text-slate-400 shrink-0">
+              {isAccountDrawerOpen ? 'expand_less' : 'expand_more'}
+            </span>
+          </button>
+        </div>
+      </aside>
+
+      {/* ─────────────────────────────────────────────────────────── */}
+      {/* MAIN CONTENT WORKSPACE                                      */}
+      {/* ─────────────────────────────────────────────────────────── */}
+      <div className="flex-1 flex flex-col min-w-0 overflow-y-auto">
+        {/* Sticky Header Bar */}
+        <header className="bg-white border-b border-slate-200 sticky top-0 z-20 shadow-xs">
+          <div className="px-6 py-4 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2.5">
+                <h2 className="text-xl font-bold text-slate-900 tracking-tight">Admin Database</h2>
+                <span className="px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 text-xs font-semibold">
+                  Gudang Utama
+                </span>
+              </div>
+              <p className="text-xs text-slate-500 mt-0.5 font-medium">
+                Kelola seluruh lokator, verifikasi item terscan, dan ekspor laporan
+              </p>
+            </div>
+
+            <div className="flex items-center gap-3 flex-1 justify-end max-w-xl">
+              {/* Search Bar */}
+              <div className="w-full relative">
+                <span className="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-lg text-slate-400 pointer-events-none">
+                  search
+                </span>
+                <input
+                  id="admin-search"
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Cari lokator, nama item, atau ID unik..."
+                  className="w-full min-h-[44px] pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white transition"
+                />
+              </div>
+
+              {/* Unduh Excel (.xlsx) button */}
+              <button
+                type="button"
+                onClick={handleExportExcel}
+                disabled={isExporting}
+                className="min-h-[44px] px-5 bg-[#1E3A8A] text-white rounded-xl text-sm font-semibold flex items-center gap-2 hover:bg-blue-800 active:scale-95 transition shadow-sm shrink-0 disabled:opacity-50"
+              >
+                <span className="material-symbols-outlined text-lg">table_view</span>
+                <span>{isExporting ? 'Mengunduh...' : 'Unduh Excel (.xlsx)'}</span>
+              </button>
+            </div>
           </div>
         </header>
 
-        {/* Global Notifications */}
-        {notice && (
-          <div className="mt-4 rounded-xl bg-slate-900 p-3 text-xs font-semibold text-white shadow-md animate-fade-in flex items-center justify-between">
-            <span>{notice}</span>
-            <button type="button" onClick={() => setNotice(null)} className="text-slate-400 hover:text-white">
-              <span className="material-symbols-rounded text-sm">close</span>
-            </button>
-          </div>
-        )}
-        {error && (
-          <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-semibold text-rose-700 animate-fade-in flex items-center justify-between">
-            <span>{error}</span>
-            <button type="button" onClick={() => setError(null)} className="text-rose-400 hover:text-rose-700">
-              <span className="material-symbols-rounded text-sm">close</span>
-            </button>
-          </div>
-        )}
-
-        {/* Stat Cards Row */}
-        <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mt-6">
-          {/* Card 1: Total Lokator */}
-          <div className="rounded-2xl border border-slate-200/90 bg-white p-4.5 flex items-center justify-between shadow-xs">
-            <div>
-              <p className="text-xs font-medium text-slate-500">Total Lokator</p>
-              <p className="text-2xl font-bold text-slate-900 mt-1">{totalLocatorsCount}</p>
-            </div>
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
-              <span className="material-symbols-rounded text-2xl">folder</span>
-            </div>
-          </div>
-
-          {/* Card 2: Total Jenis Item */}
-          <div className="rounded-2xl border border-slate-200/90 bg-white p-4.5 flex items-center justify-between shadow-xs">
-            <div>
-              <p className="text-xs font-medium text-slate-500">Total Jenis Item</p>
-              <p className="text-2xl font-bold text-slate-900 mt-1">{totalItemCount}</p>
-            </div>
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
-              <span className="material-symbols-rounded text-2xl">inventory_2</span>
-            </div>
-          </div>
-
-          {/* Card 3: Total Kuantitas */}
-          <div className="rounded-2xl border border-slate-200/90 bg-white p-4.5 flex items-center justify-between shadow-xs">
-            <div>
-              <p className="text-xs font-medium text-slate-500">Total Kuantitas</p>
-              <p className="text-2xl font-bold text-slate-900 mt-1">
-                {totalQuantitySum.toLocaleString('id-ID')}
-              </p>
-            </div>
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
-              <span className="material-symbols-rounded text-2xl">tag</span>
-            </div>
-          </div>
-
-          {/* Card 4: Sinkronisasi */}
-          <div className="rounded-2xl border border-slate-200/90 bg-white p-4.5 flex items-center justify-between shadow-xs">
-            <div>
-              <p className="text-xs font-medium text-slate-500">Sinkronisasi</p>
-              <div className="flex items-center gap-1.5 mt-1">
-                <span className="h-2 w-2 rounded-full bg-emerald-500" />
-                <span className="text-sm font-bold text-slate-900">Aktif</span>
-              </div>
-              <p className="text-[11px] text-slate-400 mt-0.5">
-                Update {lastUpdatedTime ? `${lastUpdatedTime} WIB` : 'Baru saja'}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => void handleRefresh()}
-              disabled={isRefreshing}
-              title="Muat ulang data"
-              className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 hover:bg-emerald-100 transition active:scale-95 disabled:opacity-50"
+        {/* Main Body */}
+        <main className="p-6 flex flex-col gap-6">
+          {/* Toast Notification Banner */}
+          {toast && (
+            <div
+              id="admin-toast"
+              className="p-4 bg-emerald-50 text-emerald-900 rounded-2xl border border-emerald-200 flex items-center justify-between gap-4 shadow-sm animate-fade-in"
             >
-              <span className={`material-symbols-rounded text-2xl ${isRefreshing ? 'animate-spin' : ''}`}>
-                sync
-              </span>
-            </button>
-          </div>
-        </section>
-
-        {/* Main Content: Two-Column Section */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 mt-6">
-          {/* Left Column: Daftar Lokator */}
-          <aside className="lg:col-span-4 flex flex-col">
-            <div className="flex items-center justify-between pb-3">
-              <div className="flex items-center gap-2">
-                <h2 className="text-sm font-bold text-slate-800">Daftar Lokator</h2>
-                <span className="rounded-full bg-blue-100 px-2 py-0.5 text-xs font-bold text-blue-700">
-                  {filteredLocators.length}
-                </span>
+              <div className="flex items-center gap-3">
+                <span className="material-symbols-outlined text-2xl text-emerald-600">check_circle</span>
+                <div>
+                  <p className="font-bold text-sm text-emerald-900">{toast.title}</p>
+                  <p className="text-xs text-emerald-700">{toast.desc}</p>
+                </div>
               </div>
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery('')}
-                  className="text-xs font-semibold text-blue-600 hover:text-blue-700"
-                >
-                  Lihat Semua
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={hideToast}
+                aria-label="Tutup notifikasi"
+                className="w-8 h-8 rounded-lg flex items-center justify-center text-emerald-700 hover:bg-emerald-100 transition"
+              >
+                <span className="material-symbols-outlined text-lg">close</span>
+              </button>
+            </div>
+          )}
+
+          {/* ─────────────────────────────────────────────────────────── */}
+          {/* SUMMARY METRICS STRIP (5 Dedicated Cards)                   */}
+          {/* ─────────────────────────────────────────────────────────── */}
+          <section aria-label="Ringkasan Gudang" className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+            {/* Total Lokator */}
+            <div className="bg-white border border-slate-200 rounded-2xl p-4 flex items-center justify-between gap-3 shadow-xs">
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-slate-500">Total Lokator</p>
+                <p className="text-2xl font-bold text-[#1E3A8A] font-mono mt-1">
+                  {statsSummary.totalLocators}
+                </p>
+              </div>
+              <div className="w-10 h-10 rounded-xl bg-blue-50 text-[#1E3A8A] flex items-center justify-center shrink-0">
+                <span className="material-symbols-outlined text-xl">folder</span>
+              </div>
             </div>
 
-            {loadingLocators ? (
-              <div className="flex flex-col items-center justify-center py-12 text-slate-400">
-                <span className="material-symbols-rounded animate-spin text-3xl text-blue-600">
-                  progress_activity
-                </span>
-                <p className="text-xs font-medium mt-2">Memuat lokator...</p>
+            {/* Total Item */}
+            <div className="bg-white border border-slate-200 rounded-2xl p-4 flex items-center justify-between gap-3 shadow-xs">
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-slate-500">Total Jenis Item</p>
+                <p className="text-2xl font-bold text-slate-900 font-mono mt-1">
+                  {statsSummary.totalItems}
+                </p>
               </div>
-            ) : filteredLocators.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/50 p-8 text-center">
-                <span className="material-symbols-rounded text-3xl text-slate-300">folder_off</span>
-                <p className="mt-1 text-xs font-semibold text-slate-600">Tidak ada lokator</p>
+              <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
+                <span className="material-symbols-outlined text-xl">inventory_2</span>
               </div>
-            ) : (
-              <div className="space-y-2.5 max-h-[640px] overflow-y-auto pr-1">
-                {filteredLocators.map((loc) => {
-                  const isSelected = selectedLocator?.id === loc.id
-                  return (
-                    <div
-                      key={loc.id}
-                      onClick={() => setSearchParams({ lokator: loc.id })}
-                      className={`group rounded-2xl border p-3.5 cursor-pointer transition-all ${
-                        isSelected
-                          ? 'border-blue-500 bg-blue-50/40 shadow-xs ring-1 ring-blue-500/30'
-                          : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/70'
-                      }`}
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="flex items-start gap-3 min-w-0">
-                          <div
-                            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border ${
-                              isSelected
-                                ? 'border-blue-200 bg-blue-100/60 text-blue-700'
-                                : 'border-slate-200 bg-slate-50 text-slate-500'
-                            }`}
-                          >
-                            <span className="material-symbols-rounded text-xl">folder</span>
-                          </div>
-                          <div className="min-w-0">
-                            <p className="font-mono text-sm font-bold text-slate-900 tracking-tight">
-                              {loc.code}
-                            </p>
-                            <p className="text-xs text-slate-500 truncate mt-0.5">
-                              {loc.description || 'Tidak ada deskripsi'}
-                            </p>
-                          </div>
-                        </div>
+            </div>
 
-                        {/* Delete Lokator Action */}
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            setLocatorToDelete(loc)
-                          }}
-                          title="Hapus lokator"
-                          className="text-slate-400 hover:text-rose-600 p-1 rounded-lg hover:bg-rose-50 transition opacity-70 group-hover:opacity-100"
-                        >
-                          <span className="material-symbols-rounded text-lg">delete</span>
-                        </button>
-                      </div>
-
-                      <div className="flex items-center gap-2 mt-3 pt-2.5 border-t border-slate-100/80">
-                        <span className="rounded-md bg-blue-100/70 px-2 py-0.5 text-[11px] font-semibold text-blue-700">
-                          {loc.item_count} item
-                        </span>
-                        <span className="text-xs font-semibold text-slate-600">
-                          {loc.total_qty.toLocaleString('id-ID')} pcs
-                        </span>
-                      </div>
-                    </div>
-                  )
-                })}
+            {/* Total Kuantitas */}
+            <div className="bg-white border border-slate-200 rounded-2xl p-4 flex items-center justify-between gap-3 shadow-xs">
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-slate-500">Total Kuantitas</p>
+                <p className="text-2xl font-bold text-slate-900 font-mono mt-1">
+                  {formatNumber(statsSummary.totalQty)}
+                </p>
               </div>
-            )}
-          </aside>
+              <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
+                <span className="material-symbols-outlined text-xl">tag</span>
+              </div>
+            </div>
 
-          {/* Right Column: Table of Items in Selected Locator */}
-          <main className="lg:col-span-8 flex flex-col">
-            <div className="rounded-2xl border border-slate-200/90 bg-white shadow-xs overflow-hidden flex flex-col h-full">
-              {/* Table Top Header */}
-              <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4 bg-slate-50/40">
-                <div className="flex items-center gap-3">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-600 border border-blue-100/60">
-                    <span className="material-symbols-rounded text-xl">folder_open</span>
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <h2 className="text-sm font-bold text-slate-900">
-                        {selectedLocator ? selectedLocator.code : 'Pilih Lokator'}
-                      </h2>
-                      {selectedLocator && (
-                        <span className="rounded-full bg-blue-100 px-2.5 py-0.5 text-xs font-bold text-blue-700">
-                          {filteredItems.length} item
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-xs text-slate-500 font-normal mt-0.5">
-                      {selectedLocator
-                        ? `Menampilkan seluruh item dari folder lokator ${selectedLocator.code}`
-                        : 'Pilih salah satu folder lokator di sebelah kiri untuk melihat daftar itemnya'}
-                    </p>
-                  </div>
+            {/* Dedicated Card: MD (Material Expired Date) */}
+            <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-4 flex items-center justify-between gap-3 shadow-xs">
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-amber-800">MD (Expired)</p>
+                <p className="text-2xl font-bold text-amber-900 font-mono mt-1">
+                  {statsSummary.expiredCount}
+                </p>
+              </div>
+              <div className="w-10 h-10 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0 shadow-xs">
+                <span className="material-symbols-outlined text-xl">event_busy</span>
+              </div>
+            </div>
+
+            {/* Dedicated Card: Sinkronisasi / Input Manual */}
+            <div className="bg-white border border-slate-200 rounded-2xl p-4 flex items-center justify-between gap-3 shadow-xs col-span-2 sm:col-span-1">
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-slate-500">Input Manual</p>
+                <div className="flex items-center gap-1.5 mt-1">
+                  <p className="text-2xl font-bold text-slate-900 font-mono">{statsSummary.manualCount}</p>
+                  {lastSyncTime && (
+                    <span className="text-[10px] text-slate-400 font-mono">({lastSyncTime})</span>
+                  )}
                 </div>
               </div>
+              <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                <span className="material-symbols-outlined text-xl">edit_note</span>
+              </div>
+            </div>
+          </section>
 
-              {/* Table Body / Content */}
-              {!selectedLocator ? (
-                <div className="flex flex-col items-center justify-center py-20 text-center px-4">
-                  <span className="material-symbols-rounded text-5xl text-slate-300">folder_open</span>
-                  <p className="mt-3 text-sm font-bold text-slate-700">Pilih Lokator</p>
-                  <p className="text-xs text-slate-400 mt-1 max-w-sm">
-                    Silakan klik salah satu lokator dari daftar di sebelah kiri untuk mengelola item di dalamnya.
-                  </p>
-                </div>
-              ) : loadingItems ? (
-                <div className="flex flex-col items-center justify-center py-20 text-slate-400">
-                  <span className="material-symbols-rounded animate-spin text-3xl text-blue-600">
-                    progress_activity
+          {/* ─────────────────────────────────────────────────────────── */}
+          {/* STATE 1: INITIAL GRID VIEW OF LOCATOR CARDS                 */}
+          {/* ─────────────────────────────────────────────────────────── */}
+          {!activeLocatorId && (
+            <section id="locator-grid-section" aria-label="Grid Folder Lokator" className="flex flex-col gap-4">
+              <div className="flex items-center justify-between flex-wrap gap-2">
+                <div className="flex items-center gap-2.5">
+                  <h3 className="font-bold text-base text-slate-900">Semua Folder Lokator</h3>
+                  <span className="px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 text-xs font-semibold font-mono">
+                    {filteredLocators.length} lokator
                   </span>
-                  <p className="text-xs font-medium mt-2">Memuat item...</p>
                 </div>
-              ) : filteredItems.length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-20 text-center px-4">
-                  <span className="material-symbols-rounded text-4xl text-slate-300">inventory_2</span>
-                  <p className="mt-2 text-sm font-bold text-slate-700">Belum Ada Item</p>
-                  <p className="text-xs text-slate-400 mt-1">
-                    Lokator <span className="font-mono font-semibold">{selectedLocator.code}</span> belum memiliki data item.
+                <p className="text-xs text-slate-500 font-medium">
+                  Klik salah satu kotak lokator untuk melihat detail item &amp; status expired
+                </p>
+              </div>
+
+              {loadingLocators ? (
+                <div className="py-20 text-center">
+                  <div className="inline-block h-8 w-8 animate-spin rounded-full border-4 border-solid border-blue-600 border-r-transparent"></div>
+                  <p className="text-sm text-slate-500 mt-2 font-medium">Memuat daftar lokator...</p>
+                </div>
+              ) : filteredLocators.length === 0 ? (
+                <div className="bg-white border border-slate-200 rounded-2xl p-12 text-center shadow-xs">
+                  <span className="material-symbols-outlined text-4xl text-slate-400 mb-2">folder_off</span>
+                  <p className="font-bold text-base text-slate-900">Tidak ada lokator ditemukan</p>
+                  <p className="text-sm text-slate-500 mt-1">
+                    Ubah kata kunci pencarian atau periksa kembali database.
                   </p>
                 </div>
               ) : (
-                <div className="overflow-x-auto flex-1">
-                  <table className="w-full text-left text-xs">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 items-stretch">
+                  {filteredLocators.map((loc) => {
+                    const stats = getLocatorStats(loc.id)
+                    return (
+                      <article
+                        key={loc.id}
+                        onClick={() => handleSelectLocator(loc.id)}
+                        className="bg-white border border-slate-200 rounded-2xl p-5 hover:border-blue-500 hover:shadow-md transition-all cursor-pointer flex flex-col justify-between gap-4 group"
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="flex items-start gap-3 min-w-0">
+                            <div className="w-12 h-12 rounded-xl bg-blue-50 text-[#1E3A8A] flex items-center justify-center shrink-0 group-hover:bg-[#1E3A8A] group-hover:text-white transition-colors">
+                              <span className="material-symbols-outlined text-2xl">folder</span>
+                            </div>
+                            <div className="min-w-0">
+                              <h4 className="font-mono font-bold text-base text-[#1E3A8A] truncate">
+                                {loc.code}
+                              </h4>
+                              <p className="text-xs text-slate-500 mt-0.5 truncate font-medium">
+                                {loc.description || 'Rak Komponen Standard'}
+                              </p>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            aria-label={`Hapus lokator ${loc.code}`}
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              promptDeleteLocator(loc.id, loc.code)
+                            }}
+                            className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-red-600 hover:bg-red-50 transition shrink-0"
+                            title="Hapus Lokator"
+                          >
+                            <span className="material-symbols-outlined text-lg">delete</span>
+                          </button>
+                        </div>
+
+                        {/* Status Badges: MD & Input Manual */}
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {stats.expiredCount > 0 ? (
+                            <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 font-semibold text-xs flex items-center gap-1">
+                              <span className="material-symbols-outlined text-sm">event_busy</span>
+                              {stats.expiredCount} MD
+                            </span>
+                          ) : (
+                            <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-semibold text-xs">
+                              Aman (0 MD)
+                            </span>
+                          )}
+                          {stats.manualCount > 0 && (
+                            <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 font-semibold text-xs flex items-center gap-1">
+                              <span className="material-symbols-outlined text-sm">edit_note</span>
+                              {stats.manualCount} manual
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2 pt-3 border-t border-slate-100">
+                          <div className="flex items-center gap-2">
+                            <span className="px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-800 font-semibold text-xs font-mono">
+                              {stats.count} item
+                            </span>
+                            <span className="font-mono text-xs text-slate-600 font-semibold">
+                              {formatNumber(stats.totalQty)} pcs
+                            </span>
+                          </div>
+                          <span className="text-xs font-bold text-[#1E3A8A] flex items-center gap-0.5 group-hover:translate-x-0.5 transition-transform">
+                            Buka
+                            <span className="material-symbols-outlined text-base">chevron_right</span>
+                          </span>
+                        </div>
+                      </article>
+                    )
+                  })}
+                </div>
+              )}
+            </section>
+          )}
+
+          {/* ─────────────────────────────────────────────────────────── */}
+          {/* STATE 2: SPLIT MASTER-DETAIL VIEW                           */}
+          {/* ─────────────────────────────────────────────────────────── */}
+          {activeLocatorId && activeLocator && (
+            <section id="split-detail-section" aria-label="Detail Lokator dan Item" className="grid grid-cols-12 gap-6 items-start">
+              {/* Left Column: Locator List (col-span-4) */}
+              <div className="col-span-12 lg:col-span-4 bg-white border border-slate-200 rounded-2xl overflow-hidden flex flex-col shadow-xs">
+                <div className="px-4 py-3.5 border-b border-slate-100 flex items-center justify-between gap-2 bg-slate-50/50">
+                  <div className="flex items-center gap-2">
+                    <h3 className="font-bold text-sm text-slate-900">Daftar Lokator</h3>
+                    <span className="px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 text-xs font-mono font-semibold">
+                      {locators.length}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectLocator(null)}
+                    className="text-xs font-bold text-[#1E3A8A] hover:underline flex items-center gap-1"
+                  >
+                    <span className="material-symbols-outlined text-sm">grid_view</span>
+                    <span>Tampilan Grid</span>
+                  </button>
+                </div>
+
+                <div className="divide-y divide-slate-100 max-h-[700px] overflow-y-auto">
+                  {filteredLocators.map((loc) => {
+                    const stats = getLocatorStats(loc.id)
+                    const isActive = activeLocatorId === loc.id
+                    return (
+                      <div
+                        key={loc.id}
+                        onClick={() => handleSelectLocator(loc.id)}
+                        className={`p-4 flex items-start justify-between gap-3 transition-colors cursor-pointer ${isActive
+                            ? 'bg-[#1E3A8A] text-white shadow-xs'
+                            : 'hover:bg-slate-50 text-slate-900'
+                          }`}
+                      >
+                        <div className="flex items-start gap-3 min-w-0">
+                          <div
+                            className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${isActive
+                                ? 'bg-white/20 text-white'
+                                : 'bg-slate-100 text-slate-600'
+                              }`}
+                          >
+                            <span className="material-symbols-outlined text-xl">
+                              {isActive ? 'folder_open' : 'folder'}
+                            </span>
+                          </div>
+                          <div className="min-w-0">
+                            <span className="font-mono font-bold text-sm block truncate">
+                              {loc.code}
+                            </span>
+                            <p
+                              className={`text-xs truncate font-medium mt-0.5 ${isActive ? 'text-blue-100' : 'text-slate-500'
+                                }`}
+                            >
+                              {loc.description || 'Rak Komponen Standard'}
+                            </p>
+                            <div className="flex flex-wrap items-center gap-1.5 mt-2">
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-[11px] font-mono font-semibold ${isActive
+                                    ? 'bg-white/25 text-white'
+                                    : 'bg-blue-50 text-blue-800'
+                                  }`}
+                              >
+                                {stats.count} item
+                              </span>
+                              <span
+                                className={`font-mono text-[11px] font-semibold ${isActive ? 'text-blue-100' : 'text-slate-500'
+                                  }`}
+                              >
+                                {formatNumber(stats.totalQty)} pcs
+                              </span>
+                              {stats.expiredCount > 0 && (
+                                <span
+                                  className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${isActive
+                                      ? 'bg-amber-400 text-amber-950'
+                                      : 'bg-amber-100 text-amber-800'
+                                    }`}
+                                >
+                                  {stats.expiredCount} MD
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          aria-label={`Hapus lokator ${loc.code}`}
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            promptDeleteLocator(loc.id, loc.code)
+                          }}
+                          className={`w-8 h-8 rounded-lg flex items-center justify-center transition shrink-0 ${isActive
+                              ? 'text-white/70 hover:text-white hover:bg-white/20'
+                              : 'text-slate-400 hover:text-red-600 hover:bg-red-50'
+                            }`}
+                          title="Hapus Lokator"
+                        >
+                          <span className="material-symbols-outlined text-lg">delete</span>
+                        </button>
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+
+              {/* Right Column: Items Data Table (col-span-8) */}
+              <div className="col-span-12 lg:col-span-8 bg-white border border-slate-200 rounded-2xl overflow-hidden flex flex-col shadow-xs">
+                {/* Detail Header Bar */}
+                <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-4 bg-slate-50/30 flex-wrap">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-10 h-10 rounded-xl bg-blue-50 text-[#1E3A8A] flex items-center justify-center shrink-0">
+                      <span className="material-symbols-outlined text-2xl">folder_open</span>
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h3 className="font-mono font-bold text-lg text-[#1E3A8A] truncate">
+                          {activeLocator.code}
+                        </h3>
+                        <span className="px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 font-mono text-xs font-semibold">
+                          {filteredActiveItems.length} item
+                        </span>
+                        {filteredActiveItems.filter(checkIsExpired).length > 0 && (
+                          <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 font-semibold text-xs">
+                            {filteredActiveItems.filter(checkIsExpired).length} MD
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-slate-500 truncate font-medium mt-0.5">
+                        Menampilkan seluruh item dari folder lokator {activeLocator.code}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    {/* Bulk Delete Button */}
+                    {selectedItemIds.size > 0 && (
+                      <button
+                        type="button"
+                        onClick={promptBulkDelete}
+                        className="min-h-[38px] px-3.5 bg-red-100 text-red-800 border border-red-200 rounded-xl text-xs font-bold flex items-center gap-1.5 hover:bg-red-600 hover:text-white transition shadow-xs"
+                      >
+                        <span className="material-symbols-outlined text-base">delete_sweep</span>
+                        <span>Hapus ({selectedItemIds.size})</span>
+                      </button>
+                    )}
+
+                    {/* Delete Locator Button */}
+                    <button
+                      type="button"
+                      onClick={() => promptDeleteLocator(activeLocator.id, activeLocator.code)}
+                      className="min-h-[38px] px-3.5 bg-white border border-red-300 text-red-600 rounded-xl text-xs font-bold flex items-center gap-1.5 hover:bg-red-50 transition shadow-xs"
+                    >
+                      <span className="material-symbols-outlined text-base">delete</span>
+                      <span>Hapus Lokator</span>
+                    </button>
+
+                    {/* Close Detail View Button */}
+                    <button
+                      type="button"
+                      onClick={() => handleSelectLocator(null)}
+                      aria-label="Tutup panel item"
+                      className="w-9 h-9 rounded-xl border border-slate-200 text-slate-500 hover:bg-slate-100 flex items-center justify-center transition"
+                    >
+                      <span className="material-symbols-outlined text-lg">close</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Table Content */}
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse">
                     <thead>
-                      <tr className="border-b border-slate-100 bg-slate-50/70 text-slate-500 font-semibold">
-                        <th className="py-3 pl-4 pr-1 w-8"></th>
-                        <th className="py-3 px-3">Lokator</th>
-                        <th className="py-3 px-3">Nama Item</th>
-                        <th className="py-3 px-3">ID Unik</th>
-                        <th className="py-3 px-3">Kuantitas</th>
-                        <th className="py-3 px-3">Waktu Scan</th>
-                        <th className="py-3 pr-5 pl-2 text-right">Aksi</th>
+                      <tr className="bg-slate-50/80 border-b border-slate-200/80">
+                        <th className="py-3 pl-5 pr-2 w-10">
+                          <input
+                            type="checkbox"
+                            checked={
+                              filteredActiveItems.length > 0 &&
+                              selectedItemIds.size === filteredActiveItems.length
+                            }
+                            onChange={(e) => handleToggleSelectAll(e.target.checked)}
+                            aria-label="Pilih semua item"
+                            className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                          />
+                        </th>
+                        <th className="py-3 px-3 text-xs font-bold text-slate-500 uppercase tracking-wider">
+                          Lokator
+                        </th>
+                        <th className="py-3 px-3 text-xs font-bold text-slate-500 uppercase tracking-wider">
+                          Nama Item
+                        </th>
+                        <th className="py-3 px-3 text-xs font-bold text-slate-500 uppercase tracking-wider">
+                          ID Unik
+                        </th>
+                        <th className="py-3 px-3 text-xs font-bold text-slate-500 uppercase tracking-wider text-right">
+                          Kuantitas
+                        </th>
+                        <th className="py-3 px-3 text-xs font-bold text-slate-500 uppercase tracking-wider">
+                          Waktu Scan
+                        </th>
+                        <th className="py-3 pl-3 pr-5 text-xs font-bold text-slate-500 uppercase tracking-wider text-right">
+                          Aksi
+                        </th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {filteredItems.map((item) => (
-                        <tr key={item.id} className="hover:bg-slate-50/70 transition-colors">
-                          {/* Col 1: Circle indicator */}
-                          <td className="py-3 pl-4 pr-1">
-                            <span className="block h-3.5 w-3.5 rounded-full border border-slate-300 bg-white" />
-                          </td>
-
-                          {/* Col 2: Lokator badge */}
-                          <td className="py-3 px-3 whitespace-nowrap">
-                            <span className="inline-block rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-600">
-                              {selectedLocator.code}
-                            </span>
-                          </td>
-
-                          {/* Col 3: Nama Item */}
-                          <td className="py-3 px-3 whitespace-nowrap font-bold text-slate-900">
-                            {item.item_name}
-                          </td>
-
-                          {/* Col 4: ID Unik */}
-                          <td className="py-3 px-3 whitespace-nowrap font-mono text-[11px] text-slate-500">
-                            {item.unique_id}
-                          </td>
-
-                          {/* Col 5: Kuantitas */}
-                          <td className="py-3 px-3 whitespace-nowrap">
-                            <span className="inline-block rounded-lg bg-blue-100/80 px-2.5 py-1 font-mono text-xs font-bold text-blue-700">
-                              {item.qty.toLocaleString('id-ID')} pcs
-                            </span>
-                          </td>
-
-                          {/* Col 6: Waktu Scan */}
-                          <td className="py-3 px-3 whitespace-nowrap text-slate-600 text-xs">
-                            {formatTime(item.created_at)}
-                          </td>
-
-                          {/* Col 7: Aksi Hapus */}
-                          <td className="py-3 pr-5 pl-2 text-right whitespace-nowrap">
-                            <button
-                              type="button"
-                              onClick={() => setItemToDelete(item)}
-                              className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold text-rose-600 hover:bg-rose-50 hover:text-rose-700 active:scale-95 transition"
-                            >
-                              <span className="material-symbols-rounded text-base">delete</span>
-                              <span>Hapus</span>
-                            </button>
+                      {loadingItems ? (
+                        <tr>
+                          <td colSpan={7} className="py-14 text-center">
+                            <div className="inline-block h-6 w-6 animate-spin rounded-full border-2 border-solid border-blue-600 border-r-transparent"></div>
+                            <p className="text-xs text-slate-500 mt-2 font-medium">Memuat item...</p>
                           </td>
                         </tr>
-                      ))}
+                      ) : filteredActiveItems.length === 0 ? (
+                        <tr>
+                          <td colSpan={7} className="py-14 text-center">
+                            <span className="material-symbols-outlined text-4xl text-slate-300 mb-2">
+                              inventory_2
+                            </span>
+                            <p className="font-bold text-sm text-slate-900">Tidak ada item ditemukan</p>
+                            <p className="text-xs text-slate-500 mt-1">
+                              Belum ada item di lokator ini atau tidak ada hasil yang cocok.
+                            </p>
+                          </td>
+                        </tr>
+                      ) : (
+                        filteredActiveItems.map((item) => {
+                          const isExpired = checkIsExpired(item)
+                          const isManual = checkIsManual(item)
+                          const isChecked = selectedItemIds.has(item.id)
+
+                          return (
+                            <tr
+                              key={item.id}
+                              className={`transition-colors ${isExpired
+                                  ? 'bg-amber-50/50 hover:bg-amber-100/60'
+                                  : isChecked
+                                    ? 'bg-blue-50/40 hover:bg-slate-50'
+                                    : 'hover:bg-slate-50/70'
+                                }`}
+                            >
+                              {/* Checkbox */}
+                              <td className="py-3.5 pl-5 pr-2">
+                                <input
+                                  type="checkbox"
+                                  checked={isChecked}
+                                  onChange={(e) => handleToggleSelectItem(item.id, e.target.checked)}
+                                  aria-label={`Pilih ${item.item_name}`}
+                                  className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                                />
+                              </td>
+
+                              {/* Lokator Code */}
+                              <td className="py-3.5 px-3 whitespace-nowrap">
+                                <span className="px-2.5 py-0.5 rounded-md bg-slate-100 border border-slate-200 font-mono text-xs font-bold text-[#1E3A8A]">
+                                  {activeLocator.code}
+                                </span>
+                              </td>
+
+                              {/* Item Name + Badges */}
+                              <td className="py-3.5 px-3 whitespace-nowrap">
+                                <div className="flex items-center gap-2">
+                                  <span
+                                    className={`font-bold text-sm ${isExpired ? 'text-amber-900' : 'text-slate-900'
+                                      }`}
+                                  >
+                                    {item.item_name}
+                                  </span>
+                                  {isExpired && (
+                                    <span className="px-2 py-0.5 rounded-full bg-amber-200 text-amber-900 border border-amber-300 font-bold text-[10px] tracking-wide">
+                                      MD
+                                    </span>
+                                  )}
+                                  {isManual && (
+                                    <span className="px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 font-semibold text-[10px]">
+                                      Manual
+                                    </span>
+                                  )}
+                                </div>
+                              </td>
+
+                              {/* Unique ID */}
+                              <td className="py-3.5 px-3 font-mono text-xs text-slate-600 whitespace-nowrap">
+                                {item.unique_id}
+                              </td>
+
+                              {/* Qty */}
+                              <td className="py-3.5 px-3 text-right whitespace-nowrap">
+                                <span
+                                  className={`px-2.5 py-0.5 rounded-full font-mono text-xs font-bold ${isExpired
+                                      ? 'bg-amber-100 text-amber-900 border border-amber-300'
+                                      : 'bg-blue-100 text-blue-800'
+                                    }`}
+                                >
+                                  {formatNumber(item.qty)} pcs
+                                </span>
+                              </td>
+
+                              {/* Time */}
+                              <td className="py-3.5 px-3 text-xs text-slate-500 font-mono whitespace-nowrap">
+                                {formatTime(item.created_at)}
+                              </td>
+
+                              {/* Action: Delete */}
+                              <td className="py-3.5 pl-3 pr-5 text-right whitespace-nowrap">
+                                <button
+                                  type="button"
+                                  onClick={() => promptDeleteItem(item.id, item.item_name)}
+                                  className="text-red-600 hover:text-red-700 hover:bg-red-50 px-2 py-1 rounded-lg text-xs font-bold inline-flex items-center gap-1 transition"
+                                >
+                                  <span className="material-symbols-outlined text-base">delete</span>
+                                  <span>Hapus</span>
+                                </button>
+                              </td>
+                            </tr>
+                          )
+                        })
+                      )}
                     </tbody>
                   </table>
                 </div>
-              )}
 
-              {/* Table Footer */}
-              {selectedLocator && filteredItems.length > 0 && (
-                <div className="border-t border-slate-100 bg-slate-50/50 px-5 py-3.5 flex items-center justify-between text-xs">
+                {/* Table Footer */}
+                <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-100 flex items-center justify-between text-xs">
                   <span className="text-slate-500 font-medium">
-                    Menampilkan {filteredItems.length} item
+                    Menampilkan {filteredActiveItems.length} item
                   </span>
-                  <span className="font-bold text-slate-900">
-                    Total: {selectedTotalQty.toLocaleString('id-ID')} pcs
+                  <span className="font-mono font-bold text-[#1E3A8A]">
+                    Total:{' '}
+                    {formatNumber(
+                      filteredActiveItems.reduce((sum, it) => sum + (it.qty || 0), 0)
+                    )}{' '}
+                    pcs
                   </span>
+                </div>
+              </div>
+            </section>
+          )}
+        </main>
+      </div>
+
+      {/* ─────────────────────────────────────────────────────────── */}
+      {/* INSERT MD MODAL                                             */}
+      {/* ─────────────────────────────────────────────────────────── */}
+      {isInsertMDModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-3xl max-w-xl w-full p-6 shadow-2xl flex flex-col gap-5 animate-slide-up max-h-[90vh] overflow-y-auto">
+            {/* Modal Header */}
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center">
+                  <span className="material-symbols-outlined text-2xl">event_busy</span>
+                </div>
+                <div>
+                  <h3 className="font-bold text-base text-slate-900">Insert MD (Material Expired Date)</h3>
+                  <p className="text-xs text-slate-500 font-medium">
+                    Atur batas tanggal expired material (berlaku ke semua lokator)
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsInsertMDModalOpen(false)}
+                className="w-8 h-8 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 flex items-center justify-center"
+              >
+                <span className="material-symbols-outlined text-xl">close</span>
+              </button>
+            </div>
+
+            {/* Input Tanggal MD Sederhana */}
+            <form onSubmit={handleSaveMDDate} className="flex flex-col gap-3 bg-slate-50 p-4 rounded-2xl border border-slate-200">
+              <div className="flex items-center justify-between">
+                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
+                  Batas Tanggal Expired (MD)
+                </label>
+                {mdCutoffDate && (
+                  <span className="text-[11px] font-semibold text-amber-700 bg-amber-100 px-2.5 py-0.5 rounded-full font-mono">
+                    Aktif: {mdCutoffDate}
+                  </span>
+                )}
+              </div>
+
+              <div className="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center">
+                <input
+                  type="date"
+                  required
+                  value={mdFormDate}
+                  onChange={(e) => setMdFormDate(e.target.value)}
+                  className="flex-1 px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                />
+                <button
+                  type="submit"
+                  className="px-5 py-2.5 bg-amber-600 text-white rounded-xl text-xs font-bold hover:bg-amber-700 active:scale-95 transition shadow-xs flex items-center justify-center gap-1.5 shrink-0"
+                >
+                  <span className="material-symbols-outlined text-base">save</span>
+                  <span>Simpan Tanggal</span>
+                </button>
+                {mdCutoffDate && (
+                  <button
+                    type="button"
+                    onClick={handleClearMDDate}
+                    className="px-3.5 py-2.5 bg-slate-200 text-slate-700 rounded-xl text-xs font-bold hover:bg-slate-300 transition shrink-0"
+                    title="Hapus batasan MD"
+                  >
+                    Reset
+                  </button>
+                )}
+              </div>
+
+              <p className="text-[11px] text-slate-500 leading-relaxed">
+                Item dengan tanggal material ≤ tanggal di atas akan ditandai sebagai <strong>MD (Expired)</strong> di semua lokator. Barcode yang belum memiliki tanggal material dianggap <strong>aman</strong>.
+              </p>
+            </form>
+
+            {/* Collapsible Daftar Material MD */}
+            <div className="flex flex-col border border-slate-200 rounded-2xl overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setIsMDListOpen((prev) => !prev)}
+                className="p-3.5 bg-slate-50 hover:bg-slate-100 flex items-center justify-between gap-2 text-left transition"
+              >
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-bold text-slate-700 uppercase tracking-wider">
+                    Daftar Material MD ({expiredItemsList.length})
+                  </span>
+                  <span className="text-[11px] text-slate-400">
+                    {isMDListOpen ? 'Klik untuk menutup' : 'Klik untuk melihat rincian'}
+                  </span>
+                </div>
+                <span className="material-symbols-outlined text-lg text-slate-500 transition-transform">
+                  {isMDListOpen ? 'expand_less' : 'expand_more'}
+                </span>
+              </button>
+
+              {isMDListOpen && (
+                <div className="divide-y divide-slate-100 max-h-56 overflow-y-auto bg-white p-1">
+                  {expiredItemsList.length === 0 ? (
+                    <p className="p-4 text-center text-xs text-slate-400 font-medium">
+                      {mdCutoffDate
+                        ? 'Tidak ada material yang melewati tanggal expired.'
+                        : 'Belum ada tanggal MD yang diatur.'}
+                    </p>
+                  ) : (
+                    expiredItemsList.map((it) => (
+                      <div
+                        key={it.id}
+                        className="p-2.5 flex items-center justify-between gap-3 text-xs hover:bg-slate-50"
+                      >
+                        <div className="min-w-0">
+                          <p className="font-bold text-slate-900 truncate">{it.item_name}</p>
+                          <span className="text-[11px] text-slate-500 font-mono">
+                            Lokator: {it.locatorCode}
+                          </span>
+                        </div>
+                        <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 font-bold text-[11px] font-mono shrink-0">
+                          {it.itemDate
+                            ? `MD: ${String(it.itemDate.getDate()).padStart(2, '0')}/${String(
+                                it.itemDate.getMonth() + 1
+                              ).padStart(2, '0')}`
+                            : 'MD'}
+                        </span>
+                      </div>
+                    ))
+                  )}
                 </div>
               )}
             </div>
-          </main>
-        </div>
-      </div>
 
-      {/* Delete Item Confirmation Modal */}
-      {itemToDelete && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl border border-slate-200 animate-slide-up">
-            <div className="flex items-center gap-2 text-rose-600 font-bold text-base">
-              <span className="material-symbols-rounded text-2xl">delete</span>
-              <span>Hapus Item?</span>
-            </div>
-            <p className="mt-2 text-xs text-slate-600">
-              Apakah Anda yakin ingin menghapus item{' '}
-              <strong className="text-slate-900">{itemToDelete.item_name}</strong>?
-            </p>
-            <div className="mt-2 rounded-xl bg-slate-50 p-2.5 font-mono text-[11px] text-slate-500 break-all border border-slate-200">
-              ID: {itemToDelete.unique_id}
-            </div>
-            <p className="mt-2 text-[11px] text-slate-400">
-              Item akan di-soft delete dan ID unik dapat digunakan kembali jika discan ulang.
-            </p>
-            <div className="mt-5 flex gap-2">
+            {/* Modal Footer */}
+            <div className="flex justify-end pt-2 border-t border-slate-100">
               <button
                 type="button"
-                onClick={() => setItemToDelete(null)}
-                className="btn-secondary flex-1 !py-2 text-xs"
-                disabled={isDeleting}
+                onClick={() => setIsInsertMDModalOpen(false)}
+                className="px-5 py-2 bg-slate-100 text-slate-700 rounded-xl text-xs font-bold hover:bg-slate-200 transition"
               >
-                Batal
-              </button>
-              <button
-                type="button"
-                onClick={() => void confirmDeleteItem()}
-                className="btn-primary flex-1 !bg-rose-600 !border-rose-600 hover:!bg-rose-700 !py-2 text-xs"
-                disabled={isDeleting}
-              >
-                {isDeleting ? 'Menghapus...' : 'Ya, Hapus Item'}
+                Selesai
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* Delete Locator Confirmation Modal */}
-      {locatorToDelete && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl border border-slate-200 animate-slide-up">
-            <div className="flex items-center gap-2 text-rose-600 font-bold text-base">
-              <span className="material-symbols-rounded text-2xl">warning</span>
-              <span>Hapus Lokator?</span>
+      {/* ─────────────────────────────────────────────────────────── */}
+      {/* CONFIRMATION MODAL                                          */}
+      {/* ─────────────────────────────────────────────────────────── */}
+      {pendingConfirm && (
+        <div
+          id="confirm-modal"
+          className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-6 animate-fade-in"
+        >
+          <div className="bg-white border border-slate-200 rounded-3xl max-w-md w-full p-6 shadow-2xl flex flex-col gap-4 animate-slide-up">
+            <div className="flex items-start gap-3">
+              <div className="w-11 h-11 rounded-2xl bg-red-100 text-red-600 flex items-center justify-center shrink-0">
+                <span className="material-symbols-outlined text-2xl">warning</span>
+              </div>
+              <div>
+                <h3 id="modal-title" className="font-bold text-base text-slate-900">
+                  {pendingConfirm.type === 'deleteLocator' && `Hapus Lokator ${pendingConfirm.targetName}?`}
+                  {pendingConfirm.type === 'deleteItem' && `Hapus Item ${pendingConfirm.targetName}?`}
+                  {pendingConfirm.type === 'bulkDelete' && `Hapus ${pendingConfirm.count} Item Terpilih?`}
+                  {pendingConfirm.type === 'logout' && 'Keluar dari Akun?'}
+                </h3>
+                <p id="modal-message" className="text-xs text-slate-500 mt-1 leading-relaxed">
+                  {pendingConfirm.type === 'deleteLocator' &&
+                    `Folder lokator ${pendingConfirm.targetName} beserta seluruh item di dalamnya akan dihapus permanen.`}
+                  {pendingConfirm.type === 'deleteItem' &&
+                    `Item ini akan dihapus dari daftar inventaris lokator.`}
+                  {pendingConfirm.type === 'bulkDelete' &&
+                    `Semua item yang dicentang (${pendingConfirm.count}) akan dihapus dari daftar lokator.`}
+                  {pendingConfirm.type === 'logout' &&
+                    `Anda akan mengakhiri sesi Admin (${user?.name || 'Dani'} • ${user?.nik || 'MG057'}).`}
+                </p>
+              </div>
             </div>
-            <p className="mt-2 text-xs text-slate-600">
-              Lokator <strong className="font-mono text-slate-900">{locatorToDelete.code}</strong> dan{' '}
-              <strong>seluruh {locatorToDelete.item_count} item di dalamnya</strong> akan dihapus sementara.
-            </p>
-            <div className="mt-5 flex gap-2">
+
+            <div className="flex items-center justify-end gap-3 pt-2">
               <button
                 type="button"
-                onClick={() => setLocatorToDelete(null)}
-                className="btn-secondary flex-1 !py-2 text-xs"
-                disabled={isDeleting}
+                onClick={() => setPendingConfirm(null)}
+                className="min-h-[40px] px-5 bg-slate-100 text-slate-700 rounded-xl text-xs font-bold hover:bg-slate-200 transition"
               >
                 Batal
               </button>
               <button
+                id="modal-confirm-btn"
                 type="button"
-                onClick={() => void confirmDeleteLocator()}
-                className="btn-primary flex-1 !bg-rose-600 !border-rose-600 hover:!bg-rose-700 !py-2 text-xs"
-                disabled={isDeleting}
+                onClick={executePendingAction}
+                className="min-h-[40px] px-5 bg-red-600 text-white rounded-xl text-xs font-bold hover:bg-red-700 transition shadow-sm"
               >
-                {isDeleting ? 'Menghapus...' : 'Ya, Hapus Lokator'}
+                {pendingConfirm.type === 'logout' ? 'Ya, Keluar' : 'Ya, Hapus'}
               </button>
             </div>
           </div>
