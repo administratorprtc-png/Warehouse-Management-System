@@ -18,6 +18,8 @@ export async function exportToExcel(locatorId?: string, locatorCode?: string) {
     { wch: 25 }, // Nama Item
     { wch: 10 }, // Qty
     { wch: 30 }, // Unique ID
+    { wch: 14 }, // MD
+    { wch: 20 }, // Status
     { wch: 20 }, // NIK
     { wch: 20 }, // Nama User
     { wch: 22 }, // Waktu Scan

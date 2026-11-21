@@ -3,6 +3,14 @@ import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { CrispQRCode } from '../components/CrispQRCode'
 import { getItemsByLocator, getLocatorById, type Item } from '../lib/api'
 import { formatScan } from '../lib/parser'
+import {
+  EXPIRED_LABEL,
+  formatMdDate,
+  getMdDate,
+  isExpired,
+  isManualItem,
+} from '../lib/md'
+import { useToday } from '../hooks/useToday'
 import { ProfileButton } from '../components/ProfileDrawer'
 
 interface GalleryState {
@@ -15,6 +23,7 @@ export function QRPage() {
   const navigate = useNavigate()
   const location = useLocation()
   const snapshot = location.state as GalleryState | null
+  const today = useToday()
 
   const [items, setItems] = useState<Item[]>(snapshot?.items ?? [])
   const [locatorCode, setLocatorCode] = useState(snapshot?.locatorCode ?? '')
@@ -216,63 +225,113 @@ export function QRPage() {
         onScroll={handleScroll}
         className="flex flex-1 snap-x snap-mandatory overflow-x-auto"
       >
-        {items.map((item) => (
-          <section
-            key={item.id}
-            className="flex h-full w-full shrink-0 snap-start flex-col items-center justify-center overflow-y-auto px-4 py-4"
-          >
-            <div className="w-full max-w-md rounded-3xl border border-border bg-white p-5 shadow-card">
-              <div className="flex items-start justify-between pb-2">
-                <div>
-                  <span className="block text-[10px] font-bold uppercase tracking-wider text-ink-muted">
-                    LOKATOR
+        {items.map((item) => {
+          const expired = isExpired(item, today)
+          const manual = isManualItem(item)
+          const scanUniqueId = manual ? null : item.unique_id
+          const mdDateValue = getMdDate(item, today)
+
+          return (
+            <section
+              key={item.id}
+              className="flex h-full w-full shrink-0 snap-start flex-col items-center justify-center overflow-y-auto px-4 py-4"
+            >
+              <div
+                className={`w-full max-w-md rounded-3xl border p-5 shadow-card ${
+                  expired ? '!bg-red-50 !border-red-300' : 'border-border bg-white'
+                }`}
+              >
+                <div className="flex items-start justify-between pb-2">
+                  <div>
+                    <span className="block text-[10px] font-bold uppercase tracking-wider text-ink-muted">
+                      LOKATOR
+                    </span>
+                    <span className="font-mono text-sm font-bold text-primary-700">
+                      {locatorCode}
+                    </span>
+                  </div>
+                  <div
+                    className={`flex h-6 w-6 items-center justify-center rounded-full text-white shadow-xs ${
+                      expired ? 'bg-red-600' : 'bg-primary-600'
+                    }`}
+                  >
+                    <span className="material-symbols-rounded text-base font-bold">
+                      {expired ? 'event_busy' : 'check'}
+                    </span>
+                  </div>
+                </div>
+
+                {expired && (
+                  <div className="mb-2 flex items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-red-100 px-3 py-2 text-xs font-bold text-red-700">
+                    <span className="material-symbols-rounded text-base">
+                      warning
+                    </span>
+                    {EXPIRED_LABEL}
+                  </div>
+                )}
+
+                <div className="flex items-center justify-center py-2">
+                  {scanUniqueId ? (
+                    <div className="mx-auto aspect-square w-[82vw] max-w-[320px] rounded-xl bg-white p-2">
+                      <CrispQRCode
+                        payload={formatScan({
+                          item_name: item.item_name,
+                          qty: item.qty,
+                          unique_id: scanUniqueId,
+                        })}
+                        className="h-full w-full"
+                      />
+                    </div>
+                  ) : (
+                    <div className="mx-auto flex aspect-square w-[82vw] max-w-[320px] flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-300 bg-white p-6 text-center">
+                      <span className="material-symbols-rounded text-4xl text-slate-300">
+                        qr_code_2
+                      </span>
+                      <p className="mt-2 text-sm font-bold text-ink">Tanpa QR Scan</p>
+                      <p className="mt-1 text-[11px] text-ink-secondary">
+                        Item manual tidak memiliki ID unik.
+                      </p>
+                    </div>
+                  )}
+                </div>
+
+                <div className="mt-2 text-center">
+                  <h2
+                    className={`text-base font-bold tracking-tight ${
+                      expired ? 'text-red-800' : 'text-ink'
+                    }`}
+                  >
+                    {item.item_name}
+                  </h2>
+                  <p className="mt-0.5 font-mono text-xs tracking-wide text-ink-secondary">
+                    {item.unique_id ?? 'Tanpa ID unik'}
+                  </p>
+                  {manual && (
+                    <span className="mt-1 inline-block rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-bold text-slate-700">
+                      Manual
+                    </span>
+                  )}
+                  {mdDateValue && (
+                    <p className="mt-1 font-mono text-[11px] text-ink-muted">
+                      MD: {formatMdDate(mdDateValue)}
+                    </p>
+                  )}
+                </div>
+
+                <div className="my-4 border-t-2 border-dotted border-border" />
+
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-bold uppercase tracking-wider text-ink-secondary">
+                    QTY
                   </span>
-                  <span className="font-mono text-sm font-bold text-primary-700">
-                    {locatorCode}
+                  <span className="font-mono text-sm font-bold text-ink">
+                    {item.qty.toLocaleString('id-ID')} pcs
                   </span>
                 </div>
-                <div className="flex h-6 w-6 items-center justify-center rounded-full bg-primary-600 text-white shadow-xs">
-                  <span className="material-symbols-rounded text-base font-bold">
-                    check
-                  </span>
-                </div>
               </div>
-
-              <div className="flex items-center justify-center py-2">
-                <div className="mx-auto aspect-square w-[82vw] max-w-[320px] rounded-xl bg-white p-2">
-                  <CrispQRCode
-                    payload={formatScan({
-                      item_name: item.item_name,
-                      qty: item.qty,
-                      unique_id: item.unique_id,
-                    })}
-                    className="h-full w-full"
-                  />
-                </div>
-              </div>
-
-              <div className="mt-2 text-center">
-                <h2 className="text-base font-bold tracking-tight text-ink">
-                  {item.item_name}
-                </h2>
-                <p className="mt-0.5 font-mono text-xs tracking-wide text-ink-secondary">
-                  {item.unique_id}
-                </p>
-              </div>
-
-              <div className="my-4 border-t-2 border-dotted border-border" />
-
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-bold uppercase tracking-wider text-ink-secondary">
-                  QTY
-                </span>
-                <span className="font-mono text-sm font-bold text-ink">
-                  {item.qty.toLocaleString('id-ID')} pcs
-                </span>
-              </div>
-            </div>
-          </section>
-        ))}
+            </section>
+          )
+        })}
       </div>
 
       <footer className="shrink-0 px-4 py-3 text-center">

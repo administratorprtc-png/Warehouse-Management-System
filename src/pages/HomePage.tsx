@@ -9,6 +9,8 @@ import {
 } from '../lib/api'
 import { useAuth } from '../contexts/AuthContext'
 import { useOnlineStatus } from '../hooks/useOnlineStatus'
+import { useToday } from '../hooks/useToday'
+import { EXPIRED_LABEL } from '../lib/md'
 import { exportToExcel } from '../lib/exportExcel'
 import { parseScan, normaliseLocatorCode } from '../lib/parser'
 import { AddLocatorModal } from '../components/AddLocatorModal'
@@ -19,6 +21,7 @@ export function HomePage() {
   const navigate = useNavigate()
   const { user, signOut } = useAuth()
   const isOnline = useOnlineStatus()
+  const today = useToday()
 
   useEffect(() => {
     if (user?.isAdmin) {
@@ -55,7 +58,7 @@ export function HomePage() {
 
   useEffect(() => {
     loadData()
-  }, [loadData])
+  }, [loadData, today])
 
   const handleRefresh = () => {
     setIsRefreshing(true)
@@ -423,60 +426,91 @@ export function HomePage() {
         {/* Locator Cards */}
         {!isLoading && !error && filteredLocators.length > 0 && (
           <div className="space-y-3">
-            {filteredLocators.map((loc) => (
-              <div
-                key={loc.id}
-                onClick={() => navigate(`/lokator/${loc.id}`)}
-                className="card p-4 transition-all hover:shadow-card-hover active:scale-[0.99] cursor-pointer border border-border"
-              >
-                <div className="flex items-start justify-between">
-                  <div className="flex items-center gap-3">
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary-50 text-primary-700">
-                      <span className="material-symbols-rounded text-2xl">
-                        folder
-                      </span>
+            {filteredLocators.map((loc) => {
+              const hasExpired = loc.expired_count > 0
+              return (
+                <div
+                  key={loc.id}
+                  onClick={() => navigate(`/lokator/${loc.id}`)}
+                  className={`card p-4 transition-all hover:shadow-card-hover active:scale-[0.99] cursor-pointer border ${
+                    hasExpired
+                      ? '!bg-red-50 !border-red-300'
+                      : 'border-border'
+                  }`}
+                >
+                  <div className="flex items-start justify-between">
+                    <div className="flex items-center gap-3">
+                      <div
+                        className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${
+                          hasExpired
+                            ? 'bg-red-100 text-red-700'
+                            : 'bg-primary-50 text-primary-700'
+                        }`}
+                      >
+                        <span className="material-symbols-rounded text-2xl">
+                          folder
+                        </span>
+                      </div>
+                      <div>
+                        <h3 className="font-mono text-base font-bold text-ink tracking-tight">
+                          {loc.code}
+                        </h3>
+                        {loc.description ? (
+                          <p className="text-xs text-ink-secondary line-clamp-1">
+                            {loc.description}
+                          </p>
+                        ) : null}
+                      </div>
                     </div>
-                    <div>
-                      <h3 className="font-mono text-base font-bold text-ink tracking-tight">
-                        {loc.code}
-                      </h3>
-                      {loc.description ? (
-                        <p className="text-xs text-ink-secondary line-clamp-1">
-                          {loc.description}
-                        </p>
-                      ) : null}
-                    </div>
-                  </div>
 
-                  <span className="material-symbols-rounded text-ink-muted text-xl">
-                    chevron_right
-                  </span>
-                </div>
-
-                <div className="mt-3 flex items-center justify-between border-t border-border pt-3 text-xs">
-                  <div className="flex items-center gap-3">
-                    <span className="inline-flex items-center gap-1 font-semibold text-ink">
-                      <span className="material-symbols-rounded text-sm text-ink-muted">
-                        inventory_2
-                      </span>
-                      {loc.item_count} item
-                    </span>
-                    <span className="inline-flex items-center gap-1 font-semibold text-primary-700">
-                      <span className="material-symbols-rounded text-sm text-primary-400">
-                        tag
-                      </span>
-                      Qty: {loc.total_qty}
+                    <span className="material-symbols-rounded text-ink-muted text-xl">
+                      chevron_right
                     </span>
                   </div>
 
-                  {loc.last_item_name && (
-                    <span className="text-[11px] text-ink-muted truncate max-w-[140px]">
-                      Terakhir: {loc.last_item_name}
-                    </span>
+                  {(hasExpired || loc.manual_count > 0) && (
+                    <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                      {hasExpired && (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-red-200 bg-red-100 px-2.5 py-0.5 text-[11px] font-bold text-red-700">
+                          <span className="material-symbols-rounded text-sm">
+                            event_busy
+                          </span>
+                          {EXPIRED_LABEL} ({loc.expired_count})
+                        </span>
+                      )}
+                      {loc.manual_count > 0 && (
+                        <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600">
+                          {loc.manual_count} manual
+                        </span>
+                      )}
+                    </div>
                   )}
+
+                  <div className="mt-3 flex items-center justify-between border-t border-border pt-3 text-xs">
+                    <div className="flex items-center gap-3">
+                      <span className="inline-flex items-center gap-1 font-semibold text-ink">
+                        <span className="material-symbols-rounded text-sm text-ink-muted">
+                          inventory_2
+                        </span>
+                        {loc.item_count} item
+                      </span>
+                      <span className="inline-flex items-center gap-1 font-semibold text-primary-700">
+                        <span className="material-symbols-rounded text-sm text-primary-400">
+                          tag
+                        </span>
+                        Qty: {loc.total_qty}
+                      </span>
+                    </div>
+
+                    {loc.last_item_name && (
+                      <span className="text-[11px] text-ink-muted truncate max-w-[140px]">
+                        Terakhir: {loc.last_item_name}
+                      </span>
+                    )}
+                  </div>
                 </div>
-              </div>
-            ))}
+              )
+            })}
           </div>
         )}
       </main>

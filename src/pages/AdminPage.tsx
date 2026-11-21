@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import {
@@ -12,26 +12,21 @@ import {
   type LocatorSummary,
 } from '../lib/api'
 import { exportToExcel } from '../lib/exportExcel'
-
-// MD cutoff date stored in localStorage. Items with a MMDD date suffix in
-// their name that falls ON OR BEFORE this date are flagged as expired.
-// Items without any MMDD suffix are always considered "aman" (safe).
-const MD_DATE_KEY = 'printec_md_cutoff_date_v1'
-
-/** Extract MMDD date suffix from an item name, e.g. "JJN62-4B10 1103" → Date(currentYear, 10, 3) */
-function extractItemDate(itemName: string): Date | null {
-  const m = itemName.match(/\b(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])\b/)
-  if (!m) return null
-  const month = parseInt(m[1], 10) // 1-based
-  const day   = parseInt(m[2], 10)
-  const year  = new Date().getFullYear()
-  return new Date(year, month - 1, day)
-}
+import { useToday } from '../hooks/useToday'
+import {
+  EXPIRED_LABEL,
+  formatMdDate,
+  getMdDate,
+  isExpired,
+  isManualItem,
+  type MdItemLike,
+} from '../lib/md'
 
 export function AdminPage() {
   const { user, signOut } = useAuth()
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
+  const today = useToday()
 
   // Data states
   const [locators, setLocators] = useState<LocatorSummary[]>([])
@@ -44,12 +39,6 @@ export function AdminPage() {
   const [lastSyncTime, setLastSyncTime] = useState<string>('')
   const [selectedItemIds, setSelectedItemIds] = useState<Set<string>>(new Set())
 
-  // MD cutoff date — a single ISO date string "YYYY-MM-DD".
-  // Any item whose MMDD suffix date <= mdCutoffDate is flagged expired.
-  const [mdCutoffDate, setMdCutoffDate] = useState<string>(() => {
-    return localStorage.getItem(MD_DATE_KEY) ?? ''
-  })
-  const [mdFormDate, setMdFormDate] = useState<string>('')
   const [isMDListOpen, setIsMDListOpen] = useState(false)
 
   // UI Drawer & Modals state
@@ -87,15 +76,6 @@ export function AdminPage() {
       return () => window.clearTimeout(timer)
     }
   }, [toast])
-
-  // Persist MD cutoff date to localStorage whenever it changes
-  useEffect(() => {
-    if (mdCutoffDate) {
-      localStorage.setItem(MD_DATE_KEY, mdCutoffDate)
-    } else {
-      localStorage.removeItem(MD_DATE_KEY)
-    }
-  }, [mdCutoffDate])
 
   // Update current sync time (HH:mm WIB)
   const updateSyncTimestamp = () => {
@@ -150,29 +130,12 @@ export function AdminPage() {
     setSelectedItemIds(new Set())
   }, [loadActiveLocatorItems])
 
-  // Helper: check if item has expired (MD)
-  // Rule: item must have a MMDD suffix in its name AND that date must be on or
-  // before the mdCutoffDate. Items with NO suffix are always "aman" (safe).
+  // Expired items are evaluated against today's date on every render cycle.
   const checkIsExpired = useCallback(
-    (item: { item_name: string }) => {
-      if (!mdCutoffDate) return false
-      const itemDate = extractItemDate(item.item_name)
-      if (!itemDate) return false // no date suffix → safe
-      // Compare item's MMDD date vs cutoff
-      const cutoff = new Date(mdCutoffDate + 'T23:59:59')
-      return itemDate.getTime() <= cutoff.getTime()
-    },
-    [mdCutoffDate]
+    (item: MdItemLike) => isExpired(item, today),
+    [today]
   )
-
-  // Helper: check if item is manual input
-  const checkIsManual = useCallback((item: { unique_id: string; item_name: string }) => {
-    return (
-      item.unique_id.toUpperCase().startsWith('MANUAL-') ||
-      item.unique_id.toUpperCase().startsWith('-VACUM') ||
-      item.item_name.toLowerCase().includes('manual')
-    )
-  }, [])
+  const checkIsManual = useCallback((item: MdItemLike) => isManualItem(item), [])
 
   // Filter locators based on search query
   const filteredLocators = useMemo(() => {
@@ -186,7 +149,8 @@ export function AdminPage() {
       const matchItems = allItems.some(
         (it) =>
           it.locator_id === loc.id &&
-          (it.item_name.toLowerCase().includes(q) || it.unique_id.toLowerCase().includes(q))
+          (it.item_name.toLowerCase().includes(q) ||
+            (it.unique_id?.toLowerCase().includes(q) ?? false))
       )
       return matchCode || matchDesc || matchItems
     })
@@ -199,7 +163,7 @@ export function AdminPage() {
     return locatorItems.filter(
       (it) =>
         it.item_name.toLowerCase().includes(q) ||
-        it.unique_id.toLowerCase().includes(q) ||
+        (it.unique_id?.toLowerCase().includes(q) ?? false) ||
         (activeLocator?.code && activeLocator.code.toLowerCase().includes(q))
     )
   }, [locatorItems, searchQuery, activeLocator])
@@ -367,24 +331,6 @@ export function AdminPage() {
     }
   }
 
-  // Handle Save MD cutoff date
-  const handleSaveMDDate = (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!mdFormDate) return
-    setMdCutoffDate(mdFormDate)
-    setMdFormDate('')
-    showToast(
-      'Tanggal MD Disimpan',
-      `Semua item dengan tanggal material ≤ ${mdFormDate} akan ditandai expired.`
-    )
-  }
-
-  // Clear MD cutoff date
-  const handleClearMDDate = () => {
-    setMdCutoffDate('')
-    showToast('MD Direset', 'Semua item kini dianggap aman (tidak ada aturan MD aktif).')
-  }
-
   // Compute list of all items that are currently expired (for the collapsible list)
   const expiredItemsList = useMemo(() => {
     return allItems
@@ -393,9 +339,9 @@ export function AdminPage() {
         id: it.id,
         item_name: it.item_name,
         locatorCode: it.locators?.code ?? '-',
-        itemDate: extractItemDate(it.item_name),
+        mdDate: getMdDate(it, today),
       }))
-  }, [allItems, checkIsExpired])
+  }, [allItems, checkIsExpired, today])
 
   const userInitial = user?.name ? user.name.charAt(0).toUpperCase() : 'A'
 
@@ -434,16 +380,16 @@ export function AdminPage() {
               <span>Admin Database</span>
             </button>
 
-            {/* Insert MD Navigation Item */}
+            {/* Daftar MD Navigation Item */}
             <button
               type="button"
               onClick={() => setIsInsertMDModalOpen(true)}
               className="min-h-[44px] px-3.5 rounded-xl flex items-center gap-3 text-sm font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors text-left"
             >
-              <span className="material-symbols-outlined text-xl text-amber-600">event_busy</span>
+              <span className="material-symbols-outlined text-xl text-red-600">event_busy</span>
               <div className="flex items-center justify-between w-full">
-                <span>Insert MD</span>
-                <span className="text-[10px] font-bold bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full">
+                <span>Daftar MD</span>
+                <span className="text-[10px] font-bold bg-red-100 text-red-700 px-2 py-0.5 rounded-full">
                   {statsSummary.expiredCount}
                 </span>
               </div>
@@ -664,14 +610,14 @@ export function AdminPage() {
             </div>
 
             {/* Dedicated Card: MD (Material Expired Date) */}
-            <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-4 flex items-center justify-between gap-3 shadow-xs">
+            <div className="bg-red-50 border border-red-200 rounded-2xl p-4 flex items-center justify-between gap-3 shadow-xs">
               <div className="min-w-0">
-                <p className="text-xs font-semibold text-amber-800">MD (Expired)</p>
-                <p className="text-2xl font-bold text-amber-900 font-mono mt-1">
+                <p className="text-xs font-semibold text-red-700">MD (Expired)</p>
+                <p className="text-2xl font-bold text-red-800 font-mono mt-1">
                   {statsSummary.expiredCount}
                 </p>
               </div>
-              <div className="w-10 h-10 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0 shadow-xs">
+              <div className="w-10 h-10 rounded-xl bg-red-600 text-white flex items-center justify-center shrink-0 shadow-xs">
                 <span className="material-symbols-outlined text-xl">event_busy</span>
               </div>
             </div>
@@ -731,7 +677,11 @@ export function AdminPage() {
                       <article
                         key={loc.id}
                         onClick={() => handleSelectLocator(loc.id)}
-                        className="bg-white border border-slate-200 rounded-2xl p-5 hover:border-blue-500 hover:shadow-md transition-all cursor-pointer flex flex-col justify-between gap-4 group"
+                        className={`rounded-2xl p-5 hover:border-blue-500 hover:shadow-md transition-all cursor-pointer flex flex-col justify-between gap-4 group ${
+                          stats.expiredCount > 0
+                            ? 'bg-red-50 border border-red-300'
+                            : 'bg-white border border-slate-200'
+                        }`}
                       >
                         <div className="flex items-start justify-between gap-3">
                           <div className="flex items-start gap-3 min-w-0">
@@ -764,9 +714,9 @@ export function AdminPage() {
                         {/* Status Badges: MD & Input Manual */}
                         <div className="flex flex-wrap items-center gap-1.5">
                           {stats.expiredCount > 0 ? (
-                            <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 font-semibold text-xs flex items-center gap-1">
+                            <span className="px-2.5 py-0.5 rounded-full bg-red-100 text-red-700 border border-red-200 font-semibold text-xs flex items-center gap-1">
                               <span className="material-symbols-outlined text-sm">event_busy</span>
-                              {stats.expiredCount} MD
+                              {EXPIRED_LABEL} ({stats.expiredCount})
                             </span>
                           ) : (
                             <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-semibold text-xs">
@@ -878,12 +828,13 @@ export function AdminPage() {
                               </span>
                               {stats.expiredCount > 0 && (
                                 <span
-                                  className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${isActive
-                                      ? 'bg-amber-400 text-amber-950'
-                                      : 'bg-amber-100 text-amber-800'
-                                    }`}
+                                  className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                                    isActive
+                                      ? 'bg-red-500 text-white'
+                                      : 'bg-red-100 text-red-700'
+                                  }`}
                                 >
-                                  {stats.expiredCount} MD
+                                  {stats.expiredCount} Expired
                                 </span>
                               )}
                             </div>
@@ -928,8 +879,8 @@ export function AdminPage() {
                           {filteredActiveItems.length} item
                         </span>
                         {filteredActiveItems.filter(checkIsExpired).length > 0 && (
-                          <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 font-semibold text-xs">
-                            {filteredActiveItems.filter(checkIsExpired).length} MD
+                          <span className="px-2.5 py-0.5 rounded-full bg-red-100 text-red-700 border border-red-200 font-semibold text-xs">
+                            {filteredActiveItems.filter(checkIsExpired).length} Expired
                           </span>
                         )}
                       </div>
@@ -1041,7 +992,7 @@ export function AdminPage() {
                             <tr
                               key={item.id}
                               className={`transition-colors ${isExpired
-                                  ? 'bg-amber-50/50 hover:bg-amber-100/60'
+                                  ? 'bg-red-50 hover:bg-red-100/70'
                                   : isChecked
                                     ? 'bg-blue-50/40 hover:bg-slate-50'
                                     : 'hover:bg-slate-50/70'
@@ -1069,14 +1020,14 @@ export function AdminPage() {
                               <td className="py-3.5 px-3 whitespace-nowrap">
                                 <div className="flex items-center gap-2">
                                   <span
-                                    className={`font-bold text-sm ${isExpired ? 'text-amber-900' : 'text-slate-900'
+                                    className={`font-bold text-sm ${isExpired ? 'text-red-800' : 'text-slate-900'
                                       }`}
                                   >
                                     {item.item_name}
                                   </span>
                                   {isExpired && (
-                                    <span className="px-2 py-0.5 rounded-full bg-amber-200 text-amber-900 border border-amber-300 font-bold text-[10px] tracking-wide">
-                                      MD
+                                    <span className="px-2 py-0.5 rounded-full bg-red-100 text-red-700 border border-red-200 font-bold text-[10px] tracking-wide">
+                                      {EXPIRED_LABEL}
                                     </span>
                                   )}
                                   {isManual && (
@@ -1089,14 +1040,14 @@ export function AdminPage() {
 
                               {/* Unique ID */}
                               <td className="py-3.5 px-3 font-mono text-xs text-slate-600 whitespace-nowrap">
-                                {item.unique_id}
+                                {item.unique_id ?? '-'}
                               </td>
 
                               {/* Qty */}
                               <td className="py-3.5 px-3 text-right whitespace-nowrap">
                                 <span
                                   className={`px-2.5 py-0.5 rounded-full font-mono text-xs font-bold ${isExpired
-                                      ? 'bg-amber-100 text-amber-900 border border-amber-300'
+                                      ? 'bg-red-100 text-red-800 border border-red-300'
                                       : 'bg-blue-100 text-blue-800'
                                     }`}
                                 >
@@ -1148,7 +1099,7 @@ export function AdminPage() {
       </div>
 
       {/* ─────────────────────────────────────────────────────────── */}
-      {/* INSERT MD MODAL                                             */}
+      {/* DAFTAR MD MODAL                                             */}
       {/* ─────────────────────────────────────────────────────────── */}
       {isInsertMDModalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
@@ -1156,13 +1107,13 @@ export function AdminPage() {
             {/* Modal Header */}
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div className="flex items-center gap-2.5">
-                <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center">
+                <div className="w-10 h-10 rounded-xl bg-red-100 text-red-700 flex items-center justify-center">
                   <span className="material-symbols-outlined text-2xl">event_busy</span>
                 </div>
                 <div>
-                  <h3 className="font-bold text-base text-slate-900">Insert MD (Material Expired Date)</h3>
+                  <h3 className="font-bold text-base text-slate-900">Daftar Material MD</h3>
                   <p className="text-xs text-slate-500 font-medium">
-                    Atur batas tanggal expired material (berlaku ke semua lokator)
+                    Item dengan MD sampai hari ini ({formatMdDate(today)}) — diperbarui otomatis setiap hari.
                   </p>
                 </div>
               </div>
@@ -1175,50 +1126,10 @@ export function AdminPage() {
               </button>
             </div>
 
-            {/* Input Tanggal MD Sederhana */}
-            <form onSubmit={handleSaveMDDate} className="flex flex-col gap-3 bg-slate-50 p-4 rounded-2xl border border-slate-200">
-              <div className="flex items-center justify-between">
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
-                  Batas Tanggal Expired (MD)
-                </label>
-                {mdCutoffDate && (
-                  <span className="text-[11px] font-semibold text-amber-700 bg-amber-100 px-2.5 py-0.5 rounded-full font-mono">
-                    Aktif: {mdCutoffDate}
-                  </span>
-                )}
-              </div>
-
-              <div className="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center">
-                <input
-                  type="date"
-                  required
-                  value={mdFormDate}
-                  onChange={(e) => setMdFormDate(e.target.value)}
-                  className="flex-1 px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500"
-                />
-                <button
-                  type="submit"
-                  className="px-5 py-2.5 bg-amber-600 text-white rounded-xl text-xs font-bold hover:bg-amber-700 active:scale-95 transition shadow-xs flex items-center justify-center gap-1.5 shrink-0"
-                >
-                  <span className="material-symbols-outlined text-base">save</span>
-                  <span>Simpan Tanggal</span>
-                </button>
-                {mdCutoffDate && (
-                  <button
-                    type="button"
-                    onClick={handleClearMDDate}
-                    className="px-3.5 py-2.5 bg-slate-200 text-slate-700 rounded-xl text-xs font-bold hover:bg-slate-300 transition shrink-0"
-                    title="Hapus batasan MD"
-                  >
-                    Reset
-                  </button>
-                )}
-              </div>
-
-              <p className="text-[11px] text-slate-500 leading-relaxed">
-                Item dengan tanggal material ≤ tanggal di atas akan ditandai sebagai <strong>MD (Expired)</strong> di semua lokator. Barcode yang belum memiliki tanggal material dianggap <strong>aman</strong>.
-              </p>
-            </form>
+            <div className="rounded-2xl border border-red-200 bg-red-50 p-4 text-xs text-red-800 font-semibold flex items-center gap-2">
+              <span className="material-symbols-outlined text-lg">warning</span>
+              {expiredItemsList.length} item berstatus {EXPIRED_LABEL}
+            </div>
 
             {/* Collapsible Daftar Material MD */}
             <div className="flex flex-col border border-slate-200 rounded-2xl overflow-hidden">
@@ -1244,15 +1155,13 @@ export function AdminPage() {
                 <div className="divide-y divide-slate-100 max-h-56 overflow-y-auto bg-white p-1">
                   {expiredItemsList.length === 0 ? (
                     <p className="p-4 text-center text-xs text-slate-400 font-medium">
-                      {mdCutoffDate
-                        ? 'Tidak ada material yang melewati tanggal expired.'
-                        : 'Belum ada tanggal MD yang diatur.'}
+                      Tidak ada item yang melewati tanggal MD hari ini.
                     </p>
                   ) : (
                     expiredItemsList.map((it) => (
                       <div
                         key={it.id}
-                        className="p-2.5 flex items-center justify-between gap-3 text-xs hover:bg-slate-50"
+                        className="p-2.5 flex items-center justify-between gap-3 text-xs hover:bg-red-50"
                       >
                         <div className="min-w-0">
                           <p className="font-bold text-slate-900 truncate">{it.item_name}</p>
@@ -1260,12 +1169,8 @@ export function AdminPage() {
                             Lokator: {it.locatorCode}
                           </span>
                         </div>
-                        <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 font-bold text-[11px] font-mono shrink-0">
-                          {it.itemDate
-                            ? `MD: ${String(it.itemDate.getDate()).padStart(2, '0')}/${String(
-                                it.itemDate.getMonth() + 1
-                              ).padStart(2, '0')}`
-                            : 'MD'}
+                        <span className="px-2.5 py-0.5 rounded-full bg-red-100 text-red-700 font-bold text-[11px] font-mono shrink-0">
+                          {formatMdDate(it.mdDate, false)}
                         </span>
                       </div>
                     ))

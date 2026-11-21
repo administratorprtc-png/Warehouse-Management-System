@@ -13,7 +13,6 @@ interface Props {
 export function AddLocatorModal({ isOpen, onClose, onSuccess }: Props) {
   const navigate = useNavigate()
   const [code, setCode] = useState('')
-  const [description, setDescription] = useState('')
   const [warning, setWarning] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [existingLocator, setExistingLocator] = useState<Locator | null>(null)
@@ -26,7 +25,6 @@ export function AddLocatorModal({ isOpen, onClose, onSuccess }: Props) {
   useEffect(() => {
     if (isOpen) {
       setCode('')
-      setDescription('')
       setWarning(null)
       setError(null)
       setExistingLocator(null)
@@ -128,7 +126,7 @@ export function AddLocatorModal({ isOpen, onClose, onSuccess }: Props) {
         return
       }
 
-      const created = await createLocator(trimmedCode, description.trim() || undefined)
+      const created = await createLocator(trimmedCode)
       if (onSuccess) onSuccess(created)
       onClose()
       navigate(`/lokator/${created.id}`)
@@ -261,20 +259,6 @@ export function AddLocatorModal({ isOpen, onClose, onSuccess }: Props) {
             <p className="mt-1 text-[11px] text-ink-muted">
               Tekan Enter pada hardware scanner atau ketik manual.
             </p>
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-ink uppercase tracking-wider mb-1.5">
-              Deskripsi (Opsional)
-            </label>
-            <input
-              type="text"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Contoh: Rak D1 Lantai 1 Gudang Barat"
-              className="input-field"
-              disabled={isLoading}
-            />
           </div>
 
           <div className="pt-2 flex items-center gap-3">

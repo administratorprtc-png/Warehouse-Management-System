@@ -70,7 +70,9 @@ export interface Database {
           locator_id: string
           item_name: string
           qty: number
-          unique_id: string
+          unique_id: string | null
+          is_manual: boolean
+          md_date: string | null
           user_nik: string | null
           user_name: string | null
           created_at: string
@@ -82,7 +84,9 @@ export interface Database {
           locator_id: string
           item_name: string
           qty: number
-          unique_id: string
+          unique_id?: string | null
+          is_manual?: boolean
+          md_date?: string | null
           user_nik?: string | null
           user_name?: string | null
           created_at?: string
@@ -94,7 +98,9 @@ export interface Database {
           locator_id?: string
           item_name?: string
           qty?: number
-          unique_id?: string
+          unique_id?: string | null
+          is_manual?: boolean
+          md_date?: string | null
           user_nik?: string | null
           user_name?: string | null
           created_at?: string
@@ -125,6 +131,8 @@ export interface Database {
           total_qty: number
           last_item_name: string | null
           last_updated: string
+          expired_count: number
+          manual_count: number
         }>
       }
     }

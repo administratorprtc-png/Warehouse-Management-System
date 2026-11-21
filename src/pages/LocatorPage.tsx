@@ -5,6 +5,7 @@ import {
   getLocatorById,
   getItemsByLocator,
   createItem,
+  createManualItem,
   softDeleteItem,
   restoreItem,
   findItemByUniqueId,
@@ -12,24 +13,48 @@ import {
   type Item,
 } from '../lib/api'
 import { formatScan, parseScan, type ParsedScan } from '../lib/parser'
+import {
+  EXPIRED_LABEL,
+  formatMdDate,
+  getMdDate,
+  isExpired,
+  isManualItem,
+  toIsoDate,
+} from '../lib/md'
 import { useOnlineStatus } from '../hooks/useOnlineStatus'
+import { useToday } from '../hooks/useToday'
 import { exportToExcel } from '../lib/exportExcel'
 import { LinearBarcode } from '../components/LinearBarcode'
+import { AddManualItemModal, type ManualItemInput } from '../components/AddManualItemModal'
 import { playSuccessBeep, playDuplicateBuzz, playErrorTone } from '../lib/audio'
 import { ProfileButton } from '../components/ProfileDrawer'
 
-interface PendingScan {
-  tempId: string
-  locatorId: string
-  scan: ParsedScan
-  timestamp: number
-  errorMsg?: string
-}
+type PendingEntry =
+  | {
+      kind: 'scan'
+      tempId: string
+      locatorId: string
+      scan: ParsedScan
+      mdDate: string | null
+      timestamp: number
+      errorMsg?: string
+    }
+  | {
+      kind: 'manual'
+      tempId: string
+      locatorId: string
+      itemName: string
+      qty: number
+      mdDate: string
+      timestamp: number
+      errorMsg?: string
+    }
 
 export function LocatorPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const isOnline = useOnlineStatus()
+  const today = useToday()
 
   const [locator, setLocator] = useState<Locator | null>(null)
   const [items, setItems] = useState<Item[]>([])
@@ -49,6 +74,7 @@ export function LocatorPage() {
     itemName: string
   } | null>(null)
   const [justAddedId, setJustAddedId] = useState<string | null>(null)
+  const [isManualModalOpen, setIsManualModalOpen] = useState(false)
 
   // Hardware wedge scanner refs
   const scanInputRef = useRef<HTMLInputElement>(null)
@@ -59,12 +85,27 @@ export function LocatorPage() {
   const [isCameraActive, setIsCameraActive] = useState(false)
   const html5QrCodeRef = useRef<Html5Qrcode | null>(null)
 
-  // Pending queue for offline / network failure scans
-  const storageKey = useMemo(() => `locator_pending_${id}`, [id])
-  const [pendingQueue, setPendingQueue] = useState<PendingScan[]>(() => {
+  // Pending queue for offline / network failure scans and manual items
+  const storageKey = useMemo(() => `locator_pending_v2_${id}`, [id])
+  const [pendingQueue, setPendingQueue] = useState<PendingEntry[]>(() => {
     try {
-      const saved = localStorage.getItem(`locator_pending_${id}`)
-      return saved ? JSON.parse(saved) : []
+      const saved =
+        localStorage.getItem(`locator_pending_v2_${id}`) ??
+        localStorage.getItem(`locator_pending_${id}`)
+      if (!saved) return []
+      const parsed = JSON.parse(saved) as Array<Partial<PendingEntry> & { scan?: ParsedScan }>
+      return parsed.map((entry) => {
+        if (entry.kind === 'manual') return entry as Extract<PendingEntry, { kind: 'manual' }>
+        return {
+          kind: 'scan' as const,
+          tempId: entry.tempId ?? `legacy_${Date.now()}_${Math.random()}`,
+          locatorId: entry.locatorId ?? id ?? '',
+          scan: entry.scan as ParsedScan,
+          mdDate: entry.mdDate ?? null,
+          timestamp: entry.timestamp ?? Date.now(),
+          errorMsg: entry.errorMsg,
+        }
+      })
     } catch {
       return []
     }
@@ -160,9 +201,14 @@ export function LocatorPage() {
     }
 
     const { item_name, qty, unique_id } = result.value
+    const mdDateValue = getMdDate(
+      { item_name, unique_id, is_manual: false, md_date: null },
+      new Date()
+    )
+    const mdDate = mdDateValue ? toIsoDate(mdDateValue) : null
 
     try {
-      const newItem = await createItem(id, item_name, qty, unique_id)
+      const newItem = await createItem(id, item_name, qty, unique_id, mdDate)
       playSuccessBeep()
       // Add row at top
       setItems((prev) => [newItem, ...prev])
@@ -185,10 +231,12 @@ export function LocatorPage() {
       } else {
         playErrorTone()
         // Network or server error: do not lose scan! Put in pending queue
-        const pendingItem: PendingScan = {
+        const pendingItem: Extract<PendingEntry, { kind: 'scan' }> = {
+          kind: 'scan',
           tempId: `pending_${Date.now()}_${Math.random()}`,
           locatorId: id,
           scan: result.value,
+          mdDate,
           timestamp: Date.now(),
           errorMsg: err?.message || 'Gagal terhubung ke server',
         }
@@ -197,28 +245,72 @@ export function LocatorPage() {
     }
   }
 
-  // Retry sending all pending scans
-  const retryPendingScans = async () => {
-    if (!id || pendingQueue.length === 0) return
-    const queueToProcess = [...pendingQueue]
-    const remainingQueue: PendingScan[] = []
+  const handleAddManualItem = async (input: ManualItemInput) => {
+    if (!id) return
 
-    for (const item of queueToProcess) {
+    try {
+      const newItem = await createManualItem(
+        id,
+        input.itemName,
+        input.qty,
+        input.mdDate
+      )
+      playSuccessBeep()
+      setItems((prev) => [newItem, ...prev])
+      setJustAddedId(newItem.id)
+      setTimeout(() => setJustAddedId(null), 1200)
+      showScanToast('success', `Item manual ${input.itemName} masuk`)
+    } catch (err: any) { // eslint-disable-line @typescript-eslint/no-explicit-any
+      if (err?.code === '23505') return
+      playErrorTone()
+      const pendingItem: Extract<PendingEntry, { kind: 'manual' }> = {
+        kind: 'manual',
+        tempId: `manual_${Date.now()}_${Math.random()}`,
+        locatorId: id,
+        itemName: input.itemName,
+        qty: input.qty,
+        mdDate: input.mdDate,
+        timestamp: Date.now(),
+        errorMsg: err?.message || 'Gagal terhubung ke server',
+      }
+      setPendingQueue((prev) => [pendingItem, ...prev])
+      showScanToast('duplicate', 'Item manual disimpan di antrean, menunggu kirim')
+    }
+  }
+
+  // Retry sending all pending scans and manual items
+  const retryPendingScans = async () => {
+    if (pendingQueue.length === 0) return
+    const queueToProcess = [...pendingQueue]
+    const remainingQueue: PendingEntry[] = []
+
+    for (const entry of queueToProcess) {
       try {
-        const created = await createItem(
-          id,
-          item.scan.item_name,
-          item.scan.qty,
-          item.scan.unique_id
-        )
-        setItems((prev) => [created, ...prev])
+        const created =
+          entry.kind === 'scan'
+            ? await createItem(
+                entry.locatorId,
+                entry.scan.item_name,
+                entry.scan.qty,
+                entry.scan.unique_id,
+                entry.mdDate
+              )
+            : await createManualItem(
+                entry.locatorId,
+                entry.itemName,
+                entry.qty,
+                entry.mdDate
+              )
+        if (created.locator_id === id) {
+          setItems((prev) => [created, ...prev])
+        }
       } catch (err: any) { // eslint-disable-line @typescript-eslint/no-explicit-any
         if (err?.code === '23505') {
           // It was already saved or is duplicate
           continue
         } else {
           remainingQueue.push({
-            ...item,
+            ...entry,
             errorMsg: err?.message || 'Gagal mengirim ulang',
           })
         }
@@ -538,7 +630,7 @@ export function LocatorPage() {
                 cloud_off
               </span>
               <span className="text-xs font-bold text-ink">
-                {pendingQueue.length} scan menunggu kirim
+                {pendingQueue.length} item menunggu kirim
               </span>
             </div>
             <button
@@ -624,22 +716,51 @@ export function LocatorPage() {
           <div className="space-y-2.5">
             {items.map((item) => {
               const isJustAdded = item.id === justAddedId
+              const expired = isExpired(item, today)
+              const manual = isManualItem(item)
+              const mdDateValue = getMdDate(item, today)
 
               return (
                 <div
                   key={item.id}
-                  className={`card p-3.5 border border-border transition-all flex items-center justify-between gap-3 ${
-                    isJustAdded ? 'animate-flash-green' : ''
-                  }`}
+                  className={`card p-3.5 border transition-all flex items-center justify-between gap-3 ${
+                    expired
+                      ? '!bg-red-50 !border-red-300 shadow-none'
+                      : 'border-border'
+                  } ${isJustAdded ? 'animate-flash-green' : ''}`}
                 >
                   {/* Details */}
                   <div className="flex-1 min-w-0">
-                    <h3 className="font-semibold text-sm text-ink truncate">
-                      {item.item_name}
-                    </h3>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <h3
+                        className={`font-semibold text-sm truncate ${
+                          expired ? 'text-red-800' : 'text-ink'
+                        }`}
+                      >
+                        {item.item_name}
+                      </h3>
+                      {manual && (
+                        <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-bold text-slate-700">
+                          Manual
+                        </span>
+                      )}
+                    </div>
                     <p className="font-mono text-[11px] text-ink-secondary truncate">
-                      {item.unique_id}
+                      {item.unique_id ?? 'Tanpa ID unik'}
                     </p>
+                    {mdDateValue && (
+                      <p className="mt-0.5 font-mono text-[10px] text-ink-muted">
+                        MD: {formatMdDate(mdDateValue, false)}
+                      </p>
+                    )}
+                    {expired && (
+                      <p className="mt-1 flex items-center gap-1 rounded-lg bg-red-100 px-2 py-1 text-[11px] font-bold text-red-700 border border-red-200">
+                        <span className="material-symbols-rounded text-sm">
+                          event_busy
+                        </span>
+                        {EXPIRED_LABEL}
+                      </p>
+                    )}
                     {item.user_name && (
                       <p className="mt-0.5 truncate text-[10px] text-ink-muted">
                         Oleh: {item.user_name}
@@ -650,8 +771,14 @@ export function LocatorPage() {
 
                   {/* Right: Qty + Delete button */}
                   <div className="flex items-center gap-2 shrink-0">
-                    <span className="flex items-center gap-1 rounded-xl bg-primary-50 px-2.5 py-1.5 text-xs font-bold text-primary-700 border border-primary-200">
-                      <span className="text-[10px] uppercase font-normal text-primary-500">
+                    <span
+                      className={`flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-bold border ${
+                        expired
+                          ? 'bg-red-100 text-red-800 border-red-300'
+                          : 'bg-primary-50 text-primary-700 border-primary-200'
+                      }`}
+                    >
+                      <span className="text-[10px] uppercase font-normal opacity-70">
                         Qty:
                       </span>
                       <span>{item.qty}</span>
@@ -689,6 +816,15 @@ export function LocatorPage() {
 
           <button
             type="button"
+            onClick={() => setIsManualModalOpen(true)}
+            className="btn-secondary w-full"
+          >
+            <span className="material-symbols-rounded text-lg">edit_note</span>
+            Tambah Item Manual
+          </button>
+
+          <button
+            type="button"
             disabled={items.length === 0}
             onClick={() =>
               navigate(`/lokator/${locator.id}/qr`, {
@@ -702,6 +838,12 @@ export function LocatorPage() {
           </button>
         </div>
       </footer>
+
+      <AddManualItemModal
+        isOpen={isManualModalOpen}
+        onClose={() => setIsManualModalOpen(false)}
+        onSubmit={handleAddManualItem}
+      />
     </div>
   )
 }

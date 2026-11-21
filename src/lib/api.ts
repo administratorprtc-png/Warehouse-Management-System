@@ -3,6 +3,13 @@
  */
 import { supabase } from './supabase'
 import type { Database } from './database.types'
+import {
+  EXPIRED_LABEL,
+  formatMdDate,
+  getMdDate,
+  isExpired,
+  isManualItem,
+} from './md'
 
 // ─── Re-exported types ────────────────────────────────────────────────────────
 
@@ -17,6 +24,8 @@ export interface LocatorSummary {
   total_qty: number
   last_item_name: string | null
   last_updated: string
+  expired_count: number
+  manual_count: number
 }
 
 // Helper to access untyped table query builder when needed
@@ -169,7 +178,8 @@ export async function createItem(
   locatorId: string,
   itemName: string,
   qty: number,
-  uniqueId: string
+  uniqueId: string,
+  mdDate: string | null = null
 ): Promise<Item> {
   const { data, error } = await fromTable('items')
     .insert({
@@ -177,6 +187,29 @@ export async function createItem(
       item_name: itemName,
       qty,
       unique_id: uniqueId,
+      is_manual: false,
+      md_date: mdDate,
+    })
+    .select()
+    .single()
+  if (error) throw error
+  return data as Item
+}
+
+export async function createManualItem(
+  locatorId: string,
+  itemName: string,
+  qty: number,
+  mdDate: string
+): Promise<Item> {
+  const { data, error } = await fromTable('items')
+    .insert({
+      locator_id: locatorId,
+      item_name: itemName,
+      qty,
+      unique_id: null,
+      is_manual: true,
+      md_date: mdDate,
     })
     .select()
     .single()
@@ -229,14 +262,26 @@ export async function getAllItems(): Promise<
 
 export async function updateItem(
   id: string,
-  fields: { item_name: string; qty: number; unique_id: string }
+  fields: {
+    item_name: string
+    qty: number
+    unique_id?: string | null
+    md_date?: string | null
+    is_manual?: boolean
+  }
 ): Promise<Item> {
+  const payload: Record<string, unknown> = {
+    item_name: fields.item_name.trim(),
+    qty: fields.qty,
+  }
+  if (fields.unique_id !== undefined) {
+    payload.unique_id = fields.unique_id === null ? null : fields.unique_id.trim()
+  }
+  if (fields.md_date !== undefined) payload.md_date = fields.md_date
+  if (fields.is_manual !== undefined) payload.is_manual = fields.is_manual
+
   const { data, error } = await fromTable('items')
-    .update({
-      item_name: fields.item_name.trim(),
-      qty: fields.qty,
-      unique_id: fields.unique_id.trim(),
-    })
+    .update(payload)
     .eq('id', id)
     .select()
     .single()
@@ -263,6 +308,8 @@ export interface ExportRow {
   'Nama Item': string
   Qty: number
   'Unique ID': string
+  MD: string
+  Status: string
   NIK: string
   'Nama User': string
   'Waktu Scan': string
@@ -281,14 +328,21 @@ export async function getExportData(locatorId?: string): Promise<ExportRow[]> {
   const { data, error } = await query
   if (error) throw error
 
+  const today = new Date()
+
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  return (data ?? []).map((row: any) => ({
-    Lokator: row.locators?.code ?? '',
-    'Nama Item': row.item_name,
-    Qty: row.qty,
-    'Unique ID': row.unique_id,
-    NIK: row.user_nik ?? '',
-    'Nama User': row.user_name ?? '',
-    'Waktu Scan': new Date(row.created_at).toLocaleString('id-ID'),
-  }))
+  return (data ?? []).map((row: any) => {
+    const expired = isExpired(row, today)
+    return {
+      Lokator: row.locators?.code ?? '',
+      'Nama Item': row.item_name,
+      Qty: row.qty,
+      'Unique ID': row.unique_id ?? '',
+      MD: formatMdDate(getMdDate(row, today)),
+      Status: expired ? EXPIRED_LABEL : isManualItem(row) ? 'Manual' : 'Aman',
+      NIK: row.user_nik ?? '',
+      'Nama User': row.user_name ?? '',
+      'Waktu Scan': new Date(row.created_at).toLocaleString('id-ID'),
+    }
+  })
 }
