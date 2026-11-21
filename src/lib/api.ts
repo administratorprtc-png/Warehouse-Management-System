@@ -72,6 +72,20 @@ export async function adminSetUser(
   if (error) throw error
 }
 
+export async function adminDeleteUser(userId: string): Promise<void> {
+  const { error } = await (supabase as any).rpc('admin_delete_user', {
+    target_user_id: userId,
+  })
+  if (error) {
+    // If RPC fails (e.g. not yet applied in Supabase), fallback to direct delete from profiles
+    const { error: deleteErr } = await (supabase as any)
+      .from('profiles')
+      .delete()
+      .eq('id', userId)
+    if (deleteErr) throw error
+  }
+}
+
 export async function adminDeleteLocator(locatorId: string): Promise<void> {
   const { error } = await (supabase as any).rpc('admin_delete_locator', {
     locator_id: locatorId,

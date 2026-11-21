@@ -1,0 +1,99 @@
+================================================================================
+RENCANA PENGEMBANGAN FITUR BERIKUTNYA: BARANG KELUAR & MOVING (RELOKASI)
+================================================================================
+Aplikasi: Locator List (Printec Warehouse System)
+Dokumen Rencana: next.txt
+Tanggal Penyusunan: 2026-11-21
+
+--------------------------------------------------------------------------------
+1. LATAR BELAKANG & KEBUTUHAN
+--------------------------------------------------------------------------------
+Sistem saat ini difokuskan penuh untuk alur "Barang Masuk" (Inbound Receiving):
+- Staff menerima barang, scan lokator tujuan, dan scan barcode item {nama_item}.{qty}.{unique_id}.
+- Admin memantau folder lokator, item tersimpan, status Material Expired Date (MD), dan ekspor Excel.
+
+Kebutuhan operasional gudang berikutnya:
+1. Alur "Barang Keluar" (Outbound / Picking & Dispatch / Pengeluaran Material).
+2. Alur "Moving / Relokasi" (Inter-locator Transfer / Pemindahan Barang Antar Rak).
+
+--------------------------------------------------------------------------------
+2. FITUR A: BARANG KELUAR (OUTBOUND / DISPATCH)
+--------------------------------------------------------------------------------
+Tujuan:
+Mencatat dan memverifikasi material yang diambil dari rak lokator untuk produksi,
+pengiriman, atau surat jalan keluar.
+
+A. Alur Kerja (Workflow):
+1. Operator membuka menu "Barang Keluar" di handheld Zebra / smartphone.
+2. Operator memilih nomor Order / Surat Jalan / Picking List (atau membuat sesi pengeluaran baru).
+3. Operator menuju lokator tempat barang berada:
+   - Scan Barcode Lokator (misal: LOK-F14-L1).
+   - Sistem menampilkan daftar item aktif di lokator tersebut beserta tanggal MD (FEFO check).
+4. Operator mengambil dan scan barcode item yang akan dikeluarkan:
+   - Jika scan barcode item unik: item langsung ditandai "Keluar" (Outbound).
+   - Jika item manual / kuantitas parsial: operator memasukkan jumlah qty yang dikeluarkan.
+5. Peringatan FEFO / Expiry:
+   - Jika operator mengambil item yang tanggal MD-nya lebih baru padahal ada item dengan MD lebih lama di lokator yang sama, sistem memberikan peringatan: "Ada item dengan tanggal MD lebih lama, dahulukan item tersebut!".
+6. Penyelesaian:
+   - Selesai scan -> klik "Konfirmasi Barang Keluar".
+   - Stok item di lokator otomatis berkurang atau dipindahkan ke status 'dispatched'.
+   - Suara synthesizer: Success Chime / Warning Beep.
+
+B. Skema Database yang Dibutuhkan:
+- Tambah kolom pada tabel items:
+  * status: text default 'in_storage' check (status in ('in_storage', 'dispatched', 'transferred'))
+  * dispatched_at: timestamptz
+  * dispatched_by: text (NIK operator keluar)
+- Atau buat tabel transaksi terpisah:
+  * outbound_transactions (id, item_id, locator_id, qty, destination, user_nik, created_at)
+
+--------------------------------------------------------------------------------
+3. FITUR B: MOVING / RELOKASI BARANG (INTER-LOCATOR TRANSFER)
+--------------------------------------------------------------------------------
+Tujuan:
+Memindahkan barang dari satu rak/lokator asal ke rak/lokator tujuan tanpa perlu
+menghapus dan membuat item baru dari awal, sehingga riwayat tetap utuh.
+
+A. Alur Kerja (Workflow):
+1. Operator membuka menu "Moving Barang" (Ikon Perpindahan / Forklift).
+2. Langkah 1 (Lokator Asal):
+   - Scan QR Lokator Asal (misal: LOK-D1-L1).
+   - Handheld menampilkan daftar isi rak tersebut.
+3. Langkah 2 (Pilih Item):
+   - Scan barcode item yang ingin dipindahkan.
+   - Masukkan jumlah kuantitas yang dipindahkan (bisa semua atau sebagian).
+4. Langkah 3 (Lokator Tujuan):
+   - Operator membawa barang ke rak baru.
+   - Scan QR Lokator Tujuan (misal: LOK-E3-B04).
+5. Konfirmasi:
+   - Tekan "Selesaikan Pemindahan".
+   - Item di database diperbarui: locator_id berpindah ke lokator baru.
+   - Muncul riwayat log: [Waktu] [NIK User] memindahkan Item X (Qty N) dari LOK-A ke LOK-B.
+
+B. Skema Database yang Dibutuhkan:
+- Tabel log relokasi:
+  * item_relocations (
+      id uuid primary key,
+      item_id uuid references items(id),
+      from_locator_id uuid references locators(id),
+      to_locator_id uuid references locators(id),
+      qty integer not null,
+      user_nik text not null,
+      user_name text not null,
+      created_at timestamptz default now()
+    )
+
+--------------------------------------------------------------------------------
+4. PERUBAHAN UI / NAVIGASI YANG AKAN DATANG
+--------------------------------------------------------------------------------
+1. Bottom Navigation Bar atau Menu Handheld (Staff):
+   - Tab 1: "Barang Masuk" (Penerimaan / Scan ke Rak) -> Fitur saat ini
+   - Tab 2: "Barang Keluar" (Picking / Pengeluaran)
+   - Tab 3: "Relokasi" (Pindah Rak / Moving)
+2. Admin Dashboard Tambahan:
+   - Tab "Laporan Barang Keluar" (Download Excel Outbound)
+   - Tab "Audit Log Perpindahan" (Tracking riwayat perpindahan barang)
+
+================================================================================
+STATUS RENCANA: DISIMPAN DALAM NEXT.TXT (SIAP DIIMPLEMENTASIKAN PADA FASE BERIKUTNYA)
+================================================================================

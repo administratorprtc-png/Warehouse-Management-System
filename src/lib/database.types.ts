@@ -19,6 +19,7 @@ export interface Database {
           nik: string
           role: 'staff' | 'admin'
           approved: boolean
+          raw_password: string | null
           created_at: string
         }
         Insert: {
@@ -27,6 +28,7 @@ export interface Database {
           nik: string
           role?: 'staff' | 'admin'
           approved?: boolean
+          raw_password?: string | null
           created_at?: string
         }
         Update: {
@@ -35,6 +37,7 @@ export interface Database {
           nik?: string
           role?: 'staff' | 'admin'
           approved?: boolean
+          raw_password?: string | null
           created_at?: string
         }
       }
