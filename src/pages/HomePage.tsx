@@ -11,7 +11,6 @@ import { useAuth } from '../contexts/AuthContext'
 import { useOnlineStatus } from '../hooks/useOnlineStatus'
 import { useToday } from '../hooks/useToday'
 import { EXPIRED_LABEL } from '../lib/md'
-import { exportToExcel } from '../lib/exportExcel'
 import { parseScan, normaliseLocatorCode } from '../lib/parser'
 import { AddLocatorModal } from '../components/AddLocatorModal'
 import { PrintecLogo } from '../components/PrintecLogo'
@@ -32,11 +31,8 @@ export function HomePage() {
   const [locators, setLocators] = useState<LocatorSummary[]>([])
   const [searchQuery, setSearchQuery] = useState('')
   const [isLoading, setIsLoading] = useState(true)
-  const [isRefreshing, setIsRefreshing] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [isAddModalOpen, setIsAddModalOpen] = useState(false)
-  const [isExporting, setIsExporting] = useState(false)
-  const [exportNotice, setExportNotice] = useState<string | null>(null)
 
   // Quick scanner dialog for search bar QR button
   const [isQuickScanOpen, setIsQuickScanOpen] = useState(false)
@@ -52,18 +48,12 @@ export function HomePage() {
       setError(err?.message || 'Gagal memuat daftar lokator')
     } finally {
       setIsLoading(false)
-      setIsRefreshing(false)
     }
   }, [])
 
   useEffect(() => {
     loadData()
   }, [loadData, today])
-
-  const handleRefresh = () => {
-    setIsRefreshing(true)
-    loadData()
-  }
 
   // Filter locators based on searchQuery
   const filteredLocators = useMemo(() => {
@@ -76,22 +66,6 @@ export function HomePage() {
         (loc.last_item_name && loc.last_item_name.toLowerCase().includes(q))
     )
   }, [locators, searchQuery])
-
-  // Handle Excel Export
-  const handleExport = async () => {
-    setIsExporting(true)
-    setExportNotice(null)
-    try {
-      await exportToExcel()
-      setExportNotice('File Excel berhasil diunduh.')
-      setTimeout(() => setExportNotice(null), 4000)
-    } catch (err: any) { // eslint-disable-line @typescript-eslint/no-explicit-any
-      setExportNotice(err?.message || 'Gagal mengekspor data.')
-      setTimeout(() => setExportNotice(null), 4000)
-    } finally {
-      setIsExporting(false)
-    }
-  }
 
   // Quick Scan handler from search QR button
   const handleQuickScan = async (rawCode: string) => {
@@ -210,37 +184,6 @@ export function HomePage() {
         </div>
 
         <div className="flex items-center gap-1">
-          {/* Ekspor Excel Button */}
-          <button
-            type="button"
-            onClick={handleExport}
-            disabled={isExporting}
-            title="Ekspor Excel Semua Lokator"
-            className="flex h-10 items-center gap-1.5 rounded-xl border border-border bg-white px-3 text-xs font-semibold text-ink shadow-xs hover:bg-surface-muted active:scale-95 disabled:opacity-50"
-          >
-            <span className="material-symbols-rounded text-lg text-success">
-              table_view
-            </span>
-            <span className="hidden sm:inline">Ekspor</span>
-          </button>
-
-          {/* Refresh Button */}
-          <button
-            type="button"
-            onClick={handleRefresh}
-            disabled={isRefreshing}
-            title="Muat ulang"
-            className="flex h-10 w-10 items-center justify-center rounded-xl border border-border bg-white text-ink-secondary hover:bg-surface-muted active:scale-95"
-          >
-            <span
-              className={`material-symbols-rounded text-xl ${
-                isRefreshing ? 'animate-spin text-primary-600' : ''
-              }`}
-            >
-              refresh
-            </span>
-          </button>
-
           {/* Admin panel (admin role only) */}
           {user?.isAdmin && (
             <button
@@ -268,20 +211,6 @@ export function HomePage() {
           </button>
         </div>
       </header>
-
-      {/* Export notification toast */}
-      {exportNotice && (
-        <div className="mx-4 mt-3 rounded-xl bg-ink p-3 text-xs font-medium text-white shadow-lg flex items-center justify-between animate-fade-in">
-          <span>{exportNotice}</span>
-          <button
-            type="button"
-            onClick={() => setExportNotice(null)}
-            className="text-ink-muted hover:text-white"
-          >
-            <span className="material-symbols-rounded text-sm">close</span>
-          </button>
-        </div>
-      )}
 
       {/* Search Bar with Quick-QR scanner */}
       <section className="px-4 pt-4">
@@ -388,7 +317,7 @@ export function HomePage() {
             <p className="mt-1 text-xs font-semibold text-danger">{error}</p>
             <button
               type="button"
-              onClick={handleRefresh}
+              onClick={loadData}
               className="mt-3 inline-flex items-center gap-1 rounded-xl bg-danger px-3 py-1.5 text-xs font-semibold text-white"
             >
               Coba Lagi

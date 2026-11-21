@@ -23,7 +23,6 @@ import {
 } from '../lib/md'
 import { useOnlineStatus } from '../hooks/useOnlineStatus'
 import { useToday } from '../hooks/useToday'
-import { exportToExcel } from '../lib/exportExcel'
 import { LinearBarcode } from '../components/LinearBarcode'
 import { AddManualItemModal, type ManualItemInput } from '../components/AddManualItemModal'
 import { playSuccessBeep, playDuplicateBuzz, playErrorTone } from '../lib/audio'
@@ -424,16 +423,6 @@ export function LocatorPage() {
     }
   }
 
-  // Excel Export for this folder
-  const handleExportFolder = async () => {
-    if (!id || !locator) return
-    try {
-      await exportToExcel(id, locator.code)
-    } catch (err: any) { // eslint-disable-line @typescript-eslint/no-explicit-any
-      alert(err?.message || 'Gagal mengekspor data lokator ini.')
-    }
-  }
-
   if (isLoading) {
     return (
       <div className="flex h-screen items-center justify-center bg-surface-subtle">
@@ -496,17 +485,6 @@ export function LocatorPage() {
         </div>
 
         <div className="flex items-center gap-1.5">
-          {/* Export this folder */}
-          <button
-            type="button"
-            onClick={handleExportFolder}
-            title="Ekspor Excel Lokator ini"
-            className="flex h-10 w-10 items-center justify-center rounded-xl border border-border bg-white text-ink hover:bg-surface-muted active:scale-95"
-          >
-            <span className="material-symbols-rounded text-lg text-success">
-              table_view
-            </span>
-          </button>
           <ProfileButton />
         </div>
       </header>

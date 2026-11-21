@@ -72,7 +72,7 @@ A mobile-first warehouse scanning web application for rugged Android handhelds (
     ├── pages/
     │   ├── AdminPage.tsx     # /admin Split-screen admin workspace (Grid View & Master-Detail Split Table)
     │   ├── ConfigNoticePage.tsx # Fallback guide when Supabase credentials are missing
-    │   ├── HomePage.tsx      # Main locator list, search, quick-scan, FAB, export
+    │   ├── HomePage.tsx      # Main locator list, search, quick-scan & FAB
     │   ├── LocatorPage.tsx   # Item scanner, continuous wedge input, pending queue, soft delete (staff only)
     │   ├── LoginPage.tsx     # /masuk name + NIK + password form, rate limit lockout
     │   ├── ManageUsersPage.tsx # /admin/pengguna approval / role management
@@ -265,7 +265,7 @@ When scanning or adding a manual item inside a locator folder (`/lokator/:id`):
 - [x] **Login Validation**: `/masuk` accepts name + NIK + password; metadata mismatch is rejected.
 - [x] **Duplicate Detection**: Scanning an existing `unique_id` displays duplicate alert with locator info.
 - [x] **QR Roundtrip Fidelity**: Unit tests in `src/__tests__/qrRoundtrip.test.ts` confirm QR payloads decode back to exact scan strings.
-- [x] **Excel Export**: SheetJS exports `.xlsx` across all locators with columns: `Lokator`, `Nama Item`, `Qty`, `Unique ID`, `MD`, `Status`, `NIK`, `Nama User`, `Waktu Scan`.
+- [x] **Admin Excel Export**: SheetJS exports `.xlsx` across all locators with columns: `Lokator`, `Nama Item`, `Qty`, `Unique ID`, `MD`, `Status`, `NIK`, `Nama User`, `Waktu Scan`. Excel controls are not shown on staff Home/Locator pages.
 - [x] **Manual Item Entry**: Staff can add part number + MD + qty without a unique ID; offline entries survive queue replay.
 - [x] **Admin Split View**: Switching between 3-column locator grid and 12-column master-detail item table functions seamlessly.
 - [x] **MD Expiration Tracking**: `md_date <= today` flags items red with `Item sudah Expired` on locator, home, QR, and admin views; items without dates remain aman.
