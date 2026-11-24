@@ -23,6 +23,13 @@ export function DashboardPage() {
   const { user, signOut } = useAuth()
   const today = new Date()
 
+  // Redirect admin langsung ke dashboard admin
+  useEffect(() => {
+    if (user?.isAdmin) {
+      navigate('/admin', { replace: true })
+    }
+  }, [user, navigate])
+
   // 1 = Transaksi, 2 = Scan OUT, 3 = Profil
   const [activeTab, setActiveTab] = useState<1 | 2 | 3>(1)
 

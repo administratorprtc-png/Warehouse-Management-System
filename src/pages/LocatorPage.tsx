@@ -6,8 +6,6 @@ import {
   getItemsByLocator,
   createItem,
   createManualItem,
-  softDeleteItem,
-  restoreItem,
   findItemByUniqueId,
   type Locator,
   type Item,
@@ -108,10 +106,6 @@ export function LocatorPage() {
       return []
     }
   })
-
-  // Undo soft delete state
-  const [deletedUndoItem, setDeletedUndoItem] = useState<Item | null>(null)
-  const undoTimerRef = useRef<NodeJS.Timeout | null>(null)
 
   // Sync pendingQueue to localStorage
   useEffect(() => {
@@ -385,43 +379,6 @@ export function LocatorPage() {
     }
   }, [])
 
-  // Soft delete item with 5-second undo toast
-  const handleDeleteItem = async (item: Item) => {
-    // Remove from UI immediately
-    setItems((prev) => prev.filter((i) => i.id !== item.id))
-    setDeletedUndoItem(item)
-
-    // Clear previous timer
-    if (undoTimerRef.current) clearTimeout(undoTimerRef.current)
-
-    // Perform DB soft delete
-    try {
-      await softDeleteItem(item.id)
-    } catch (err) {
-      console.error('Error soft deleting:', err)
-    }
-
-    // Set 5-second dismiss timer
-    undoTimerRef.current = setTimeout(() => {
-      setDeletedUndoItem(null)
-    }, 5000)
-  }
-
-  // Restore undo item
-  const handleUndoDelete = async () => {
-    if (!deletedUndoItem) return
-    const itemToRestore = deletedUndoItem
-    setDeletedUndoItem(null)
-    if (undoTimerRef.current) clearTimeout(undoTimerRef.current)
-
-    try {
-      await restoreItem(itemToRestore.id)
-      setItems((prev) => [itemToRestore, ...prev])
-    } catch (err) {
-      console.error('Error restoring item:', err)
-    }
-  }
-
   if (isLoading) {
     return (
       <div className="flex h-screen items-center justify-center bg-surface-subtle">
@@ -631,31 +588,6 @@ export function LocatorPage() {
         </section>
       )}
 
-      {/* Soft Delete Undo Toast */}
-      {deletedUndoItem && (
-        <aside
-          role="status"
-          aria-live="polite"
-          className="fixed bottom-24 inset-x-4 z-40 mx-auto max-w-sm rounded-2xl bg-ink p-3.5 text-white shadow-xl flex items-center justify-between animate-fade-in"
-        >
-          <div className="flex items-center gap-2">
-            <span className="material-symbols-rounded text-danger text-xl">
-              delete
-            </span>
-            <span className="text-xs font-medium">
-              Item <strong>{deletedUndoItem.item_name}</strong> dihapus
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={handleUndoDelete}
-            className="rounded-xl bg-primary-600 px-3 py-1.5 text-xs font-bold text-white active:scale-95"
-          >
-            Batal (Undo)
-          </button>
-        </aside>
-      )}
-
       {/* Items List */}
       <main className="px-4 pt-2 flex-1">
         <div className="card mb-4 border border-border p-4">
@@ -755,7 +687,7 @@ export function LocatorPage() {
                     )}
                   </div>
 
-                  {/* Right: Qty + Delete button */}
+                  {/* Right: Qty Display Only (User biasa tidak bisa hapus apapun) */}
                   <div className="flex items-center gap-2 shrink-0">
                     <span
                       className={`flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-bold border ${
@@ -769,17 +701,6 @@ export function LocatorPage() {
                       </span>
                       <span>{item.qty}</span>
                     </span>
-
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteItem(item)}
-                      title="Hapus item"
-                      className="flex h-8 w-8 items-center justify-center rounded-xl text-ink-muted hover:bg-danger-light hover:text-danger active:scale-90"
-                    >
-                      <span className="material-symbols-rounded text-lg">
-                        delete
-                      </span>
-                    </button>
                   </div>
                 </div>
               )
