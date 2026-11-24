@@ -186,7 +186,7 @@ export function DashboardPage() {
 
   return (
     <div
-      className={`h-screen bg-[#F8FAFC] text-[#0F172A] antialiased flex flex-col ${activeTab === 2 ? 'overflow-y-auto' : 'overflow-hidden'
+      className={`h-screen w-full bg-[#F8FAFC] text-[#0F172A] antialiased flex flex-col fixed inset-0 ${activeTab === 2 ? 'overflow-y-auto' : 'overflow-hidden'
         }`}
     >
       {/* ─── Top App Bar ─── */}
@@ -194,10 +194,10 @@ export function DashboardPage() {
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-9 h-9 rounded-md bg-[#1E3A8A] text-white flex items-center justify-center shrink-0">
-              <span className="material-symbols-outlined text-[20px]">checklist</span>
+              <span className="material-symbols-outlined text-[20px]">warehouse</span>
             </div>
             <h1 className="font-bold text-[16px] text-[#0F172A] truncate">
-              Locator List
+              Warehouse Management System
             </h1>
           </div>
 
