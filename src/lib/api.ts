@@ -15,6 +15,8 @@ import {
 
 export type Locator = Database['public']['Tables']['locators']['Row']
 export type Item    = Database['public']['Tables']['items']['Row']
+export type OutboundTransaction = Database['public']['Tables']['outbound_transactions']['Row']
+export type ItemRelocation = Database['public']['Tables']['item_relocations']['Row']
 
 export interface LocatorSummary {
   id: string
@@ -182,6 +184,8 @@ export async function getItemsByLocator(locatorId: string): Promise<Item[]> {
   const { data, error } = await fromTable('items')
     .select('*')
     .eq('locator_id', locatorId)
+    .eq('status', 'in_storage')
+    .gt('qty', 0)
     .is('deleted_at', null)
     .order('created_at', { ascending: false })
   if (error) throw error
@@ -309,6 +313,8 @@ export async function findItemByUniqueId(uniqueId: string): Promise<
   const { data, error } = await fromTable('items')
     .select('*, locators(id, code)')
     .eq('unique_id', uniqueId)
+    .eq('status', 'in_storage')
+    .gt('qty', 0)
     .is('deleted_at', null)
     .maybeSingle()
   if (error) throw error
@@ -329,9 +335,159 @@ export interface ExportRow {
   'Waktu Scan': string
 }
 
+// ─── Outbound & Relocation Operations ─────────────────────────────────────────
+
+export async function dispatchItem(params: {
+  itemId: string
+  qty: number
+  orderNumber?: string
+  destination?: string
+  note?: string
+}): Promise<void> {
+  const { error } = await (supabase as any).rpc('dispatch_item', {
+    p_item_id: params.itemId,
+    p_qty: params.qty,
+    p_order_number: params.orderNumber || null,
+    p_destination: params.destination || null,
+    p_note: params.note || null,
+  })
+  if (error) {
+    // Fallback jika RPC belum diaplikasikan di remote DB: lakukan update manual
+    const { data: item, error: fetchErr } = await fromTable('items')
+      .select('*')
+      .eq('id', params.itemId)
+      .single()
+    if (fetchErr) throw fetchErr
+
+    const newQty = item.qty - params.qty
+    if (newQty < 0) throw new Error('Kuantitas pengeluaran melebihi stok yang ada')
+
+    const updatePayload: Record<string, unknown> = {
+      qty: newQty,
+      updated_at: new Date().toISOString(),
+    }
+    if (newQty === 0) {
+      updatePayload.status = 'dispatched'
+      updatePayload.dispatched_at = new Date().toISOString()
+      updatePayload.dispatch_note = params.note || null
+    }
+
+    const { error: updateErr } = await fromTable('items')
+      .update(updatePayload)
+      .eq('id', params.itemId)
+    if (updateErr) throw updateErr
+
+    // Catat log outbound
+    await fromTable('outbound_transactions').insert({
+      item_id: item.id,
+      locator_id: item.locator_id,
+      item_name: item.item_name,
+      qty: params.qty,
+      unique_id: item.unique_id,
+      md_date: item.md_date,
+      is_expired: isExpired(item, new Date()),
+      order_number: params.orderNumber || null,
+      destination: params.destination || null,
+      note: params.note || null,
+      user_nik: item.user_nik || 'STAFF',
+      user_name: item.user_name || 'Staff Operator',
+    })
+  }
+}
+
+export async function relocateItem(params: {
+  itemId: string
+  toLocatorId: string
+  qty: number
+  note?: string
+}): Promise<void> {
+  const { error } = await (supabase as any).rpc('relocate_item', {
+    p_item_id: params.itemId,
+    p_to_locator_id: params.toLocatorId,
+    p_qty: params.qty,
+    p_note: params.note || null,
+  })
+  if (error) {
+    // Fallback jika RPC belum ada
+    const { data: item, error: fetchErr } = await fromTable('items')
+      .select('*')
+      .eq('id', params.itemId)
+      .single()
+    if (fetchErr) throw fetchErr
+
+    if (item.locator_id === params.toLocatorId) {
+      throw new Error('Lokator tujuan sama dengan lokator asal')
+    }
+
+    if (params.qty === item.qty) {
+      const { error: updateErr } = await fromTable('items')
+        .update({
+          locator_id: params.toLocatorId,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', item.id)
+      if (updateErr) throw updateErr
+    } else {
+      const { error: updateErr } = await fromTable('items')
+        .update({
+          qty: item.qty - params.qty,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', item.id)
+      if (updateErr) throw updateErr
+
+      const { error: insertErr } = await fromTable('items').insert({
+        locator_id: params.toLocatorId,
+        item_name: item.item_name,
+        qty: params.qty,
+        unique_id: null,
+        is_manual: true,
+        md_date: item.md_date,
+        user_nik: item.user_nik,
+        user_name: item.user_name,
+        status: 'in_storage',
+      })
+      if (insertErr) throw insertErr
+    }
+
+    // Catat log relokasi
+    await fromTable('item_relocations').insert({
+      item_id: item.id,
+      from_locator_id: item.locator_id,
+      to_locator_id: params.toLocatorId,
+      item_name: item.item_name,
+      unique_id: item.unique_id,
+      qty: params.qty,
+      user_nik: item.user_nik || 'STAFF',
+      user_name: item.user_name || 'Staff Operator',
+      note: params.note || null,
+    })
+  }
+}
+
+export async function getOutboundHistory(): Promise<OutboundTransaction[]> {
+  const { data, error } = await fromTable('outbound_transactions')
+    .select('*')
+    .order('created_at', { ascending: false })
+    .limit(100)
+  if (error) return []
+  return (data ?? []) as OutboundTransaction[]
+}
+
+export async function getRelocationHistory(): Promise<ItemRelocation[]> {
+  const { data, error } = await fromTable('item_relocations')
+    .select('*')
+    .order('created_at', { ascending: false })
+    .limit(100)
+  if (error) return []
+  return (data ?? []) as ItemRelocation[]
+}
+
 export async function getExportData(locatorId?: string): Promise<ExportRow[]> {
   let query = fromTable('items')
     .select('*, locators(code)')
+    .eq('status', 'in_storage')
+    .gt('qty', 0)
     .is('deleted_at', null)
     .order('created_at', { ascending: true })
 

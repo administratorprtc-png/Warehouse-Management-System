@@ -39,7 +39,7 @@ const AuthContext = createContext<AuthContextValue>({
   refreshProfile: async () => null,
   signIn: async () => ({ id: '', name: '', nik: '', role: 'staff', approved: false, isAdmin: false }),
   signUp: async () => ({ user: null, needsConfirmation: false }),
-  signOut: async () => {},
+  signOut: async () => { },
 })
 
 function authUserFromProfile(profile: ProfileRow | null): AuthUser | null {
@@ -77,16 +77,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let active = true
 
-    ;(async () => {
-      try {
-        const { data } = await supabase.auth.getSession()
-        if (!active) return
-        setSession(data.session)
-        if (data.session) await loadProfile(data.session.user.id)
-      } finally {
-        if (active) setLoading(false)
-      }
-    })()
+      ; (async () => {
+        try {
+          const { data } = await supabase.auth.getSession()
+          if (!active) return
+          setSession(data.session)
+          if (data.session) await loadProfile(data.session.user.id)
+        } finally {
+          if (active) setLoading(false)
+        }
+      })()
 
     const {
       data: { subscription },

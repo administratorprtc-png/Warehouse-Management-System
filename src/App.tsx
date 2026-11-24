@@ -3,6 +3,7 @@ import { AuthProvider } from './contexts/AuthContext'
 import { ProtectedRoute } from './components/ProtectedRoute'
 import { ProfileDrawerProvider } from './components/ProfileDrawer'
 import { LoginPage } from './pages/LoginPage'
+import { DashboardPage } from './pages/DashboardPage'
 import { HomePage } from './pages/HomePage'
 import { LocatorPage } from './pages/LocatorPage'
 import { QRPage } from './pages/QRPage'
@@ -22,57 +23,72 @@ export default function App() {
     <BrowserRouter>
       <AuthProvider>
         <ProfileDrawerProvider>
-        <Routes>
-          {/* Public Login & Registration */}
-          <Route path="/masuk" element={<LoginPage />} />
-          <Route path="/daftar" element={<SignUpPage />} />
-          <Route path="/qr-test" element={<QrTestPage />} />
+          <Routes>
+            {/* Public Login & Registration */}
+            <Route path="/masuk" element={<LoginPage />} />
+            <Route path="/daftar" element={<SignUpPage />} />
+            <Route path="/qr-test" element={<QrTestPage />} />
 
-          {/* Protected Routes */}
-          <Route
-            path="/"
-            element={
-              <ProtectedRoute>
-                <HomePage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/lokator/:id"
-            element={
-              <ProtectedRoute staffOnly>
-                <LocatorPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/lokator/:id/qr"
-            element={
-              <ProtectedRoute>
-                <QRPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/admin"
-            element={
-              <ProtectedRoute requireAdmin>
-                <AdminPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/admin/pengguna"
-            element={
-              <ProtectedRoute requireAdmin>
-                <ManageUsersPage />
-              </ProtectedRoute>
-            }
-          />
+            {/* Main Staff Dashboard: 3 Pages (IN/MOVE/OUT Buttons, OUT Scanner, Profile) */}
+            <Route
+              path="/"
+              element={
+                <ProtectedRoute>
+                  <DashboardPage />
+                </ProtectedRoute>
+              }
+            />
 
-          {/* Fallback */}
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+            {/* Locator List (dibuka saat pilih IN atau MOVE) */}
+            <Route
+              path="/locators"
+              element={
+                <ProtectedRoute>
+                  <HomePage />
+                </ProtectedRoute>
+              }
+            />
+
+            {/* Locator Detail / Scanner Rak */}
+            <Route
+              path="/lokator/:id"
+              element={
+                <ProtectedRoute staffOnly>
+                  <LocatorPage />
+                </ProtectedRoute>
+              }
+            />
+
+            <Route
+              path="/lokator/:id/qr"
+              element={
+                <ProtectedRoute>
+                  <QRPage />
+                </ProtectedRoute>
+              }
+            />
+
+            {/* Admin Routes */}
+            <Route
+              path="/admin"
+              element={
+                <ProtectedRoute requireAdmin>
+                  <AdminPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/admin/pengguna"
+              element={
+                <ProtectedRoute requireAdmin>
+                  <ManageUsersPage />
+                </ProtectedRoute>
+              }
+            />
+
+            {/* Fallback */}
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
         </ProfileDrawerProvider>
       </AuthProvider>
     </BrowserRouter>

@@ -26,7 +26,6 @@ import { useToday } from '../hooks/useToday'
 import { LinearBarcode } from '../components/LinearBarcode'
 import { AddManualItemModal, type ManualItemInput } from '../components/AddManualItemModal'
 import { playSuccessBeep, playDuplicateBuzz, playErrorTone } from '../lib/audio'
-import { ProfileButton } from '../components/ProfileDrawer'
 
 type PendingEntry =
   | {
@@ -485,7 +484,16 @@ export function LocatorPage() {
         </div>
 
         <div className="flex items-center gap-1.5">
-          <ProfileButton />
+          {/* Tombol QR View */}
+          <button
+            type="button"
+            onClick={() => navigate(`/lokator/${locator.id}/qr`)}
+            className="flex h-10 items-center gap-1 px-3 rounded-xl border border-border bg-white text-ink-secondary hover:text-ink active:scale-95 text-xs font-semibold"
+            title="Buka QR Viewer"
+          >
+            <span className="material-symbols-rounded text-base">qr_code</span>
+            <span>QR</span>
+          </button>
         </div>
       </header>
 

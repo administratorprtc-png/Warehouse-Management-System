@@ -1,9 +1,133 @@
 ================================================================================
-RENCANA PENGEMBANGAN FITUR BERIKUTNYA: BARANG KELUAR & MOVING (RELOKASI)
+ANALISIS KESESUAIAN PROJECT vs PROJECT.md + RENCANA PENGEMBANGAN BERIKUTNYA
 ================================================================================
 Aplikasi: Locator List (Printec Warehouse System)
 Dokumen Rencana: next.txt
-Tanggal Penyusunan: 2026-11-21
+Terakhir Diperbarui: 2026-11-24
+
+================================================================================
+BAGIAN 1 — STATUS KESESUAIAN PROJECT vs PROJECT.md
+================================================================================
+
+--------------------------------------------------------------------------------
+1.1 YANG SUDAH SESUAI (✅)
+--------------------------------------------------------------------------------
+
+PAGES (src/pages/):
+  ✅ AdminPage.tsx          → /admin, Grid View + Split Master-Detail
+  ✅ ConfigNoticePage.tsx   → Fallback saat .env belum dikonfigurasi
+  ✅ HomePage.tsx           → Daftar Lokator + search + FAB + quick-scan
+  ✅ LocatorPage.tsx        → Scanner barang masuk, pending queue, soft delete
+  ✅ LoginPage.tsx          → /masuk, nama + NIK + password, rate limit
+  ✅ ManageUsersPage.tsx    → /admin/pengguna, approval & role management
+  ✅ PendingApprovalPage.tsx → Gate untuk akun belum disetujui
+  ✅ QRPage.tsx             → Full-screen vector QR viewer, wake lock, swipe
+  ✅ QrTestPage.tsx         → Standalone QR generator testing tool
+  ✅ SignUpPage.tsx         → /daftar, self-registration dengan password sendiri
+
+COMPONENTS (src/components/):
+  ✅ AddLocatorModal.tsx    → Bottom sheet untuk tambah lokator baru
+  ✅ AddManualItemModal.tsx → Bottom sheet item tanpa unique_id
+  ✅ CrispQRCode.tsx        → SVG QR renderer crispEdges + quiet zone
+  ✅ EditQtyModal.tsx       → Modal adjust kuantitas item
+  ✅ PrintecLogo.tsx        → Branding logo Printec
+  ✅ ProfileDrawer.tsx      → Drawer profil + ProfileButton
+  ✅ ProtectedRoute.tsx     → Route guard: auth + approved + adminOnly/staffOnly
+  ✅ LinearBarcode.tsx      → (Ada di project, tidak disebutkan di PROJECT.md)
+  ✅ QrSvg.tsx              → (Ada di project, tidak disebutkan di PROJECT.md)
+
+LIB (src/lib/):
+  ✅ api.ts                 → Data-access layer, semua Supabase calls terpusat
+  ✅ audio.ts               → Web Audio API: success chime, duplicate buzz, error
+  ✅ auth.ts                → NIK normalization & NIK-derived email
+  ✅ database.types.ts      → TypeScript database schema types
+  ✅ exportExcel.ts         → SheetJS .xlsx export multi-lokator
+  ✅ md.ts                  → MD/expiry helpers + expired label
+  ✅ parser.ts              → Scan string regex parser + locator normalizer
+  ✅ supabase.ts            → Supabase client initializer
+
+ROUTES (App.tsx):
+  ✅ /masuk                 → LoginPage (public)
+  ✅ /daftar                → SignUpPage (public)
+  ✅ /qr-test               → QrTestPage (public)
+  ✅ /                      → HomePage (protected)
+  ✅ /lokator/:id           → LocatorPage (staffOnly)
+  ✅ /lokator/:id/qr        → QRPage (protected)
+  ✅ /admin                 → AdminPage (requireAdmin)
+  ✅ /admin/pengguna        → ManageUsersPage (requireAdmin)
+
+DATABASE (migrations):
+  ✅ Semua 5 migration file ada (001–005)
+  ✅ 000_main_query.sql gabungan sudah dibuat (versi Supabase + plain PostgreSQL)
+  ✅ Tabel: locators, items, profiles
+  ✅ RLS: locators, items, profiles dengan policy approved/admin
+  ✅ RPCs: get_locator_summary, admin_set_user, admin_delete_locator,
+           admin_delete_user, get_item_md_date
+
+PHASES (Section 10 PROJECT.md):
+  ✅ Phase 1  — Scaffold, routing, Supabase, SQL
+  ✅ Phase 2  — Login flow + route protection
+  ✅ Phase 3  — Home + Add Locator + Excel export
+  ✅ Phase 4  — Locator scan, parser, pending queue, soft delete
+  ✅ Phase 5  — QR Viewer (wake lock, crispEdges)
+  ✅ Phase 6  — Build verification, security audit, Vercel
+  ✅ Phase 7  — Multi-user login, admin gate, scan attribution
+  ✅ Phase 8  — Admin workspace redesign (sidebar, grid/split)
+  ✅ Phase 9  — Manual item entry, nullable unique_id, MD expiry
+
+--------------------------------------------------------------------------------
+1.2 YANG BELUM ADA / BELUM SESUAI (❌)
+--------------------------------------------------------------------------------
+
+DOKUMENTASI (PROJECT.md Section 2 - Directory Structure):
+  ❌ PROJECT.md belum menyebut LinearBarcode.tsx dan QrSvg.tsx
+     → Kedua file ini ada di project tapi tidak terdokumentasi di PROJECT.md
+
+  ❌ PROJECT.md masih menyebut hanya 4 migration files (001–004) di Section 2
+     → Sudah ada 005_admin_delete_and_view_passwords.sql dan 000_main_query.sql
+     → Perlu update daftar migration di Section 2 & 3 PROJECT.md
+
+  ❌ PROJECT.md Section 3 tidak menyebutkan kolom raw_password di profiles
+     → Ditambahkan di migration 005, belum terdokumentasi
+
+  ❌ PROJECT.md tidak menyebutkan fungsi admin_delete_user()
+     → Ditambahkan di migration 005, belum ada di Section 6
+
+CATATAN PENTING TERKAIT SCOPE BARCODE / QR GENERATOR:
+  ⚠️ PEMBUATAN / GENERATE BARCODE BARU BERADA DI LUAR SCOPE (OUT OF SCOPE):
+     - Sistem ini murni sistem scanner operasional gudang (Inbound, Outbound, Transfer).
+     - Barang/box yang datang dari vendor/supplier SUDAH memiliki label barcode/QR fisik.
+     - Komponen generator seperti QrTestPage.tsx, CrispQRCode.tsx, LinearBarcode.tsx, 
+       atau QRPage.tsx di sistem saat ini hanyalah alat bantu viewing / cross-scan handheld,
+       BUKAN fitur bisnis inti untuk mencetak/membuat label barcode baru.
+     - Ke depannya, tim pengembang tidak perlu membuat modul "Print/Generate New Barcode",
+       fokus 100% pada pembacaan (scanning) QR/barcode yang sudah ada untuk alur:
+       (1) Inbound Receiving, (2) Outbound Dispatch, dan (3) Inter-locator Move.
+
+FITUR YANG SUDAH SELESAI DIIMPLEMENTASIKAN (✅):
+  ✅ Barang Keluar (Outbound / Dispatch)
+     → Halaman: src/pages/OutboundPage.tsx (/outbound)
+     → Alur: Pilih/scan lokator asal → Scan barcode item → Verifikasi FEFO/MD date → Input qty & No Order/Tujuan → Konfirmasi dispatch & update stok
+     → Tabel DB: outbound_transactions & RPC dispatch_item di 006_outbound_and_relocation.sql
+
+  ✅ Moving / Relokasi Barang Antar Lokator
+     → Halaman: src/pages/RelocationPage.tsx (/moving)
+     → Alur: Scan Lokator Asal → Scan/Pilih Item → Scan Lokator Tujuan → Pindahkan qty sebagian/semua
+     → Tabel DB: item_relocations & RPC relocate_item di 006_outbound_and_relocation.sql
+
+  ✅ Bottom Navigation Bar untuk Handheld / Mobile Staff
+     → Komponen: src/components/BottomNav.tsx
+     → Navigasi cepat 3 transaksi utama: [Masuk / Inbound] - [Keluar / Outbound] - [Relokasi / Moving]
+
+FITUR OPSIONAL BERIKUTNYA UNTUK ADMIN:
+  ⏳ Admin Dashboard Laporan Tambahan
+     → Tab "Laporan Barang Keluar" (Download Excel Outbound)
+     → Tab "Audit Log Perpindahan"
+
+================================================================================
+BAGIAN 2 — RENCANA PENGEMBANGAN FITUR BERIKUTNYA: BARANG KELUAR & MOVING
+================================================================================
+Tanggal Penyusunan Awal: 2026-11-21
 
 --------------------------------------------------------------------------------
 1. LATAR BELAKANG & KEBUTUHAN

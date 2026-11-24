@@ -14,11 +14,10 @@ import { EXPIRED_LABEL } from '../lib/md'
 import { parseScan, normaliseLocatorCode } from '../lib/parser'
 import { AddLocatorModal } from '../components/AddLocatorModal'
 import { PrintecLogo } from '../components/PrintecLogo'
-import { ProfileButton } from '../components/ProfileDrawer'
 
 export function HomePage() {
   const navigate = useNavigate()
-  const { user, signOut } = useAuth()
+  const { user } = useAuth()
   const isOnline = useOnlineStatus()
   const today = useToday()
 
@@ -183,7 +182,18 @@ export function HomePage() {
           </div>
         </div>
 
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1.5">
+          {/* Tombol Kembali ke Dashboard */}
+          <button
+            type="button"
+            onClick={() => navigate('/')}
+            title="Kembali ke Dashboard Utama"
+            className="flex h-10 items-center gap-1 px-3 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 active:scale-95 text-xs font-bold transition shadow-sm"
+          >
+            <span className="material-symbols-rounded text-lg">arrow_back</span>
+            <span>Dashboard</span>
+          </button>
+
           {/* Admin panel (admin role only) */}
           {user?.isAdmin && (
             <button
@@ -197,18 +207,6 @@ export function HomePage() {
               </span>
             </button>
           )}
-
-          <ProfileButton />
-
-          {/* Logout / Keluar Button */}
-          <button
-            type="button"
-            onClick={() => signOut()}
-            title="Keluar / Ganti Akun"
-            className="flex h-10 w-10 items-center justify-center rounded-xl border border-border bg-white text-ink-secondary hover:text-danger active:scale-95"
-          >
-            <span className="material-symbols-rounded text-xl">logout</span>
-          </button>
         </div>
       </header>
 
