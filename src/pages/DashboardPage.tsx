@@ -57,7 +57,7 @@ export function DashboardPage() {
   useEffect(() => {
     return () => {
       if (html5QrCodeRef.current && html5QrCodeRef.current.isScanning) {
-        html5QrCodeRef.current.stop().catch(() => {})
+        html5QrCodeRef.current.stop().catch(() => { })
       }
     }
   }, [activeTab])
@@ -113,7 +113,7 @@ export function DashboardPage() {
 
         playSuccessBeep()
         setQueue((prev) => [newItem, ...prev])
-        setActionFeedback(`${newItem.name} ditambahkan (${newItem.qty} pcs)`)
+        setActionFeedback(`${newItem.name} (${newItem.qty} pcs)`)
       } catch (err: any) {
         playErrorTone()
         setActionFeedback(err.message || 'Gagal memproses item.')
@@ -128,7 +128,7 @@ export function DashboardPage() {
       if (html5QrCodeRef.current && html5QrCodeRef.current.isScanning) {
         try {
           await html5QrCodeRef.current.stop()
-        } catch {}
+        } catch { }
       }
       setIsCameraActive(false)
     } else {
@@ -143,7 +143,7 @@ export function DashboardPage() {
             (decodedText) => {
               processScanCode(decodedText)
             },
-            () => {}
+            () => { }
           )
         } catch {
           setIsCameraActive(false)
@@ -194,17 +194,20 @@ export function DashboardPage() {
   // Helper avatar initials
   const initials = user?.name
     ? user.name
-        .split(' ')
-        .map((n) => n[0])
-        .join('')
-        .slice(0, 2)
-        .toUpperCase()
+      .split(' ')
+      .map((n) => n[0])
+      .join('')
+      .slice(0, 2)
+      .toUpperCase()
     : 'DA'
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-[#0F172A] antialiased flex flex-col pb-24">
+    <div
+      className={`h-screen bg-[#F8FAFC] text-[#0F172A] antialiased flex flex-col ${activeTab === 2 ? 'overflow-y-auto' : 'overflow-hidden'
+        }`}
+    >
       {/* ─── Top App Bar ─── */}
-      <header className="bg-white border-b border-[#E2E8F0] sticky top-0 z-20 px-4 py-3.5">
+      <header className="bg-white border-b border-[#E2E8F0] sticky top-0 z-20 px-4 py-3.5 shrink-0">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-9 h-9 rounded-md bg-[#1E3A8A] text-white flex items-center justify-center shrink-0">
@@ -229,25 +232,6 @@ export function DashboardPage() {
         {/* Input Barcode Khusus Saat Tab 2 (Scan OUT) Aktif */}
         {activeTab === 2 && (
           <div className="mt-3 pt-3 border-t border-[#E2E8F0]">
-            <div className="flex items-center justify-between mb-2">
-              <div className="flex items-center gap-1.5">
-                <span className="font-bold text-[16px] text-[#0F172A]">Scan OUT</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={toggleCamera}
-                  className="h-9 px-3 rounded-lg bg-[#F8FAFC] border border-[#CBD5E1] text-[#1E3A8A] text-[12px] font-semibold flex items-center gap-1.5 active:bg-[#E2E8F0]"
-                >
-                  <span className="material-symbols-outlined text-[16px]">photo_camera</span>
-                  <span>{isCameraActive ? 'Tutup' : 'Kamera'}</span>
-                </button>
-                <span className="px-2.5 py-1 rounded-full bg-[#DBEAFE] text-[#1E3A8A] text-[11px] font-semibold">
-                  Batch Mode
-                </span>
-              </div>
-            </div>
-
             <form onSubmit={handleInputSubmit} className="flex items-center gap-2">
               <div className="relative flex-1">
                 <span
@@ -279,7 +263,7 @@ export function DashboardPage() {
 
       {/* ─── Feedback Pill ─── */}
       {actionFeedback && (
-        <div className="mx-4 mt-3 p-3 bg-[#DBEAFE] text-[#1E3A8A] rounded-lg border border-[#1E3A8A]/20 flex items-center gap-2.5 text-[14px] font-semibold animate-fadeIn shadow-sm">
+        <div className="mx-4 mt-3 p-3 bg-[#DBEAFE] text-[#1E3A8A] rounded-lg border border-[#1E3A8A]/20 flex items-center gap-2.5 text-[14px] font-semibold animate-fadeIn shadow-sm shrink-0">
           <span className="material-symbols-outlined text-[18px] text-[#1E3A8A] shrink-0">
             check_circle
           </span>
@@ -288,13 +272,18 @@ export function DashboardPage() {
       )}
 
       {/* ─── Main Content ─── */}
-      <main className="flex-1 px-4 py-5 flex flex-col gap-5 max-w-lg w-full mx-auto">
+      <main
+        className={`flex-1 px-4 py-5 max-w-lg w-full mx-auto ${activeTab === 2
+          ? 'flex flex-col gap-4 pb-44'
+          : 'flex flex-col justify-center gap-5 pb-24 overflow-hidden'
+          }`}
+      >
         {/* ============================================================== */}
-        {/* PAGE 1: TRANSAKSI (3 TACTILE CARDS - UNIFIED PRIMARY BLUE)    */}
+        {/* PAGE 1: TRANSAKSI (3 TACTILE CARDS CENTERED & FIXED NO-SCROLL) */}
         {/* ============================================================== */}
         {activeTab === 1 && (
-          <div className="flex flex-col gap-5 animate-fadeIn">
-            {/* Operator Identity Strip */}
+          <div className="flex flex-col gap-4 w-full animate-fadeIn my-auto">
+            {/* Operator Identity Strip (Tanpa Keterangan Shift) */}
             <section
               aria-label="Operator"
               className="bg-white border border-[#CBD5E1] rounded-xl p-4 flex items-center justify-between gap-3 shadow-xs"
@@ -307,13 +296,12 @@ export function DashboardPage() {
                   {user?.name || 'Dani'}
                 </h2>
               </div>
-              <span className="px-3 py-1 rounded-full bg-[#D1FAE5] text-[#065F46] text-[11px] font-semibold flex items-center gap-1.5 shrink-0 whitespace-nowrap">
-                <span className="w-2 h-2 rounded-full bg-[#059669]"></span>
-                <span>Shift Pagi</span>
+              <span className="px-2.5 py-1 rounded-full bg-[#F8FAFC] border border-[#CBD5E1] font-mono text-[11px] text-[#475569]">
+                {user?.nik || 'MG057'}
               </span>
             </section>
 
-            {/* 3 Clean Tactile Transaction Cards */}
+            {/* 3 Clean Tactile Transaction Cards (Centered) */}
             <section aria-label="Transaksi" className="flex flex-col gap-3.5">
               {/* 1. IN — Barang Masuk */}
               <button
@@ -326,7 +314,7 @@ export function DashboardPage() {
                     <span className="material-symbols-outlined text-[24px]">input</span>
                   </div>
                   <span className="font-bold text-[16px] text-[#0F172A] truncate">
-                    1. IN — Barang Masuk
+                    IN
                   </span>
                 </div>
                 <span className="material-symbols-outlined text-[22px] text-[#1E3A8A] shrink-0">
@@ -345,7 +333,7 @@ export function DashboardPage() {
                     <span className="material-symbols-outlined text-[24px]">swap_horiz</span>
                   </div>
                   <span className="font-bold text-[16px] text-[#0F172A] truncate">
-                    2. MOVE — Relokasi
+                    MOVE
                   </span>
                 </div>
                 <span className="material-symbols-outlined text-[22px] text-[#1E3A8A] shrink-0">
@@ -364,7 +352,7 @@ export function DashboardPage() {
                     <span className="material-symbols-outlined text-[24px]">output</span>
                   </div>
                   <span className="font-bold text-[16px] text-[#0F172A] truncate">
-                    3. OUT — Barang Keluar
+                    OUT
                   </span>
                 </div>
                 <span className="material-symbols-outlined text-[22px] text-[#1E3A8A] shrink-0">
@@ -376,38 +364,10 @@ export function DashboardPage() {
         )}
 
         {/* ============================================================== */}
-        {/* PAGE 2: SCAN OUT (COLLAPSIBLE VIEWFINDER & BATCH QUEUE)        */}
+        {/* PAGE 2: SCAN OUT (SCROLLABLE & CAMERA AT BOTTOM LIKE IN)       */}
         {/* ============================================================== */}
         {activeTab === 2 && (
           <div className="flex flex-col gap-4 animate-fadeIn">
-            {/* Collapsible Camera Viewfinder Card */}
-            {isCameraActive && (
-              <section
-                id="camera-card"
-                aria-label="Kamera"
-                className="bg-[#0F172A] rounded-xl p-3 flex flex-col gap-2"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="px-2 py-0.5 rounded bg-white/10 text-white text-[11px] font-semibold flex items-center gap-1.5">
-                    <span className="w-2 h-2 rounded-full bg-[#059669] animate-pulse"></span>
-                    Live
-                  </span>
-                  <button
-                    type="button"
-                    onClick={toggleCamera}
-                    className="px-2.5 py-1 rounded bg-white/15 text-white text-[11px] font-semibold"
-                  >
-                    Tutup
-                  </button>
-                </div>
-
-                <div
-                  id={scannerContainerId}
-                  className="w-full max-w-[280px] aspect-square rounded-lg border border-white/20 mx-auto overflow-hidden bg-black"
-                ></div>
-              </section>
-            )}
-
             {/* Live Scanned Items Queue */}
             <section aria-label="Antrean Scan OUT" className="flex flex-col gap-3">
               <div className="flex items-center justify-between px-1">
@@ -430,18 +390,16 @@ export function DashboardPage() {
                   queue.map((item, idx) => (
                     <article
                       key={item.uniqueId + idx}
-                      className={`${
-                        item.isExpired
-                          ? 'bg-[#FEE2E2] border-[#DC2626]/40'
-                          : 'bg-white border-[#CBD5E1]'
-                      } border rounded-xl p-3.5 flex items-start justify-between gap-2.5 shadow-xs`}
+                      className={`${item.isExpired
+                        ? 'bg-[#FEE2E2] border-[#DC2626]/40'
+                        : 'bg-white border-[#CBD5E1]'
+                        } border rounded-xl p-3.5 flex items-start justify-between gap-2.5 shadow-xs`}
                     >
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2 flex-wrap">
                           <h3
-                            className={`font-bold text-[15px] ${
-                              item.isExpired ? 'text-[#991B1B]' : 'text-[#0F172A]'
-                            } truncate`}
+                            className={`font-bold text-[15px] ${item.isExpired ? 'text-[#991B1B]' : 'text-[#0F172A]'
+                              } truncate`}
                           >
                             {item.name}
                           </h3>
@@ -462,9 +420,8 @@ export function DashboardPage() {
                         </div>
 
                         <p
-                          className={`font-mono text-[11px] ${
-                            item.isExpired ? 'text-[#991B1B]' : 'text-[#475569]'
-                          } mt-1.5 truncate`}
+                          className={`font-mono text-[11px] ${item.isExpired ? 'text-[#991B1B]' : 'text-[#475569]'
+                            } mt-1.5 truncate`}
                         >
                           {item.uniqueId}
                         </p>
@@ -474,9 +431,8 @@ export function DashboardPage() {
                         type="button"
                         aria-label={`Hapus ${item.name}`}
                         onClick={() => removeItem(idx)}
-                        className={`w-10 h-10 rounded-lg flex items-center justify-center ${
-                          item.isExpired ? 'text-[#991B1B]' : 'text-[#475569]'
-                        } hover:bg-[#F8FAFC] shrink-0`}
+                        className={`w-10 h-10 rounded-lg flex items-center justify-center ${item.isExpired ? 'text-[#991B1B]' : 'text-[#475569]'
+                          } hover:bg-[#F8FAFC] shrink-0`}
                       >
                         <span className="material-symbols-outlined text-[18px]">close</span>
                       </button>
@@ -485,35 +441,58 @@ export function DashboardPage() {
                 )}
               </div>
             </section>
+
+            {/* Viewfinder Kamera (Pop-up melayang di atas footer seperti IN) */}
+            {isCameraActive && (
+              <div className="fixed inset-x-4 bottom-32 z-40 max-w-sm mx-auto bg-[#0F172A] rounded-2xl p-3 shadow-2xl border border-white/20 animate-scaleUp">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="px-2 py-0.5 rounded bg-white/10 text-white text-[11px] font-semibold flex items-center gap-1.5">
+                    <span className="w-2 h-2 rounded-full bg-[#059669] animate-pulse"></span>
+                    Live Kamera
+                  </span>
+                  <button
+                    type="button"
+                    onClick={toggleCamera}
+                    className="p-1 rounded-full bg-white/20 text-white hover:bg-white/30"
+                  >
+                    <span className="material-symbols-outlined text-[16px]">close</span>
+                  </button>
+                </div>
+                <div
+                  id={scannerContainerId}
+                  className="w-full aspect-square rounded-xl overflow-hidden bg-black"
+                ></div>
+              </div>
+            )}
           </div>
         )}
 
         {/* ============================================================== */}
-        {/* PAGE 3: PROFIL PENGGUNA & LOGOUT                             */}
+        {/* PAGE 3: PROFIL PENGGUNA (CENTERED & FIXED NO-SCROLL)           */}
         {/* ============================================================== */}
         {activeTab === 3 && (
-          <div className="flex flex-col gap-5 animate-fadeIn">
+          <div className="flex flex-col gap-4 w-full animate-fadeIn my-auto">
             {/* Profile Identity Card */}
             <section
               aria-label="Identitas"
-              className="bg-white border border-[#CBD5E1] rounded-xl p-6 flex flex-col items-center text-center gap-3.5 shadow-xs"
+              className="bg-white border border-[#CBD5E1] rounded-xl p-5 flex flex-col items-center text-center gap-3 shadow-xs"
             >
-              <div className="w-20 h-20 rounded-full bg-[#1E3A8A] text-white flex items-center justify-center font-bold text-[28px]">
+              <div className="w-16 h-16 rounded-full bg-[#1E3A8A] text-white flex items-center justify-center font-bold text-[24px]">
                 {initials}
               </div>
 
-              <div className="flex flex-col items-center gap-1">
-                <h2 className="font-bold text-[22px] text-[#0F172A]">
+              <div className="flex flex-col items-center gap-0.5">
+                <h2 className="font-bold text-[20px] text-[#0F172A]">
                   {user?.name || 'Dani'}
                 </h2>
-                <span className="px-3 py-0.5 rounded-full bg-[#F8FAFC] border border-[#CBD5E1] font-mono text-[11px] text-[#475569]">
+                <span className="px-2.5 py-0.5 rounded-full bg-[#F8FAFC] border border-[#CBD5E1] font-mono text-[11px] text-[#475569]">
                   {user?.nik || 'MG057'}
                 </span>
               </div>
 
-              <div className="px-3.5 py-1.5 rounded-full bg-[#D1FAE5] text-[#065F46] text-[12px] font-semibold flex items-center gap-1.5">
+              <div className="px-3 py-1 rounded-full bg-[#D1FAE5] text-[#065F46] text-[11px] font-semibold flex items-center gap-1.5">
                 <span
-                  className="material-symbols-outlined text-[16px]"
+                  className="material-symbols-outlined text-[14px]"
                   style={{ fontVariationSettings: "'FILL' 1" }}
                 >
                   verified_user
@@ -527,38 +506,38 @@ export function DashboardPage() {
               aria-label="Sistem"
               className="bg-white border border-[#CBD5E1] rounded-xl divide-y divide-[#E2E8F0] overflow-hidden shadow-xs"
             >
-              <div className="px-4 py-3.5 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5">
+              <div className="px-4 py-3 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
                   <span className="material-symbols-outlined text-[18px] text-[#1E3A8A]">
                     warehouse
                   </span>
-                  <span className="font-semibold text-[14px] text-[#0F172A]">
+                  <span className="font-semibold text-[13px] text-[#0F172A]">
                     Cikarang Plant
                   </span>
                 </div>
-                <span className="text-[12px] text-[#475569]">Gudang</span>
+                <span className="text-[11px] text-[#475569]">Gudang</span>
               </div>
 
-              <div className="px-4 py-3.5 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5">
+              <div className="px-4 py-3 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
                   <span className="material-symbols-outlined text-[18px] text-[#1E3A8A]">
                     wifi
                   </span>
-                  <span className="font-semibold text-[14px] text-[#0F172A]">
-                    Online (24ms)
+                  <span className="font-semibold text-[13px] text-[#0F172A]">
+                    Online
                   </span>
                 </div>
-                <span className="w-2.5 h-2.5 rounded-full bg-[#059669]"></span>
+                <span className="w-2 h-2 rounded-full bg-[#059669]"></span>
               </div>
 
-              <div className="px-4 py-3.5 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5">
+              <div className="px-4 py-3 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
                   <span className="material-symbols-outlined text-[18px] text-[#1E3A8A]">
                     info
                   </span>
-                  <span className="font-mono text-[11px] text-[#0F172A]">v0.1.0-prod</span>
+                  <span className="font-mono text-[11px] text-[#0F172A]">v0.1.0</span>
                 </div>
-                <span className="text-[12px] text-[#475569]">Versi</span>
+                <span className="text-[11px] text-[#475569]">Versi</span>
               </div>
             </section>
 
@@ -566,7 +545,7 @@ export function DashboardPage() {
             <button
               type="button"
               onClick={() => setIsLogoutModalOpen(true)}
-              className="w-full h-12 px-4 py-3 bg-[#FEE2E2] text-[#991B1B] border border-[#DC2626]/40 rounded-xl font-semibold text-[14px] flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
+              className="w-full h-11 px-4 py-2.5 bg-[#FEE2E2] text-[#991B1B] border border-[#DC2626]/40 rounded-xl font-semibold text-[13px] flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
             >
               <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                 logout
@@ -577,37 +556,49 @@ export function DashboardPage() {
         )}
       </main>
 
-      {/* ─── Sticky Bottom Submit Dock (Saat Tab 2 Aktif) ─── */}
-      {activeTab === 2 && queue.length > 0 && (
-        <div className="fixed bottom-14 inset-x-0 bg-white border-t border-[#E2E8F0] px-4 py-3 z-30">
+      {/* ─── Fixed Bottom Actions untuk Tab 2 (Scan OUT) ─── */}
+      {activeTab === 2 && (
+        <div className="fixed bottom-14 inset-x-0 bg-white/95 backdrop-blur-sm border-t border-[#E2E8F0] px-4 py-2.5 z-30 flex flex-col gap-2">
+          {/* Tombol Kamera di Bawah (Sama seperti halaman IN / LocatorPage) */}
           <button
             type="button"
-            onClick={() => setIsSubmitModalOpen(true)}
-            className="w-full h-12 px-4 py-3 bg-[#1E3A8A] text-white rounded-xl text-[14px] font-semibold flex items-center justify-center gap-2 active:scale-[0.98] transition-transform shadow-sm"
+            onClick={toggleCamera}
+            className="w-full h-11 px-4 bg-[#F8FAFC] border border-[#CBD5E1] text-[#1E3A8A] rounded-xl text-[13px] font-semibold flex items-center justify-center gap-2 active:bg-[#E2E8F0] shadow-2xs"
           >
-            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-              cloud_upload
-            </span>
-            <span>SUBMIT ({queue.length})</span>
+            <span className="material-symbols-outlined text-[18px]">photo_camera</span>
+            <span>{isCameraActive ? 'Tutup Kamera' : 'Scan QR Code'}</span>
           </button>
+
+          {/* Tombol Submit Batch jika ada item di antrean */}
+          {queue.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setIsSubmitModalOpen(true)}
+              className="w-full h-11 px-4 bg-[#1E3A8A] text-white rounded-xl text-[13px] font-semibold flex items-center justify-center gap-2 active:scale-[0.98] transition-transform shadow-sm"
+            >
+              <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                cloud_upload
+              </span>
+              <span>SUBMIT ({queue.length})</span>
+            </button>
+          )}
         </div>
       )}
 
       {/* ─── Bottom Navigation Bar (Stitch Match) ─── */}
       <nav
         aria-label="Navigasi Utama"
-        className="fixed bottom-0 inset-x-0 bg-white border-t border-[#E2E8F0] z-30 px-2 py-1.5"
+        className="fixed bottom-0 inset-x-0 bg-white border-t border-[#E2E8F0] z-30 px-2 py-1.5 shrink-0"
       >
         <div className="grid grid-cols-3 gap-1 max-w-lg mx-auto">
           {/* Tab 1: Transaksi */}
           <button
             type="button"
             onClick={() => setActiveTab(1)}
-            className={`min-h-[48px] rounded-lg flex flex-col items-center justify-center gap-0.5 py-1.5 transition ${
-              activeTab === 1
-                ? 'bg-[#DBEAFE]/60 text-[#1E3A8A]'
-                : 'text-[#475569] hover:bg-[#F8FAFC]'
-            }`}
+            className={`min-h-[48px] rounded-lg flex flex-col items-center justify-center gap-0.5 py-1.5 transition ${activeTab === 1
+              ? 'bg-[#DBEAFE]/60 text-[#1E3A8A]'
+              : 'text-[#475569] hover:bg-[#F8FAFC]'
+              }`}
           >
             <span
               className="material-symbols-outlined text-[20px]"
@@ -622,11 +613,10 @@ export function DashboardPage() {
           <button
             type="button"
             onClick={() => setActiveTab(2)}
-            className={`min-h-[48px] rounded-lg flex flex-col items-center justify-center gap-0.5 py-1.5 transition ${
-              activeTab === 2
-                ? 'bg-[#DBEAFE]/60 text-[#1E3A8A]'
-                : 'text-[#475569] hover:bg-[#F8FAFC]'
-            }`}
+            className={`min-h-[48px] rounded-lg flex flex-col items-center justify-center gap-0.5 py-1.5 transition ${activeTab === 2
+              ? 'bg-[#DBEAFE]/60 text-[#1E3A8A]'
+              : 'text-[#475569] hover:bg-[#F8FAFC]'
+              }`}
           >
             <span
               className="material-symbols-outlined text-[20px]"
@@ -641,11 +631,10 @@ export function DashboardPage() {
           <button
             type="button"
             onClick={() => setActiveTab(3)}
-            className={`min-h-[48px] rounded-lg flex flex-col items-center justify-center gap-0.5 py-1.5 transition ${
-              activeTab === 3
-                ? 'bg-[#DBEAFE]/60 text-[#1E3A8A]'
-                : 'text-[#475569] hover:bg-[#F8FAFC]'
-            }`}
+            className={`min-h-[48px] rounded-lg flex flex-col items-center justify-center gap-0.5 py-1.5 transition ${activeTab === 3
+              ? 'bg-[#DBEAFE]/60 text-[#1E3A8A]'
+              : 'text-[#475569] hover:bg-[#F8FAFC]'
+              }`}
           >
             <span
               className="material-symbols-outlined text-[20px]"

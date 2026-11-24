@@ -226,7 +226,7 @@ export function HomePage() {
                 handleQuickScan(searchQuery)
               }
             }}
-            placeholder="Cari lokator, nama item (Enter untuk scan)..."
+            placeholder="Cari..."
             className="input-field pl-10 pr-12 font-medium"
           />
           {searchQuery ? (
@@ -330,23 +330,8 @@ export function HomePage() {
               <span className="material-symbols-rounded text-3xl">folder_off</span>
             </div>
             <h3 className="mt-4 text-sm font-bold text-ink">
-              {searchQuery ? 'Tidak Ada Lokator Ditemukan' : 'Belum Ada Lokator'}
+              {searchQuery ? 'Tidak Ditemukan' : 'Kosong'}
             </h3>
-            <p className="mt-1 max-w-xs text-xs text-ink-secondary">
-              {searchQuery
-                ? `Tidak ada lokator atau item yang cocok dengan "${searchQuery}".`
-                : 'Mulai dengan menambahkan lokator rak pertama menggunakan tombol di bawah.'}
-            </p>
-            {!searchQuery && (
-              <button
-                type="button"
-                onClick={() => setIsAddModalOpen(true)}
-                className="btn-primary mt-5"
-              >
-                <span className="material-symbols-rounded text-base">add</span>
-                Tambah Lokator Sekarang
-              </button>
-            )}
           </div>
         )}
 

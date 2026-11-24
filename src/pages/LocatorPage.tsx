@@ -608,10 +608,6 @@ export function LocatorPage() {
           <div className="flex justify-center overflow-hidden rounded-xl bg-white p-2">
             <LinearBarcode value={locator.code} />
           </div>
-
-          <p className="mt-2 text-center text-[11px] text-ink-secondary">
-            Pindai barcode ini untuk membuka lokator
-          </p>
         </div>
 
         <div className="flex items-center justify-between pb-2">
@@ -621,14 +617,11 @@ export function LocatorPage() {
         </div>
 
         {items.length === 0 ? (
-          <div className="mt-8 flex flex-col items-center justify-center text-center p-6 rounded-3xl border border-dashed border-border bg-white">
-            <span className="material-symbols-rounded text-4xl text-ink-muted">
+          <div className="mt-8 flex flex-col items-center justify-center text-center p-6 rounded-2xl border border-dashed border-[#CBD5E1] bg-white">
+            <span className="material-symbols-outlined text-3xl text-[#94A3B8]">
               qr_code_scanner
             </span>
-            <h3 className="mt-2 text-sm font-bold text-ink">Belum Ada Item</h3>
-            <p className="mt-1 text-xs text-ink-secondary max-w-xs">
-              Arahkan barcode scanner untuk memindai item dan menambahkannya ke lokator ini.
-            </p>
+            <h3 className="mt-2 text-sm font-bold text-[#0F172A]">Kosong</h3>
           </div>
         ) : (
           <div className="space-y-2.5">

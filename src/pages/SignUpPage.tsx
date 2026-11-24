@@ -21,7 +21,7 @@ export function SignUpPage() {
     if (isLoading) return
 
     if (!name.trim() || !nik.trim() || !password) {
-      setErrorMessage('Nama, NIK, dan password wajib diisi')
+      setErrorMessage('Lengkapi semua bidang')
       return
     }
     if (password.length < 6) {
@@ -29,7 +29,7 @@ export function SignUpPage() {
       return
     }
     if (password !== confirmPassword) {
-      setErrorMessage('Konfirmasi password tidak sama')
+      setErrorMessage('Konfirmasi password tidak cocok')
       return
     }
 
@@ -40,62 +40,59 @@ export function SignUpPage() {
     try {
       const result = await signUp(name, nik, password)
       if (result.needsConfirmation) {
-        setNotice('Akun berhasil dibuat. Silakan cek email untuk konfirmasi, lalu masuk.')
+        setNotice('Konfirmasi dikirim ke email.')
         return
       }
       navigate('/', { replace: true })
     } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : 'Gagal membuat akun')
+      setErrorMessage(err instanceof Error ? err.message : 'Pendaftaran gagal')
     } finally {
       setIsLoading(false)
     }
   }
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-surface-subtle p-4 select-none">
-      <div className="w-full max-w-sm rounded-3xl bg-white p-6 shadow-card border border-border flex flex-col items-center text-center">
-        <PrintecLogo className="w-16 h-16 mb-4" />
+    <div className="flex min-h-screen flex-col items-center justify-center bg-[#F8FAFC] p-4 select-none">
+      <div className="w-full max-w-sm rounded-2xl bg-white p-7 border border-[#E2E8F0] shadow-sm flex flex-col items-center">
+        <PrintecLogo className="w-14 h-14 mb-5" />
 
-        <h1 className="text-xl font-bold text-ink">Daftar Akun Gudang</h1>
-        <p className="mt-1 text-xs text-ink-secondary">
-          Buat akun sendiri dengan NIK dan password Anda
-        </p>
+        <h1 className="text-xl font-bold text-[#0F172A] tracking-tight">Registrasi Akun</h1>
 
         {errorMessage && (
-          <div className="mt-4 w-full rounded-xl bg-danger-light p-3 text-xs font-semibold text-danger flex items-center justify-center gap-1.5">
-            <span className="material-symbols-rounded text-base">error</span>
+          <div className="mt-4 w-full rounded-xl bg-[#FEE2E2] p-3 text-xs font-semibold text-[#DC2626] flex items-center justify-center gap-1.5">
+            <span className="material-symbols-outlined text-base">error</span>
             <span>{errorMessage}</span>
           </div>
         )}
 
         {notice && (
-          <div className="mt-4 w-full rounded-xl bg-success-light p-3 text-xs font-semibold text-success flex items-center justify-center gap-1.5">
-            <span className="material-symbols-rounded text-base">check_circle</span>
+          <div className="mt-4 w-full rounded-xl bg-[#D1FAE5] p-3 text-xs font-semibold text-[#065F46] flex items-center justify-center gap-1.5">
+            <span className="material-symbols-outlined text-base">check_circle</span>
             <span>{notice}</span>
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="mt-6 w-full space-y-3 text-left">
-          <label className="block">
-            <span className="text-xs font-semibold text-ink-secondary">Nama</span>
+        <form onSubmit={handleSubmit} className="mt-6 w-full space-y-4 text-left">
+          <div>
+            <label className="text-xs font-semibold text-[#475569] block mb-1">Nama</label>
             <input
               type="text"
-              className="input-field mt-1"
-              placeholder="Nama sesuai data karyawan"
+              className="w-full h-11 px-3.5 bg-white border border-[#CBD5E1] rounded-xl text-sm font-medium text-[#0F172A] focus:outline-none focus:border-[#1E3A8A] focus:ring-1 focus:ring-[#1E3A8A]"
+              placeholder="Nama"
               autoComplete="name"
               autoCapitalize="words"
               value={name}
               onChange={(e) => setName(e.target.value)}
               disabled={isLoading}
             />
-          </label>
+          </div>
 
-          <label className="block">
-            <span className="text-xs font-semibold text-ink-secondary">NIK (ID)</span>
+          <div>
+            <label className="text-xs font-semibold text-[#475569] block mb-1">NIK</label>
             <input
               type="text"
-              className="input-field mt-1 font-mono"
-              placeholder="Contoh: MG057"
+              className="w-full h-11 px-3.5 bg-white border border-[#CBD5E1] rounded-xl font-mono text-sm font-medium text-[#0F172A] focus:outline-none focus:border-[#1E3A8A] focus:ring-1 focus:ring-[#1E3A8A]"
+              placeholder="NIK"
               autoComplete="off"
               autoCapitalize="none"
               spellCheck={false}
@@ -103,16 +100,15 @@ export function SignUpPage() {
               onChange={(e) => setNik(e.target.value)}
               disabled={isLoading}
             />
-          </label>
+          </div>
 
-          <label className="block">
-            <span className="text-xs font-semibold text-ink-secondary">Password</span>
-            <div className="relative mt-1">
+          <div>
+            <label className="text-xs font-semibold text-[#475569] block mb-1">Password</label>
+            <div className="relative">
               <input
                 type={showPassword ? 'text' : 'password'}
-                className="input-field pr-12"
-                placeholder="Minimal 6 karakter"
-                autoComplete="new-password"
+                className="w-full h-11 pl-3.5 pr-11 bg-white border border-[#CBD5E1] rounded-xl text-sm font-medium text-[#0F172A] focus:outline-none focus:border-[#1E3A8A] focus:ring-1 focus:ring-[#1E3A8A]"
+                placeholder="Password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 disabled={isLoading}
@@ -120,58 +116,45 @@ export function SignUpPage() {
               <button
                 type="button"
                 onClick={() => setShowPassword((prev) => !prev)}
-                title={showPassword ? 'Sembunyikan password' : 'Tampilkan password'}
-                className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-2 text-ink-muted hover:text-ink"
+                className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 text-[#64748B] hover:text-[#0F172A]"
               >
-                <span className="material-symbols-rounded text-xl">
+                <span className="material-symbols-outlined text-lg">
                   {showPassword ? 'visibility_off' : 'visibility'}
                 </span>
               </button>
             </div>
-          </label>
+          </div>
 
-          <label className="block">
-            <span className="text-xs font-semibold text-ink-secondary">
-              Konfirmasi Password
-            </span>
+          <div>
+            <label className="text-xs font-semibold text-[#475569] block mb-1">Konfirmasi</label>
             <input
               type={showPassword ? 'text' : 'password'}
-              className="input-field mt-1"
-              placeholder="Ulangi password"
-              autoComplete="new-password"
+              className="w-full h-11 px-3.5 bg-white border border-[#CBD5E1] rounded-xl text-sm font-medium text-[#0F172A] focus:outline-none focus:border-[#1E3A8A] focus:ring-1 focus:ring-[#1E3A8A]"
+              placeholder="Konfirmasi Password"
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
               disabled={isLoading}
             />
-          </label>
+          </div>
 
-          <button type="submit" disabled={isLoading} className="btn-primary mt-2 w-full">
+          <button
+            type="submit"
+            disabled={isLoading}
+            className="w-full h-12 mt-2 bg-[#1E3A8A] hover:bg-[#1e40af] text-white font-semibold text-sm rounded-xl transition active:scale-[0.98] shadow-sm flex items-center justify-center gap-2"
+          >
             {isLoading ? (
-              <>
-                <span className="material-symbols-rounded animate-spin text-lg">
-                  progress_activity
-                </span>
-                Membuat akun...
-              </>
+              <span className="material-symbols-outlined animate-spin text-lg">progress_activity</span>
             ) : (
-              <>
-                <span className="material-symbols-rounded text-lg">person_add</span>
-                Daftar
-              </>
+              <span>Daftar</span>
             )}
           </button>
         </form>
 
-        <div className="mt-5 text-xs text-ink-secondary">
+        <div className="mt-6 text-xs text-[#64748B]">
           Sudah punya akun?{' '}
-          <Link to="/masuk" className="font-semibold text-primary-600 hover:text-primary-700">
+          <Link to="/masuk" className="font-semibold text-[#1E3A8A] hover:underline">
             Masuk
           </Link>
-        </div>
-
-        <div className="mt-6 flex items-center justify-center gap-2 text-[11px] text-ink-muted">
-          <span className="inline-block h-2 w-2 rounded-full bg-success"></span>
-          <span>Printec Locator System</span>
         </div>
       </div>
     </div>
