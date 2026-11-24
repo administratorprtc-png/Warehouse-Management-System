@@ -4,18 +4,17 @@ import { Html5Qrcode } from 'html5-qrcode'
 import { useAuth } from '../contexts/AuthContext'
 import { findItemByUniqueId, dispatchItem, Item } from '../lib/api'
 import { parseScan } from '../lib/parser'
-import { getMdDate, isExpired, formatMdDate, EXPIRED_LABEL } from '../lib/md'
+import { getMdDate, isExpired, formatMdDate } from '../lib/md'
 import { playSuccessBeep, playErrorTone, playDuplicateBuzz } from '../lib/audio'
-import { PrintecLogo } from '../components/PrintecLogo'
 
 interface ScannedOutItem {
   id: string
-  itemName: string
+  name: string
+  locator: string
   qty: number
   uniqueId: string
-  locatorCode: string
-  mdDate: string | null
   isExpired: boolean
+  mdDate: string | null
   originalItem: Item
 }
 
@@ -24,76 +23,70 @@ export function DashboardPage() {
   const { user, signOut } = useAuth()
   const today = new Date()
 
-  // Tab / Page State: 1 = Transactions, 2 = OUT Camera & Batch, 3 = Profile
+  // 1 = Transaksi, 2 = Scan OUT, 3 = Profil
   const [activeTab, setActiveTab] = useState<1 | 2 | 3>(1)
 
-  // ─── STATE PAGE 2 (OUT SCANNER & BATCH SUBMIT) ─────────────
-  const [scannedList, setScannedList] = useState<ScannedOutItem[]>([])
+  // ─── STATE SCAN OUT ───────────────────────────────────────────────
+  const [queue, setQueue] = useState<ScannedOutItem[]>([])
   const [isCameraActive, setIsCameraActive] = useState(false)
-  const [cameraError, setCameraError] = useState<string | null>(null)
-  const [manualInput, setManualInput] = useState('')
-  const [alertPopup, setAlertPopup] = useState<{
-    type: 'success' | 'warning' | 'error'
-    title: string
-    message: string
-  } | null>(null)
-  const [showConfirmSubmit, setShowConfirmSubmit] = useState(false)
+  const [scanInput, setScanInput] = useState('')
+  const [isSubmitModalOpen, setIsSubmitModalOpen] = useState(false)
+  const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [actionFeedback, setActionFeedback] = useState<string | null>(null)
 
+  const scanInputRef = useRef<HTMLInputElement>(null)
   const html5QrCodeRef = useRef<Html5Qrcode | null>(null)
-  const scannerContainerId = 'outbound-camera-view'
-  const textInputRef = useRef<HTMLInputElement>(null)
+  const scannerContainerId = 'stitch-camera-viewfinder'
 
-  // Auto focus input on tab 2
+  // Auto-focus input on tab 2
   useEffect(() => {
     if (activeTab === 2) {
-      textInputRef.current?.focus()
+      scanInputRef.current?.focus()
     }
-  }, [activeTab])
+  }, [activeTab, isCameraActive])
 
-  // Stop camera when leaving tab 2
+  // Stop camera on unmount or tab switch
   useEffect(() => {
     return () => {
       if (html5QrCodeRef.current && html5QrCodeRef.current.isScanning) {
         html5QrCodeRef.current.stop().catch(() => {})
       }
     }
-  }, [])
+  }, [activeTab])
 
-  // Process Scanned Code (camera or hardware scanner)
-  const handleProcessScan = useCallback(
+  // Auto dismiss feedback banner
+  useEffect(() => {
+    if (actionFeedback) {
+      const timer = setTimeout(() => setActionFeedback(null), 3000)
+      return () => clearTimeout(timer)
+    }
+  }, [actionFeedback])
+
+  // Process Item Scan (Both from wedge input & camera)
+  const processScanCode = useCallback(
     async (rawText: string) => {
       const trimmed = rawText.trim()
       if (!trimmed) return
 
-      // Coba parse format {item_name}.{qty}.{unique_id} atau unique_id langsung
       const parsed = parseScan(trimmed)
       const targetUniqueId = parsed.ok ? parsed.value.unique_id : trimmed
 
-      // 1. Cek Duplikat di batch yang sedang aktif
-      const isAlreadyInList = scannedList.some(
-        (item) => item.uniqueId.toUpperCase() === targetUniqueId.toUpperCase()
+      // Cek duplikat di antrean lokal saat ini
+      const isDuplicate = queue.some(
+        (it) => it.uniqueId.toUpperCase() === targetUniqueId.toUpperCase()
       )
-      if (isAlreadyInList) {
+      if (isDuplicate) {
         playDuplicateBuzz()
-        setAlertPopup({
-          type: 'warning',
-          title: 'Item Sudah Discan!',
-          message: `Item dengan ID ${targetUniqueId} sudah ada di daftar antrean keluar saat ini.`,
-        })
+        setActionFeedback(`Item ${targetUniqueId} sudah di antrean!`)
         return
       }
 
-      // 2. Cari di database
       try {
         const itemRecord = await findItemByUniqueId(targetUniqueId)
         if (!itemRecord) {
           playErrorTone()
-          setAlertPopup({
-            type: 'error',
-            title: 'Item Tidak Ditemukan',
-            message: `Barcode / Unique ID "${targetUniqueId}" tidak ditemukan di database atau stok sudah 0.`,
-          })
+          setActionFeedback(`ID "${targetUniqueId}" tidak ditemukan.`)
           return
         }
 
@@ -102,554 +95,627 @@ export function DashboardPage() {
 
         const newItem: ScannedOutItem = {
           id: itemRecord.id,
-          itemName: itemRecord.item_name,
+          name: itemRecord.item_name,
+          locator: itemRecord.locators?.code || '—',
           qty: itemRecord.qty,
           uniqueId: itemRecord.unique_id || targetUniqueId,
-          locatorCode: itemRecord.locators?.code || 'Gudang',
-          mdDate: formatMdDate(itemMd),
           isExpired: expired,
+          mdDate: formatMdDate(itemMd),
           originalItem: itemRecord,
         }
 
-        // Mainkan audio scan berhasil
         playSuccessBeep()
-
-        // Tambah ke daftar
-        setScannedList((prev) => [newItem, ...prev])
-
-        // Pop up alert saat masukin item
-        if (expired) {
-          playDuplicateBuzz()
-          setAlertPopup({
-            type: 'warning',
-            title: 'Perhatian: Item Expired!',
-            message: `Item ${itemRecord.item_name} sudah melewati tanggal kadaluarsa (MD: ${formatMdDate(itemMd)}). Masuk ke antrean keluar dengan status WARNING.`,
-          })
-        } else {
-          setAlertPopup({
-            type: 'success',
-            title: 'Item Berhasil Ditambahkan',
-            message: `${itemRecord.item_name} (Qty: ${itemRecord.qty}) dari rak ${itemRecord.locators?.code || '—'} berhasil dimasukkan ke daftar.`,
-          })
-        }
+        setQueue((prev) => [newItem, ...prev])
+        setActionFeedback(`${newItem.name} ditambahkan (${newItem.qty} pcs)`)
       } catch (err: any) {
         playErrorTone()
-        setAlertPopup({
-          type: 'error',
-          title: 'Kesalahan Sistem',
-          message: err.message || 'Gagal memeriksa item di database.',
-        })
+        setActionFeedback(err.message || 'Gagal memproses item.')
       }
     },
-    [scannedList, today]
+    [queue, today]
   )
 
-  // Start Camera
-  const startCamera = async () => {
-    setCameraError(null)
-    setIsCameraActive(true)
-    try {
-      const qrCode = new Html5Qrcode(scannerContainerId)
-      html5QrCodeRef.current = qrCode
-      await qrCode.start(
-        { facingMode: 'environment' },
-        { fps: 10, qrbox: { width: 250, height: 250 } },
-        (decodedText) => {
-          handleProcessScan(decodedText)
-        },
-        () => {}
-      )
-    } catch (err: any) {
-      setCameraError(err?.message || 'Tidak dapat mengakses kamera belakang.')
+  // Camera toggle
+  const toggleCamera = async () => {
+    if (isCameraActive) {
+      if (html5QrCodeRef.current && html5QrCodeRef.current.isScanning) {
+        try {
+          await html5QrCodeRef.current.stop()
+        } catch {}
+      }
       setIsCameraActive(false)
+    } else {
+      setIsCameraActive(true)
+      setTimeout(async () => {
+        try {
+          const qrCode = new Html5Qrcode(scannerContainerId)
+          html5QrCodeRef.current = qrCode
+          await qrCode.start(
+            { facingMode: 'environment' },
+            { fps: 10, qrbox: { width: 220, height: 220 } },
+            (decodedText) => {
+              processScanCode(decodedText)
+            },
+            () => {}
+          )
+        } catch {
+          setIsCameraActive(false)
+          playErrorTone()
+          setActionFeedback('Kamera tidak dapat diakses.')
+        }
+      }, 50)
     }
   }
 
-  // Stop Camera
-  const stopCamera = async () => {
-    if (html5QrCodeRef.current && html5QrCodeRef.current.isScanning) {
-      try {
-        await html5QrCodeRef.current.stop()
-      } catch {}
-    }
-    setIsCameraActive(false)
+  // Remove single item from queue
+  const removeItem = (index: number) => {
+    setQueue((prev) => prev.filter((_, i) => i !== index))
   }
 
-  // Submit Semua Item Keluar ke Database
-  const handleBatchSubmit = async () => {
-    if (scannedList.length === 0) return
+  // Handle Form submit
+  const handleInputSubmit = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!scanInput.trim()) return
+    processScanCode(scanInput)
+    setScanInput('')
+  }
+
+  // Batch submit to database
+  const confirmSubmitOut = async () => {
+    if (queue.length === 0) return
     setIsSubmitting(true)
-    setShowConfirmSubmit(false)
-
     try {
-      for (const item of scannedList) {
+      for (const item of queue) {
         await dispatchItem({
           itemId: item.id,
           qty: item.qty,
-          note: item.isExpired ? 'Keluar dengan status Expired Warning' : 'Keluar normal',
+          note: item.isExpired ? 'Keluar (MD Warning)' : 'Keluar normal',
         })
       }
-
       playSuccessBeep()
-      setScannedList([])
-      setAlertPopup({
-        type: 'success',
-        title: 'Pengeluaran Berhasil Disimpan!',
-        message: `Total ${scannedList.length} item telah resmi dikeluarkan dari database gudang.`,
-      })
+      setQueue([])
+      setIsSubmitModalOpen(false)
+      setActionFeedback('Pengeluaran berhasil disubmit!')
     } catch (err: any) {
       playErrorTone()
-      setAlertPopup({
-        type: 'error',
-        title: 'Gagal Menyimpan ke Database',
-        message: err.message || 'Terjadi kesalahan saat mengupdate data pengeluaran.',
-      })
+      setActionFeedback(err.message || 'Gagal menyimpan ke database.')
     } finally {
       setIsSubmitting(false)
     }
   }
 
-  const handleManualScanSubmit = (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!manualInput.trim()) return
-    handleProcessScan(manualInput)
-    setManualInput('')
-  }
+  // Helper avatar initials
+  const initials = user?.name
+    ? user.name
+        .split(' ')
+        .map((n) => n[0])
+        .join('')
+        .slice(0, 2)
+        .toUpperCase()
+    : 'DA'
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col text-slate-800">
-      {/* ─── HEADER ─── */}
-      <header className="bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between sticky top-0 z-20 shadow-sm">
-        <div className="flex items-center gap-3">
-          <PrintecLogo className="w-8 h-8" />
-          <div>
-            <h1 className="font-bold text-base text-slate-900 leading-tight">
-              Warehouse System
+    <div className="min-h-screen bg-[#F8FAFC] text-[#0F172A] antialiased flex flex-col pb-24">
+      {/* ─── Top App Bar ─── */}
+      <header className="bg-white border-b border-[#E2E8F0] sticky top-0 z-20 px-4 py-3.5">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-md bg-[#1E3A8A] text-white flex items-center justify-center shrink-0">
+              <span className="material-symbols-outlined text-[20px]">checklist</span>
+            </div>
+            <h1 className="font-bold text-[16px] text-[#0F172A] truncate">
+              Locator List
             </h1>
-            <p className="text-xs text-slate-500">
-              {activeTab === 1 && 'Pilih Menu Transaksi'}
-              {activeTab === 2 && 'Scan Barang Keluar (OUT)'}
-              {activeTab === 3 && 'Profil Pengguna'}
-            </p>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <span className="px-2.5 py-1 rounded-full bg-[#DBEAFE] text-[#1E3A8A] font-mono text-[11px] font-semibold whitespace-nowrap">
+              {user?.nik || 'MG057'}
+            </span>
+            <span
+              className="w-3 h-3 rounded-full bg-[#059669] ring-4 ring-[#D1FAE5]"
+              aria-label="Online"
+            />
           </div>
         </div>
 
-        {/* Indikator NIK User */}
-        <div className="flex items-center gap-2">
-          <span className="px-2.5 py-1 bg-slate-100 rounded-lg text-xs font-mono font-bold text-slate-700">
-            {user?.nik || 'STAFF'}
-          </span>
-        </div>
-      </header>
-
-      {/* ─── POPUP ALERT / NOTIFIKASI DIALOG ─── */}
-      {alertPopup && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl border border-slate-100 animate-scaleUp">
-            <div className="flex items-start gap-3 mb-3">
-              <span
-                className={`material-symbols-rounded text-3xl shrink-0 ${
-                  alertPopup.type === 'success'
-                    ? 'text-emerald-500'
-                    : alertPopup.type === 'warning'
-                    ? 'text-amber-500'
-                    : 'text-rose-500'
-                }`}
-              >
-                {alertPopup.type === 'success'
-                  ? 'check_circle'
-                  : alertPopup.type === 'warning'
-                  ? 'warning'
-                  : 'error'}
-              </span>
-              <div>
-                <h3 className="font-bold text-base text-slate-900">{alertPopup.title}</h3>
-                <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-                  {alertPopup.message}
-                </p>
+        {/* Input Barcode Khusus Saat Tab 2 (Scan OUT) Aktif */}
+        {activeTab === 2 && (
+          <div className="mt-3 pt-3 border-t border-[#E2E8F0]">
+            <div className="flex items-center justify-between mb-2">
+              <div className="flex items-center gap-1.5">
+                <span className="font-bold text-[16px] text-[#0F172A]">Scan OUT</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={toggleCamera}
+                  className="h-9 px-3 rounded-lg bg-[#F8FAFC] border border-[#CBD5E1] text-[#1E3A8A] text-[12px] font-semibold flex items-center gap-1.5 active:bg-[#E2E8F0]"
+                >
+                  <span className="material-symbols-outlined text-[16px]">photo_camera</span>
+                  <span>{isCameraActive ? 'Tutup' : 'Kamera'}</span>
+                </button>
+                <span className="px-2.5 py-1 rounded-full bg-[#DBEAFE] text-[#1E3A8A] text-[11px] font-semibold">
+                  Batch Mode
+                </span>
               </div>
             </div>
-            <button
-              onClick={() => setAlertPopup(null)}
-              className="w-full mt-2 py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs rounded-xl transition"
-            >
-              OK, Lanjutkan
-            </button>
+
+            <form onSubmit={handleInputSubmit} className="flex items-center gap-2">
+              <div className="relative flex-1">
+                <span
+                  className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-[20px] text-[#1E3A8A] pointer-events-none"
+                  aria-hidden="true"
+                >
+                  barcode_scanner
+                </span>
+                <input
+                  ref={scanInputRef}
+                  type="text"
+                  autoFocus
+                  value={scanInput}
+                  onChange={(e) => setScanInput(e.target.value)}
+                  placeholder="Scan ID item..."
+                  className="w-full h-11 pl-10 pr-3 py-2 bg-white border-2 border-[#1E3A8A] rounded-lg text-[14px] text-[#0F172A] placeholder:text-[#475569] focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]/20"
+                />
+              </div>
+              <button
+                type="submit"
+                className="h-11 px-5 bg-[#1E3A8A] text-white rounded-lg text-[14px] font-semibold active:scale-[0.98] transition-transform shrink-0"
+              >
+                Scan
+              </button>
+            </form>
           </div>
+        )}
+      </header>
+
+      {/* ─── Feedback Pill ─── */}
+      {actionFeedback && (
+        <div className="mx-4 mt-3 p-3 bg-[#DBEAFE] text-[#1E3A8A] rounded-lg border border-[#1E3A8A]/20 flex items-center gap-2.5 text-[14px] font-semibold animate-fadeIn shadow-sm">
+          <span className="material-symbols-outlined text-[18px] text-[#1E3A8A] shrink-0">
+            check_circle
+          </span>
+          <span className="truncate">{actionFeedback}</span>
         </div>
       )}
 
-      {/* ─── MODAL KONFIRMASI SUBMIT BATCH OUT ─── */}
-      {showConfirmSubmit && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl border border-slate-100 animate-scaleUp">
-            <h3 className="font-bold text-lg text-slate-900 mb-2 flex items-center gap-2">
-              <span className="material-symbols-rounded text-rose-600">output</span>
-              Konfirmasi Submit Pengeluaran
-            </h3>
-            <p className="text-xs text-slate-600 mb-4 leading-relaxed">
-              Anda akan memproses <strong>{scannedList.length} item</strong> keluar dari
-              sistem database. Stok di lokator terkait akan langsung dikurangi.
-            </p>
-
-            <div className="max-h-40 overflow-y-auto mb-4 bg-slate-50 p-2.5 rounded-xl border border-slate-100 flex flex-col gap-1.5 text-xs">
-              {scannedList.map((item, idx) => (
-                <div key={idx} className="flex justify-between items-center py-1 border-b border-slate-200/60 last:border-0">
-                  <span className="font-medium text-slate-800 truncate max-w-[200px]">
-                    {item.itemName}
-                  </span>
-                  <span className="font-bold text-rose-600">-{item.qty} pcs</span>
+      {/* ─── Main Content ─── */}
+      <main className="flex-1 px-4 py-5 flex flex-col gap-5 max-w-lg w-full mx-auto">
+        {/* ============================================================== */}
+        {/* PAGE 1: TRANSAKSI (3 TACTILE CARDS - UNIFIED PRIMARY BLUE)    */}
+        {/* ============================================================== */}
+        {activeTab === 1 && (
+          <div className="flex flex-col gap-5 animate-fadeIn">
+            {/* Operator Identity Strip */}
+            <section
+              aria-label="Operator"
+              className="bg-white border border-[#CBD5E1] rounded-xl p-4 flex items-center justify-between gap-3 shadow-xs"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-full bg-[#DBEAFE] text-[#1E3A8A] flex items-center justify-center font-bold text-[16px] shrink-0">
+                  {initials}
                 </div>
-              ))}
-            </div>
+                <h2 className="font-bold text-[18px] text-[#0F172A] truncate">
+                  {user?.name || 'Dani'}
+                </h2>
+              </div>
+              <span className="px-3 py-1 rounded-full bg-[#D1FAE5] text-[#065F46] text-[11px] font-semibold flex items-center gap-1.5 shrink-0 whitespace-nowrap">
+                <span className="w-2 h-2 rounded-full bg-[#059669]"></span>
+                <span>Shift Pagi</span>
+              </span>
+            </section>
 
-            <div className="flex gap-2">
+            {/* 3 Clean Tactile Transaction Cards */}
+            <section aria-label="Transaksi" className="flex flex-col gap-3.5">
+              {/* 1. IN — Barang Masuk */}
               <button
                 type="button"
-                onClick={() => setShowConfirmSubmit(false)}
-                className="flex-1 py-2.5 rounded-xl border border-slate-200 text-slate-600 font-semibold text-xs hover:bg-slate-50 transition"
+                onClick={() => navigate('/locators?mode=in')}
+                className="w-full min-h-[80px] bg-white border border-[#CBD5E1] hover:border-[#1E3A8A] active:scale-[0.98] rounded-xl px-4 py-4 flex items-center justify-between gap-3 text-left transition-all shadow-xs"
+              >
+                <div className="flex items-center gap-4 min-w-0">
+                  <div className="w-12 h-12 rounded-lg bg-[#DBEAFE] text-[#1E3A8A] flex items-center justify-center shrink-0">
+                    <span className="material-symbols-outlined text-[24px]">input</span>
+                  </div>
+                  <span className="font-bold text-[16px] text-[#0F172A] truncate">
+                    1. IN — Barang Masuk
+                  </span>
+                </div>
+                <span className="material-symbols-outlined text-[22px] text-[#1E3A8A] shrink-0">
+                  chevron_right
+                </span>
+              </button>
+
+              {/* 2. MOVE — Relokasi */}
+              <button
+                type="button"
+                onClick={() => navigate('/locators?mode=move')}
+                className="w-full min-h-[80px] bg-white border border-[#CBD5E1] hover:border-[#1E3A8A] active:scale-[0.98] rounded-xl px-4 py-4 flex items-center justify-between gap-3 text-left transition-all shadow-xs"
+              >
+                <div className="flex items-center gap-4 min-w-0">
+                  <div className="w-12 h-12 rounded-lg bg-[#DBEAFE] text-[#1E3A8A] flex items-center justify-center shrink-0">
+                    <span className="material-symbols-outlined text-[24px]">swap_horiz</span>
+                  </div>
+                  <span className="font-bold text-[16px] text-[#0F172A] truncate">
+                    2. MOVE — Relokasi
+                  </span>
+                </div>
+                <span className="material-symbols-outlined text-[22px] text-[#1E3A8A] shrink-0">
+                  chevron_right
+                </span>
+              </button>
+
+              {/* 3. OUT — Barang Keluar */}
+              <button
+                type="button"
+                onClick={() => setActiveTab(2)}
+                className="w-full min-h-[80px] bg-white border border-[#CBD5E1] hover:border-[#1E3A8A] active:scale-[0.98] rounded-xl px-4 py-4 flex items-center justify-between gap-3 text-left transition-all shadow-xs"
+              >
+                <div className="flex items-center gap-4 min-w-0">
+                  <div className="w-12 h-12 rounded-lg bg-[#DBEAFE] text-[#1E3A8A] flex items-center justify-center shrink-0">
+                    <span className="material-symbols-outlined text-[24px]">output</span>
+                  </div>
+                  <span className="font-bold text-[16px] text-[#0F172A] truncate">
+                    3. OUT — Barang Keluar
+                  </span>
+                </div>
+                <span className="material-symbols-outlined text-[22px] text-[#1E3A8A] shrink-0">
+                  chevron_right
+                </span>
+              </button>
+            </section>
+          </div>
+        )}
+
+        {/* ============================================================== */}
+        {/* PAGE 2: SCAN OUT (COLLAPSIBLE VIEWFINDER & BATCH QUEUE)        */}
+        {/* ============================================================== */}
+        {activeTab === 2 && (
+          <div className="flex flex-col gap-4 animate-fadeIn">
+            {/* Collapsible Camera Viewfinder Card */}
+            {isCameraActive && (
+              <section
+                id="camera-card"
+                aria-label="Kamera"
+                className="bg-[#0F172A] rounded-xl p-3 flex flex-col gap-2"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="px-2 py-0.5 rounded bg-white/10 text-white text-[11px] font-semibold flex items-center gap-1.5">
+                    <span className="w-2 h-2 rounded-full bg-[#059669] animate-pulse"></span>
+                    Live
+                  </span>
+                  <button
+                    type="button"
+                    onClick={toggleCamera}
+                    className="px-2.5 py-1 rounded bg-white/15 text-white text-[11px] font-semibold"
+                  >
+                    Tutup
+                  </button>
+                </div>
+
+                <div
+                  id={scannerContainerId}
+                  className="w-full max-w-[280px] aspect-square rounded-lg border border-white/20 mx-auto overflow-hidden bg-black"
+                ></div>
+              </section>
+            )}
+
+            {/* Live Scanned Items Queue */}
+            <section aria-label="Antrean Scan OUT" className="flex flex-col gap-3">
+              <div className="flex items-center justify-between px-1">
+                <h2 className="font-bold text-[16px] text-[#0F172A]">
+                  Antrean Scan OUT
+                </h2>
+                <span className="px-2.5 py-0.5 rounded-full bg-[#DBEAFE] text-[#1E3A8A] text-[12px] font-semibold tabular-nums">
+                  {queue.length} Item
+                </span>
+              </div>
+
+              <div id="queue-list" className="flex flex-col gap-3">
+                {queue.length === 0 ? (
+                  <div className="bg-white border border-dashed border-[#CBD5E1] rounded-xl p-8 text-center">
+                    <p className="text-[14px] font-semibold text-[#475569]">
+                      Antrean kosong
+                    </p>
+                  </div>
+                ) : (
+                  queue.map((item, idx) => (
+                    <article
+                      key={item.uniqueId + idx}
+                      className={`${
+                        item.isExpired
+                          ? 'bg-[#FEE2E2] border-[#DC2626]/40'
+                          : 'bg-white border-[#CBD5E1]'
+                      } border rounded-xl p-3.5 flex items-start justify-between gap-2.5 shadow-xs`}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <h3
+                            className={`font-bold text-[15px] ${
+                              item.isExpired ? 'text-[#991B1B]' : 'text-[#0F172A]'
+                            } truncate`}
+                          >
+                            {item.name}
+                          </h3>
+                          {item.isExpired && (
+                            <span className="px-2 py-0.5 rounded bg-[#FEF3C7] text-[#92400E] border border-[#D97706]/40 text-[11px] font-semibold whitespace-nowrap">
+                              MD
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1.5 mt-2">
+                          <span className="px-2 py-0.5 rounded bg-white border border-[#CBD5E1] font-mono text-[11px] text-[#1E3A8A] whitespace-nowrap">
+                            {item.locator}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full bg-[#DBEAFE] text-[#1E3A8A] font-mono text-[11px] font-semibold whitespace-nowrap">
+                            {item.qty} pcs
+                          </span>
+                        </div>
+
+                        <p
+                          className={`font-mono text-[11px] ${
+                            item.isExpired ? 'text-[#991B1B]' : 'text-[#475569]'
+                          } mt-1.5 truncate`}
+                        >
+                          {item.uniqueId}
+                        </p>
+                      </div>
+
+                      <button
+                        type="button"
+                        aria-label={`Hapus ${item.name}`}
+                        onClick={() => removeItem(idx)}
+                        className={`w-10 h-10 rounded-lg flex items-center justify-center ${
+                          item.isExpired ? 'text-[#991B1B]' : 'text-[#475569]'
+                        } hover:bg-[#F8FAFC] shrink-0`}
+                      >
+                        <span className="material-symbols-outlined text-[18px]">close</span>
+                      </button>
+                    </article>
+                  ))
+                )}
+              </div>
+            </section>
+          </div>
+        )}
+
+        {/* ============================================================== */}
+        {/* PAGE 3: PROFIL PENGGUNA & LOGOUT                             */}
+        {/* ============================================================== */}
+        {activeTab === 3 && (
+          <div className="flex flex-col gap-5 animate-fadeIn">
+            {/* Profile Identity Card */}
+            <section
+              aria-label="Identitas"
+              className="bg-white border border-[#CBD5E1] rounded-xl p-6 flex flex-col items-center text-center gap-3.5 shadow-xs"
+            >
+              <div className="w-20 h-20 rounded-full bg-[#1E3A8A] text-white flex items-center justify-center font-bold text-[28px]">
+                {initials}
+              </div>
+
+              <div className="flex flex-col items-center gap-1">
+                <h2 className="font-bold text-[22px] text-[#0F172A]">
+                  {user?.name || 'Dani'}
+                </h2>
+                <span className="px-3 py-0.5 rounded-full bg-[#F8FAFC] border border-[#CBD5E1] font-mono text-[11px] text-[#475569]">
+                  {user?.nik || 'MG057'}
+                </span>
+              </div>
+
+              <div className="px-3.5 py-1.5 rounded-full bg-[#D1FAE5] text-[#065F46] text-[12px] font-semibold flex items-center gap-1.5">
+                <span
+                  className="material-symbols-outlined text-[16px]"
+                  style={{ fontVariationSettings: "'FILL' 1" }}
+                >
+                  verified_user
+                </span>
+                <span>Disetujui</span>
+              </div>
+            </section>
+
+            {/* System Info List */}
+            <section
+              aria-label="Sistem"
+              className="bg-white border border-[#CBD5E1] rounded-xl divide-y divide-[#E2E8F0] overflow-hidden shadow-xs"
+            >
+              <div className="px-4 py-3.5 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <span className="material-symbols-outlined text-[18px] text-[#1E3A8A]">
+                    warehouse
+                  </span>
+                  <span className="font-semibold text-[14px] text-[#0F172A]">
+                    Cikarang Plant
+                  </span>
+                </div>
+                <span className="text-[12px] text-[#475569]">Gudang</span>
+              </div>
+
+              <div className="px-4 py-3.5 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <span className="material-symbols-outlined text-[18px] text-[#1E3A8A]">
+                    wifi
+                  </span>
+                  <span className="font-semibold text-[14px] text-[#0F172A]">
+                    Online (24ms)
+                  </span>
+                </div>
+                <span className="w-2.5 h-2.5 rounded-full bg-[#059669]"></span>
+              </div>
+
+              <div className="px-4 py-3.5 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <span className="material-symbols-outlined text-[18px] text-[#1E3A8A]">
+                    info
+                  </span>
+                  <span className="font-mono text-[11px] text-[#0F172A]">v0.1.0-prod</span>
+                </div>
+                <span className="text-[12px] text-[#475569]">Versi</span>
+              </div>
+            </section>
+
+            {/* Logout Action */}
+            <button
+              type="button"
+              onClick={() => setIsLogoutModalOpen(true)}
+              className="w-full h-12 px-4 py-3 bg-[#FEE2E2] text-[#991B1B] border border-[#DC2626]/40 rounded-xl font-semibold text-[14px] flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
+            >
+              <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                logout
+              </span>
+              <span>Keluar Akun</span>
+            </button>
+          </div>
+        )}
+      </main>
+
+      {/* ─── Sticky Bottom Submit Dock (Saat Tab 2 Aktif) ─── */}
+      {activeTab === 2 && queue.length > 0 && (
+        <div className="fixed bottom-14 inset-x-0 bg-white border-t border-[#E2E8F0] px-4 py-3 z-30">
+          <button
+            type="button"
+            onClick={() => setIsSubmitModalOpen(true)}
+            className="w-full h-12 px-4 py-3 bg-[#1E3A8A] text-white rounded-xl text-[14px] font-semibold flex items-center justify-center gap-2 active:scale-[0.98] transition-transform shadow-sm"
+          >
+            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+              cloud_upload
+            </span>
+            <span>SUBMIT ({queue.length})</span>
+          </button>
+        </div>
+      )}
+
+      {/* ─── Bottom Navigation Bar (Stitch Match) ─── */}
+      <nav
+        aria-label="Navigasi Utama"
+        className="fixed bottom-0 inset-x-0 bg-white border-t border-[#E2E8F0] z-30 px-2 py-1.5"
+      >
+        <div className="grid grid-cols-3 gap-1 max-w-lg mx-auto">
+          {/* Tab 1: Transaksi */}
+          <button
+            type="button"
+            onClick={() => setActiveTab(1)}
+            className={`min-h-[48px] rounded-lg flex flex-col items-center justify-center gap-0.5 py-1.5 transition ${
+              activeTab === 1
+                ? 'bg-[#DBEAFE]/60 text-[#1E3A8A]'
+                : 'text-[#475569] hover:bg-[#F8FAFC]'
+            }`}
+          >
+            <span
+              className="material-symbols-outlined text-[20px]"
+              style={{ fontVariationSettings: activeTab === 1 ? "'FILL' 1" : "'FILL' 0" }}
+            >
+              dashboard
+            </span>
+            <span className="text-[11px] font-semibold">Transaksi</span>
+          </button>
+
+          {/* Tab 2: Scan OUT */}
+          <button
+            type="button"
+            onClick={() => setActiveTab(2)}
+            className={`min-h-[48px] rounded-lg flex flex-col items-center justify-center gap-0.5 py-1.5 transition ${
+              activeTab === 2
+                ? 'bg-[#DBEAFE]/60 text-[#1E3A8A]'
+                : 'text-[#475569] hover:bg-[#F8FAFC]'
+            }`}
+          >
+            <span
+              className="material-symbols-outlined text-[20px]"
+              style={{ fontVariationSettings: activeTab === 2 ? "'FILL' 1" : "'FILL' 0" }}
+            >
+              barcode_scanner
+            </span>
+            <span className="text-[11px] font-semibold">Scan OUT</span>
+          </button>
+
+          {/* Tab 3: Profil */}
+          <button
+            type="button"
+            onClick={() => setActiveTab(3)}
+            className={`min-h-[48px] rounded-lg flex flex-col items-center justify-center gap-0.5 py-1.5 transition ${
+              activeTab === 3
+                ? 'bg-[#DBEAFE]/60 text-[#1E3A8A]'
+                : 'text-[#475569] hover:bg-[#F8FAFC]'
+            }`}
+          >
+            <span
+              className="material-symbols-outlined text-[20px]"
+              style={{ fontVariationSettings: activeTab === 3 ? "'FILL' 1" : "'FILL' 0" }}
+            >
+              person
+            </span>
+            <span className="text-[11px] font-semibold">Profil</span>
+          </button>
+        </div>
+      </nav>
+
+      {/* ─── Submit Confirmation Modal ─── */}
+      {isSubmitModalOpen && (
+        <div className="fixed inset-0 z-50 bg-[#0F172A]/50 flex items-center justify-center p-4">
+          <div className="bg-white border border-[#CBD5E1] rounded-xl w-full max-w-sm p-5 flex flex-col gap-4 shadow-xl animate-scaleUp">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-full bg-[#DBEAFE] text-[#1E3A8A] flex items-center justify-center shrink-0">
+                <span className="material-symbols-outlined text-[20px]">cloud_upload</span>
+              </div>
+              <h3 className="font-bold text-[16px] text-[#0F172A]">
+                Kirim {queue.length} item?
+              </h3>
+            </div>
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setIsSubmitModalOpen(false)}
+                className="h-11 px-4 bg-white border border-[#CBD5E1] text-[#0F172A] rounded-lg text-[14px] font-semibold"
               >
                 Batal
               </button>
               <button
                 type="button"
                 disabled={isSubmitting}
-                onClick={handleBatchSubmit}
-                className="flex-1 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-sm transition disabled:opacity-50"
+                onClick={confirmSubmitOut}
+                className="h-11 px-4 bg-[#1E3A8A] text-white rounded-lg text-[14px] font-semibold disabled:opacity-50"
               >
-                {isSubmitting ? 'Menyimpan...' : 'Ya, Submit Sekarang'}
+                {isSubmitting ? 'Mengirim...' : 'Ya, Submit'}
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* ─── KONTEN HALAMAN UTAMA (SESUAI TAB AKTIF) ─── */}
-      <main className="flex-1 max-w-lg w-full mx-auto p-4 flex flex-col pb-24">
-        {/* ============================================================== */}
-        {/* PAGE 1: MENU UTAMA (3 BUTTON: IN, MOVE, OUT)                  */}
-        {/* ============================================================== */}
-        {activeTab === 1 && (
-          <div className="flex flex-col gap-4 my-auto animate-fadeIn">
-            <div className="text-center mb-2">
-              <h2 className="text-xl font-extrabold text-slate-900 tracking-tight">
-                Pilih Jenis Transaksi
-              </h2>
-              <p className="text-xs text-slate-500 mt-1">
-                Tentukan alur kerja operasional gudang hari ini
-              </p>
+      {/* ─── Logout Confirmation Modal ─── */}
+      {isLogoutModalOpen && (
+        <div className="fixed inset-0 z-50 bg-[#0F172A]/50 flex items-center justify-center p-4">
+          <div className="bg-white border border-[#CBD5E1] rounded-xl w-full max-w-sm p-5 flex flex-col gap-4 shadow-xl animate-scaleUp">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-full bg-[#FEE2E2] text-[#DC2626] flex items-center justify-center shrink-0">
+                <span className="material-symbols-outlined text-[20px]">logout</span>
+              </div>
+              <h3 className="font-bold text-[16px] text-[#0F172A]">Keluar Akun?</h3>
             </div>
-
-            {/* Tombol 1: BARANG MASUK (IN) */}
-            <button
-              onClick={() => navigate('/locators?mode=in')}
-              className="p-5 bg-white hover:bg-blue-50/50 border-2 border-slate-200 hover:border-blue-500 rounded-2xl shadow-sm transition flex items-center justify-between group active:scale-[0.99]"
-            >
-              <div className="flex items-center gap-4">
-                <div className="w-14 h-14 rounded-2xl bg-blue-100 text-blue-700 flex items-center justify-center font-bold text-2xl group-hover:bg-blue-600 group-hover:text-white transition">
-                  <span className="material-symbols-rounded text-3xl">input</span>
-                </div>
-                <div className="text-left">
-                  <span className="text-xs font-bold text-blue-600 uppercase tracking-wider block">
-                    Transaksi Masuk
-                  </span>
-                  <h3 className="text-lg font-black text-slate-900">1. IN (Barang Masuk)</h3>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    Pilih lokator tujuan & scan material masuk ke rak
-                  </p>
-                </div>
-              </div>
-              <span className="material-symbols-rounded text-slate-300 group-hover:text-blue-600 text-2xl transition">
-                arrow_forward_ios
-              </span>
-            </button>
-
-            {/* Tombol 2: RELOKASI (MOVE) */}
-            <button
-              onClick={() => navigate('/locators?mode=move')}
-              className="p-5 bg-white hover:bg-amber-50/50 border-2 border-slate-200 hover:border-amber-500 rounded-2xl shadow-sm transition flex items-center justify-between group active:scale-[0.99]"
-            >
-              <div className="flex items-center gap-4">
-                <div className="w-14 h-14 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center font-bold text-2xl group-hover:bg-amber-600 group-hover:text-white transition">
-                  <span className="material-symbols-rounded text-3xl">swap_horiz</span>
-                </div>
-                <div className="text-left">
-                  <span className="text-xs font-bold text-amber-600 uppercase tracking-wider block">
-                    Perpindahan Rak
-                  </span>
-                  <h3 className="text-lg font-black text-slate-900">2. MOVE (Relokasi)</h3>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    Pindahkan barang dari satu lokator ke lokator lain
-                  </p>
-                </div>
-              </div>
-              <span className="material-symbols-rounded text-slate-300 group-hover:text-amber-600 text-2xl transition">
-                arrow_forward_ios
-              </span>
-            </button>
-
-            {/* Tombol 3: BARANG KELUAR (OUT) */}
-            <button
-              onClick={() => setActiveTab(2)}
-              className="p-5 bg-white hover:bg-rose-50/50 border-2 border-slate-200 hover:border-rose-500 rounded-2xl shadow-sm transition flex items-center justify-between group active:scale-[0.99]"
-            >
-              <div className="flex items-center gap-4">
-                <div className="w-14 h-14 rounded-2xl bg-rose-100 text-rose-700 flex items-center justify-center font-bold text-2xl group-hover:bg-rose-600 group-hover:text-white transition">
-                  <span className="material-symbols-rounded text-3xl">output</span>
-                </div>
-                <div className="text-left">
-                  <span className="text-xs font-bold text-rose-600 uppercase tracking-wider block">
-                    Pengeluaran Material
-                  </span>
-                  <h3 className="text-lg font-black text-slate-900">3. OUT (Barang Keluar)</h3>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    Scan langsung barcode item tanpa pilih lokator
-                  </p>
-                </div>
-              </div>
-              <span className="material-symbols-rounded text-slate-300 group-hover:text-rose-600 text-2xl transition">
-                arrow_forward_ios
-              </span>
-            </button>
-          </div>
-        )}
-
-        {/* ============================================================== */}
-        {/* PAGE 2: PROSES OUT (SCANNER KAMERA / WEDGE + BATCH SUBMIT)      */}
-        {/* ============================================================== */}
-        {activeTab === 2 && (
-          <div className="flex flex-col gap-4 animate-fadeIn">
-            {/* Viewfinder Kamera Scanner */}
-            <div className="bg-slate-900 rounded-2xl p-4 text-white overflow-hidden shadow-md flex flex-col items-center">
-              <div className="w-full flex items-center justify-between mb-3">
-                <span className="text-xs font-bold text-rose-400 flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse"></span>
-                  Kamera Scanner Item OUT
-                </span>
-                <button
-                  type="button"
-                  onClick={isCameraActive ? stopCamera : startCamera}
-                  className="px-3 py-1 bg-white/10 hover:bg-white/20 rounded-lg text-xs font-semibold transition"
-                >
-                  {isCameraActive ? 'Matikan Kamera' : 'Buka Kamera'}
-                </button>
-              </div>
-
-              {/* Tempat Preview Kamera */}
-              <div
-                id={scannerContainerId}
-                className={`w-full max-w-[280px] aspect-square rounded-xl overflow-hidden bg-slate-950 flex items-center justify-center text-xs text-slate-400 text-center p-4 border border-white/10 ${
-                  !isCameraActive && 'hidden'
-                }`}
-              ></div>
-
-              {!isCameraActive && (
-                <div className="py-6 flex flex-col items-center gap-2 text-center">
-                  <span className="material-symbols-rounded text-4xl text-slate-600">
-                    photo_camera
-                  </span>
-                  <p className="text-xs text-slate-400 max-w-xs">
-                    Klik <strong>Buka Kamera</strong> untuk scan QR kamera, atau gunakan
-                    scanner hardware Zebra langsung di bawah.
-                  </p>
-                </div>
-              )}
-
-              {cameraError && (
-                <p className="text-xs text-rose-400 mt-2">{cameraError}</p>
-              )}
-            </div>
-
-            {/* Input Barcode Manual / Keyboard Wedge Scanner */}
-            <form onSubmit={handleManualScanSubmit} className="relative">
-              <input
-                ref={textInputRef}
-                type="text"
-                value={manualInput}
-                onChange={(e) => setManualInput(e.target.value)}
-                placeholder="Scan / ketik Barcode Item di sini..."
-                className="w-full pl-11 pr-24 py-3 bg-white rounded-2xl border border-slate-200 shadow-sm focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 text-sm font-medium transition"
-              />
-              <span className="material-symbols-rounded absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400">
-                barcode_scanner
-              </span>
-              <button
-                type="submit"
-                className="absolute right-2 top-1/2 -translate-y-1/2 px-4 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-semibold shadow-sm transition"
-              >
-                Scan
-              </button>
-            </form>
-
-            {/* Daftar Item yang Baru Saja Discan (Sebelum Submit) */}
-            <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-col">
-              <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-3">
-                <div className="flex items-center gap-2">
-                  <h3 className="font-bold text-sm text-slate-900">
-                    Daftar Antrean Scan OUT
-                  </h3>
-                  <span className="px-2 py-0.5 text-xs font-bold bg-rose-100 text-rose-700 rounded-full">
-                    {scannedList.length} item
-                  </span>
-                </div>
-                {scannedList.length > 0 && (
-                  <button
-                    onClick={() => setScannedList([])}
-                    className="text-xs text-slate-400 hover:text-rose-600 transition"
-                  >
-                    Kosongkan
-                  </button>
-                )}
-              </div>
-
-              {scannedList.length === 0 ? (
-                <div className="py-8 text-center text-xs text-slate-400 flex flex-col items-center gap-1">
-                  <span className="material-symbols-rounded text-3xl text-slate-300">
-                    checklist
-                  </span>
-                  <span>Belum ada item yang discan.</span>
-                  <span>Arahkan scanner ke barcode item untuk memulai.</span>
-                </div>
-              ) : (
-                <div className="flex flex-col gap-2 max-h-72 overflow-y-auto">
-                  {scannedList.map((item, index) => (
-                    <div
-                      key={item.uniqueId + index}
-                      className={`p-3 rounded-xl border flex items-center justify-between gap-3 transition ${
-                        item.isExpired
-                          ? 'border-rose-200 bg-rose-50/50'
-                          : 'border-slate-200 bg-slate-50/50'
-                      }`}
-                    >
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2 mb-0.5">
-                          <span className="font-bold text-xs text-slate-900 truncate">
-                            {item.itemName}
-                          </span>
-                          {item.isExpired && (
-                            <span className="px-1.5 py-0.5 text-[9px] font-black bg-rose-600 text-white rounded">
-                              {EXPIRED_LABEL}
-                            </span>
-                          )}
-                        </div>
-                        <div className="flex items-center gap-2 text-[11px] text-slate-500">
-                          <span className="font-mono text-slate-600">{item.uniqueId}</span>
-                          <span>•</span>
-                          <span>Rak: {item.locatorCode}</span>
-                          <span>•</span>
-                          <span>MD: {item.mdDate || '—'}</span>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-3">
-                        <span className="font-black text-sm text-slate-900">
-                          {item.qty} pcs
-                        </span>
-                        <button
-                          onClick={() =>
-                            setScannedList((prev) => prev.filter((_, i) => i !== index))
-                          }
-                          className="text-slate-300 hover:text-rose-600 text-base"
-                          title="Hapus dari antrean"
-                        >
-                          ✕
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {/* Tombol SUBMIT KE DATABASE */}
-              {scannedList.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setShowConfirmSubmit(true)}
-                  className="w-full mt-4 py-3 bg-rose-600 hover:bg-rose-700 text-white font-bold text-sm rounded-xl shadow-md transition flex items-center justify-center gap-2 active:scale-[0.99]"
-                >
-                  <span className="material-symbols-rounded">cloud_upload</span>
-                  <span>SUBMIT PENGELUARAN KE DATABASE ({scannedList.length})</span>
-                </button>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* ============================================================== */}
-        {/* PAGE 3: PROFIL PENGGUNA & LOG OUT                             */}
-        {/* ============================================================== */}
-        {activeTab === 3 && (
-          <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm flex flex-col gap-6 my-auto animate-fadeIn">
-            <div className="flex flex-col items-center text-center">
-              <div className="w-20 h-20 rounded-full bg-slate-900 text-white flex items-center justify-center text-2xl font-black mb-3 shadow-inner">
-                {user?.name?.slice(0, 2).toUpperCase() || 'ST'}
-              </div>
-              <h2 className="text-lg font-black text-slate-900">{user?.name}</h2>
-              <span className="text-xs font-mono font-bold text-slate-500 mt-0.5">
-                NIK: {user?.nik}
-              </span>
-              <span className="mt-2 px-3 py-1 bg-emerald-100 text-emerald-800 rounded-full text-xs font-bold uppercase tracking-wider">
-                Staff Disetujui
-              </span>
-            </div>
-
-            <div className="border-t border-slate-100 pt-4 flex flex-col gap-3">
+            <div className="flex items-center justify-end gap-2">
               <button
                 type="button"
-                onClick={() => signOut()}
-                className="w-full py-3.5 bg-rose-600 hover:bg-rose-700 text-white font-bold text-sm rounded-xl shadow-sm transition flex items-center justify-center gap-2"
+                onClick={() => setIsLogoutModalOpen(false)}
+                className="h-11 px-4 bg-white border border-[#CBD5E1] text-[#0F172A] rounded-lg text-[14px] font-semibold"
               >
-                <span className="material-symbols-rounded">logout</span>
-                <span>Log Out (Keluar Akun)</span>
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsLogoutModalOpen(false)
+                  signOut()
+                }}
+                className="h-11 px-4 bg-[#DC2626] text-white rounded-lg text-[14px] font-semibold"
+              >
+                Ya, Keluar
               </button>
             </div>
           </div>
-        )}
-      </main>
-
-      {/* ─── BOTTOM NAVIGATION (3 PAGE TABS) ─── */}
-      <nav className="fixed bottom-0 left-0 right-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200 px-6 py-2.5 shadow-lg">
-        <div className="max-w-md mx-auto grid grid-cols-3 gap-2">
-          {/* TAB 1: Transaksi (IN, MOVE, OUT) */}
-          <button
-            onClick={() => setActiveTab(1)}
-            className={`flex flex-col items-center justify-center py-1.5 rounded-xl text-xs font-bold transition ${
-              activeTab === 1
-                ? 'text-primary-600 bg-primary-50'
-                : 'text-slate-500 hover:text-slate-800'
-            }`}
-          >
-            <span className="material-symbols-rounded text-xl mb-0.5">apps</span>
-            <span>Transaksi</span>
-          </button>
-
-          {/* TAB 2: Scan OUT Langsung */}
-          <button
-            onClick={() => setActiveTab(2)}
-            className={`flex flex-col items-center justify-center py-1.5 rounded-xl text-xs font-bold transition ${
-              activeTab === 2
-                ? 'text-rose-600 bg-rose-50'
-                : 'text-slate-500 hover:text-slate-800'
-            }`}
-          >
-            <span className="material-symbols-rounded text-xl mb-0.5">output</span>
-            <span>Scan OUT</span>
-          </button>
-
-          {/* TAB 3: Profil & Log Out */}
-          <button
-            onClick={() => setActiveTab(3)}
-            className={`flex flex-col items-center justify-center py-1.5 rounded-xl text-xs font-bold transition ${
-              activeTab === 3
-                ? 'text-slate-900 bg-slate-100'
-                : 'text-slate-500 hover:text-slate-800'
-            }`}
-          >
-            <span className="material-symbols-rounded text-xl mb-0.5">account_circle</span>
-            <span>Profil</span>
-          </button>
         </div>
-      </nav>
+      )}
     </div>
   )
 }
