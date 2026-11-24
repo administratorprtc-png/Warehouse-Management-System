@@ -5,7 +5,7 @@ export interface MdItemLike {
   md_date: string | null
 }
 
-export const EXPIRED_LABEL = 'Item sudah Expired'
+export const EXPIRED_LABEL = 'Expired'
 
 const MMDD_RE = /\b((0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01]))\b/
 

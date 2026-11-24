@@ -207,18 +207,18 @@ export function LocatorPage() {
       setJustAddedId(newItem.id)
       setTimeout(() => setJustAddedId(null), 1200)
 
-      showScanToast('success', `Item ${formatScan(result.value)} Masuk`)
+      showScanToast('success', `Item ${formatScan(result.value)} Added`)
       scanInputRef.current?.focus()
     } catch (err: any) { // eslint-disable-line @typescript-eslint/no-explicit-any
       if (err?.code === '23505') {
         playDuplicateBuzz()
-        showScanToast('duplicate', `Item ${formatScan(result.value)} gagal, sudah di scan`)
+        showScanToast('duplicate', `Item ${formatScan(result.value)} duplicate`)
         // Duplicate unique_id violation
         const existing = await findItemByUniqueId(unique_id)
         setDuplicateBanner({
           uniqueId: unique_id,
           itemName: item_name,
-          existingLocatorCode: existing?.locators?.code ?? 'lain',
+          existingLocatorCode: existing?.locators?.code ?? 'other',
         })
       } else {
         playErrorTone()
@@ -230,7 +230,7 @@ export function LocatorPage() {
           scan: result.value,
           mdDate,
           timestamp: Date.now(),
-          errorMsg: err?.message || 'Gagal terhubung ke server',
+          errorMsg: err?.message || 'Failed to connect to server',
         }
         setPendingQueue((prev) => [pendingItem, ...prev])
       }
@@ -303,7 +303,7 @@ export function LocatorPage() {
         } else {
           remainingQueue.push({
             ...entry,
-            errorMsg: err?.message || 'Gagal mengirim ulang',
+            errorMsg: err?.message || 'Failed to resend',
           })
         }
       }
@@ -345,7 +345,7 @@ export function LocatorPage() {
         setIsCameraActive(false)
         setScanError({
           raw: '',
-          message: 'Kamera tidak dapat diakses. Pastikan izin kamera aktif.',
+          message: 'Camera could not be accessed. Ensure camera permission is granted.',
         })
       }
     }, 50)
@@ -393,14 +393,14 @@ export function LocatorPage() {
     return (
       <div className="flex h-screen flex-col items-center justify-center bg-surface-subtle p-6 text-center">
         <span className="material-symbols-rounded text-4xl text-danger">error</span>
-        <h2 className="mt-2 text-base font-bold text-ink">Terjadi Masalah</h2>
+        <h2 className="mt-2 text-base font-bold text-ink">An Issue Occurred</h2>
         <p className="mt-1 text-xs text-ink-secondary">{error}</p>
         <button
           type="button"
           onClick={() => navigate('/')}
           className="btn-primary mt-4"
         >
-          Kembali ke Beranda
+          Back to Home
         </button>
       </div>
     )
@@ -415,7 +415,7 @@ export function LocatorPage() {
             type="button"
             onClick={() => navigate('/')}
             className="flex h-10 w-10 items-center justify-center rounded-xl border border-border bg-white text-ink hover:bg-surface-muted active:scale-95"
-            title="Kembali ke Beranda"
+            title="Back to Home"
           >
             <span className="material-symbols-rounded text-xl">arrow_back</span>
           </button>
@@ -446,7 +446,7 @@ export function LocatorPage() {
             type="button"
             onClick={() => navigate(`/lokator/${locator.id}/qr`)}
             className="flex h-10 items-center gap-1 px-3 rounded-xl border border-border bg-white text-ink-secondary hover:text-ink active:scale-95 text-xs font-semibold"
-            title="Buka QR Viewer"
+            title="Open QR Viewer"
           >
             <span className="material-symbols-rounded text-base">qr_code</span>
             <span>QR</span>
@@ -460,7 +460,7 @@ export function LocatorPage() {
           <div className="flex items-start justify-between">
             <div className="flex items-center gap-2 text-danger font-bold text-sm">
               <span className="material-symbols-rounded text-xl">warning</span>
-              <span>Sudah di-scan!</span>
+              <span>Already Scanned</span>
             </div>
             <button
               type="button"
@@ -473,7 +473,7 @@ export function LocatorPage() {
           <p className="mt-1 text-xs text-ink">
             Item <strong>{duplicateBanner.itemName}</strong> (
             <span className="font-mono text-[11px] font-semibold">{duplicateBanner.uniqueId}</span>
-            ) sudah terdaftar di lokator{' '}
+            ) is already in locator{' '}
             <strong className="font-mono uppercase text-danger">
               {duplicateBanner.existingLocatorCode}
             </strong>
@@ -488,7 +488,7 @@ export function LocatorPage() {
           <div className="flex items-start justify-between">
             <div className="flex items-center gap-2 text-danger font-bold text-sm">
               <span className="material-symbols-rounded text-xl">error</span>
-              <span>Format Scan Tidak Dikenali</span>
+              <span>Unrecognized Scan Format</span>
             </div>
             <button
               type="button"
@@ -505,7 +505,7 @@ export function LocatorPage() {
             </div>
           )}
           <p className="mt-1 text-[11px] text-ink-muted">
-            Format yang diharapkan: {'{nama_item}.{qty}.{unique_id}'}
+            Expected format: {'{item_name}.{qty}.{unique_id}'}
           </p>
         </div>
       )}
@@ -573,7 +573,7 @@ export function LocatorPage() {
                 cloud_off
               </span>
               <span className="text-xs font-bold text-ink">
-                {pendingQueue.length} item menunggu kirim
+                {pendingQueue.length} items pending sync
               </span>
             </div>
             <button
@@ -582,7 +582,7 @@ export function LocatorPage() {
               className="flex items-center gap-1 rounded-xl bg-warning px-3 py-1.5 text-xs font-semibold text-white active:scale-95 shadow-xs"
             >
               <span className="material-symbols-rounded text-sm">sync</span>
-              Kirim Sekarang
+              Sync Now
             </button>
           </div>
         </section>
@@ -594,7 +594,7 @@ export function LocatorPage() {
           <div className="mb-3 flex items-center justify-between">
             <div>
               <span className="block text-[10px] font-bold uppercase tracking-wider text-ink-muted">
-                Barcode Lokator
+                Locator Barcode
               </span>
               <span className="font-mono text-sm font-bold text-ink">
                 {locator.code}
@@ -612,7 +612,7 @@ export function LocatorPage() {
 
         <div className="flex items-center justify-between pb-2">
           <h2 className="text-xs font-bold uppercase tracking-wider text-ink-secondary">
-            Daftar Item ({items.length})
+            Items ({items.length})
           </h2>
         </div>
 
@@ -621,7 +621,7 @@ export function LocatorPage() {
             <span className="material-symbols-outlined text-3xl text-[#94A3B8]">
               qr_code_scanner
             </span>
-            <h3 className="mt-2 text-sm font-bold text-[#0F172A]">Kosong</h3>
+            <h3 className="mt-2 text-sm font-bold text-[#0F172A]">Empty</h3>
           </div>
         ) : (
           <div className="space-y-2.5">
@@ -657,7 +657,7 @@ export function LocatorPage() {
                       )}
                     </div>
                     <p className="font-mono text-[11px] text-ink-secondary truncate">
-                      {item.unique_id ?? 'Tanpa ID unik'}
+                      {item.unique_id ?? 'No unique ID'}
                     </p>
                     {mdDateValue && (
                       <p className="mt-0.5 font-mono text-[10px] text-ink-muted">
@@ -674,13 +674,13 @@ export function LocatorPage() {
                     )}
                     {item.user_name && (
                       <p className="mt-0.5 truncate text-[10px] text-ink-muted">
-                        Oleh: {item.user_name}
+                        By: {item.user_name}
                         {item.user_nik ? ` · ${item.user_nik}` : ''}
                       </p>
                     )}
                   </div>
 
-                  {/* Right: Qty Display Only (User biasa tidak bisa hapus apapun) */}
+                  {/* Right: Qty Display Only */}
                   <div className="flex items-center gap-2 shrink-0">
                     <span
                       className={`flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-bold border ${
@@ -702,7 +702,7 @@ export function LocatorPage() {
         )}
       </main>
 
-      {/* Fixed Bottom Label QR Button */}
+      {/* Fixed Bottom Action Buttons */}
       <footer className="fixed bottom-0 inset-x-0 z-30 border-t border-border bg-white px-4 py-3 shadow-lg">
         <div className="flex flex-col gap-2">
           <button
@@ -720,7 +720,7 @@ export function LocatorPage() {
             className="btn-secondary w-full"
           >
             <span className="material-symbols-rounded text-lg">edit_note</span>
-            Tambah Item Manual
+            Add Manual Item
           </button>
 
           <button
@@ -734,7 +734,7 @@ export function LocatorPage() {
             className="btn-primary w-full"
           >
             <span className="material-symbols-rounded text-lg">qr_code_2</span>
-            Label QR
+            QR Labels
           </button>
         </div>
       </footer>

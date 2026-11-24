@@ -76,7 +76,7 @@ export function DashboardPage() {
       )
       if (isDuplicate) {
         playDuplicateBuzz()
-        setActionFeedback(`Item ${targetUniqueId} sudah di antrean!`)
+        setActionFeedback(`Item ${targetUniqueId} is already in the queue!`)
         return
       }
 
@@ -84,7 +84,7 @@ export function DashboardPage() {
         const itemRecord = await findItemByUniqueId(targetUniqueId)
         if (!itemRecord) {
           playErrorTone()
-          setActionFeedback(`ID "${targetUniqueId}" tidak ditemukan.`)
+          setActionFeedback(`ID "${targetUniqueId}" not found.`)
           return
         }
 
@@ -107,7 +107,7 @@ export function DashboardPage() {
         setActionFeedback(`${newItem.name} (${newItem.qty} pcs)`)
       } catch (err: any) {
         playErrorTone()
-        setActionFeedback(err.message || 'Gagal memproses item.')
+        setActionFeedback(err.message || 'Failed to process item.')
       }
     },
     [queue, today]
@@ -139,7 +139,7 @@ export function DashboardPage() {
         } catch {
           setIsCameraActive(false)
           playErrorTone()
-          setActionFeedback('Kamera tidak dapat diakses.')
+          setActionFeedback('Camera could not be accessed.')
         }
       }, 50)
     }
@@ -159,16 +159,16 @@ export function DashboardPage() {
         await dispatchItem({
           itemId: item.id,
           qty: item.qty,
-          note: item.isExpired ? 'Keluar (MD Warning)' : 'Keluar normal',
+          note: item.isExpired ? 'Dispatched (MD Warning)' : 'Normal dispatch',
         })
       }
       playSuccessBeep()
       setQueue([])
       setIsSubmitModalOpen(false)
-      setActionFeedback('Pengeluaran berhasil disubmit!')
+      setActionFeedback('Items dispatched successfully!')
     } catch (err: any) {
       playErrorTone()
-      setActionFeedback(err.message || 'Gagal menyimpan ke database.')
+      setActionFeedback(err.message || 'Failed to save to database.')
     } finally {
       setIsSubmitting(false)
     }
@@ -303,13 +303,13 @@ export function DashboardPage() {
         {activeTab === 2 && (
           <div className="flex flex-col gap-4 animate-fadeIn">
             {/* Live Scanned Items Queue */}
-            <section aria-label="Antrean Scan OUT" className="flex flex-col gap-3">
+            <section aria-label="Scan OUT Queue" className="flex flex-col gap-3">
               <div className="flex items-center justify-between px-1">
                 <h2 className="font-bold text-[16px] text-[#0F172A]">
-                  Antrean Scan OUT
+                  Outbound Queue
                 </h2>
                 <span className="px-2.5 py-0.5 rounded-full bg-[#DBEAFE] text-[#1E3A8A] text-[12px] font-semibold tabular-nums">
-                  {queue.length} Item
+                  {queue.length} Items
                 </span>
               </div>
 
@@ -317,7 +317,7 @@ export function DashboardPage() {
                 {queue.length === 0 ? (
                   <div className="bg-white border border-dashed border-[#CBD5E1] rounded-xl p-8 text-center">
                     <p className="text-[14px] font-semibold text-[#475569]">
-                      Antrean kosong
+                      Queue is empty
                     </p>
                   </div>
                 ) : (
@@ -363,7 +363,7 @@ export function DashboardPage() {
 
                       <button
                         type="button"
-                        aria-label={`Hapus ${item.name}`}
+                        aria-label={`Remove ${item.name}`}
                         onClick={() => removeItem(idx)}
                         className={`w-10 h-10 rounded-lg flex items-center justify-center ${item.isExpired ? 'text-[#991B1B]' : 'text-[#475569]'
                           } hover:bg-[#F8FAFC] shrink-0`}
@@ -376,13 +376,13 @@ export function DashboardPage() {
               </div>
             </section>
 
-            {/* Viewfinder Kamera (Pop-up melayang di atas footer seperti IN) */}
+            {/* Viewfinder Kamera */}
             {isCameraActive && (
               <div className="fixed inset-x-4 bottom-32 z-40 max-w-sm mx-auto bg-[#0F172A] rounded-2xl p-3 shadow-2xl border border-white/20 animate-scaleUp">
                 <div className="flex items-center justify-between mb-2">
                   <span className="px-2 py-0.5 rounded bg-white/10 text-white text-[11px] font-semibold flex items-center gap-1.5">
                     <span className="w-2 h-2 rounded-full bg-[#059669] animate-pulse"></span>
-                    Live Kamera
+                    Live Camera
                   </span>
                   <button
                     type="button"
@@ -402,13 +402,13 @@ export function DashboardPage() {
         )}
 
         {/* ============================================================== */}
-        {/* PAGE 3: PROFIL PENGGUNA (CENTERED & FIXED NO-SCROLL)           */}
+        {/* PAGE 3: USER PROFILE                                          */}
         {/* ============================================================== */}
         {activeTab === 3 && (
           <div className="flex flex-col gap-4 w-full animate-fadeIn my-auto">
             {/* Profile Identity Card */}
             <section
-              aria-label="Identitas"
+              aria-label="Identity"
               className="bg-white border border-[#CBD5E1] rounded-xl p-5 flex flex-col items-center text-center gap-3 shadow-xs"
             >
               <div className="w-16 h-16 rounded-full bg-[#1E3A8A] text-white flex items-center justify-center font-bold text-[24px]">
@@ -431,13 +431,13 @@ export function DashboardPage() {
                 >
                   verified_user
                 </span>
-                <span>Disetujui</span>
+                <span>Active</span>
               </div>
             </section>
 
             {/* System Info List */}
             <section
-              aria-label="Sistem"
+              aria-label="System"
               className="bg-white border border-[#CBD5E1] rounded-xl divide-y divide-[#E2E8F0] overflow-hidden shadow-xs"
             >
               <div className="px-4 py-3 flex items-center justify-between gap-3">
@@ -449,7 +449,7 @@ export function DashboardPage() {
                     Cikarang Plant
                   </span>
                 </div>
-                <span className="text-[11px] text-[#475569]">Gudang</span>
+                <span className="text-[11px] text-[#475569]">Facility</span>
               </div>
 
               <div className="px-4 py-3 flex items-center justify-between gap-3">
@@ -471,7 +471,7 @@ export function DashboardPage() {
                   </span>
                   <span className="font-mono text-[11px] text-[#0F172A]">v0.1.0</span>
                 </div>
-                <span className="text-[11px] text-[#475569]">Versi</span>
+                <span className="text-[11px] text-[#475569]">Version</span>
               </div>
             </section>
 
@@ -484,7 +484,7 @@ export function DashboardPage() {
               <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                 logout
               </span>
-              <span>Keluar Akun</span>
+              <span>Sign Out</span>
             </button>
           </div>
         )}
@@ -500,7 +500,7 @@ export function DashboardPage() {
             className="w-full h-11 px-4 bg-[#F8FAFC] border border-[#CBD5E1] text-[#1E3A8A] rounded-xl text-[13px] font-semibold flex items-center justify-center gap-2 active:bg-[#E2E8F0] shadow-2xs"
           >
             <span className="material-symbols-outlined text-[18px]">photo_camera</span>
-            <span>{isCameraActive ? 'Tutup Kamera' : 'Scan QR Code'}</span>
+            <span>{isCameraActive ? 'Close Camera' : 'Scan QR Code'}</span>
           </button>
 
           {/* Tombol Submit Batch jika ada item di antrean */}
@@ -521,7 +521,7 @@ export function DashboardPage() {
 
       {/* ─── Bottom Navigation Bar (Stitch Match) ─── */}
       <nav
-        aria-label="Navigasi Utama"
+        aria-label="Main Navigation"
         className="fixed bottom-0 inset-x-0 bg-white border-t border-[#E2E8F0] z-30 px-2 py-1.5 shrink-0"
       >
         <div className="grid grid-cols-3 gap-1 max-w-lg mx-auto">
@@ -540,7 +540,7 @@ export function DashboardPage() {
             >
               dashboard
             </span>
-            <span className="text-[11px] font-semibold">Transaksi</span>
+            <span className="text-[11px] font-semibold">Transactions</span>
           </button>
 
           {/* Tab 2: Scan OUT */}
@@ -576,7 +576,7 @@ export function DashboardPage() {
             >
               person
             </span>
-            <span className="text-[11px] font-semibold">Profil</span>
+            <span className="text-[11px] font-semibold">Profile</span>
           </button>
         </div>
       </nav>
@@ -590,7 +590,7 @@ export function DashboardPage() {
                 <span className="material-symbols-outlined text-[20px]">cloud_upload</span>
               </div>
               <h3 className="font-bold text-[16px] text-[#0F172A]">
-                Kirim {queue.length} item?
+                Dispatch {queue.length} item{queue.length > 1 ? 's' : ''}?
               </h3>
             </div>
             <div className="flex items-center justify-end gap-2">
@@ -599,7 +599,7 @@ export function DashboardPage() {
                 onClick={() => setIsSubmitModalOpen(false)}
                 className="h-11 px-4 bg-white border border-[#CBD5E1] text-[#0F172A] rounded-lg text-[14px] font-semibold"
               >
-                Batal
+                Cancel
               </button>
               <button
                 type="button"
@@ -607,7 +607,7 @@ export function DashboardPage() {
                 onClick={confirmSubmitOut}
                 className="h-11 px-4 bg-[#1E3A8A] text-white rounded-lg text-[14px] font-semibold disabled:opacity-50"
               >
-                {isSubmitting ? 'Mengirim...' : 'Ya, Submit'}
+                {isSubmitting ? 'Submitting...' : 'Confirm'}
               </button>
             </div>
           </div>
@@ -622,7 +622,7 @@ export function DashboardPage() {
               <div className="w-10 h-10 rounded-full bg-[#FEE2E2] text-[#DC2626] flex items-center justify-center shrink-0">
                 <span className="material-symbols-outlined text-[20px]">logout</span>
               </div>
-              <h3 className="font-bold text-[16px] text-[#0F172A]">Keluar Akun?</h3>
+              <h3 className="font-bold text-[16px] text-[#0F172A]">Sign Out?</h3>
             </div>
             <div className="flex items-center justify-end gap-2">
               <button
@@ -630,7 +630,7 @@ export function DashboardPage() {
                 onClick={() => setIsLogoutModalOpen(false)}
                 className="h-11 px-4 bg-white border border-[#CBD5E1] text-[#0F172A] rounded-lg text-[14px] font-semibold"
               >
-                Batal
+                Cancel
               </button>
               <button
                 type="button"
@@ -640,7 +640,7 @@ export function DashboardPage() {
                 }}
                 className="h-11 px-4 bg-[#DC2626] text-white rounded-lg text-[14px] font-semibold"
               >
-                Ya, Keluar
+                Sign Out
               </button>
             </div>
           </div>

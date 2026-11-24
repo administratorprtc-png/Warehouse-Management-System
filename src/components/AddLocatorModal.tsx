@@ -72,7 +72,7 @@ export function AddLocatorModal({ isOpen, onClose, onSuccess }: Props) {
         console.error(err)
         setIsCameraActive(false)
         playErrorTone()
-        setError('Kamera tidak dapat diakses')
+        setError('Camera could not be accessed')
       }
     }, 80)
   }
@@ -82,7 +82,7 @@ export function AddLocatorModal({ isOpen, onClose, onSuccess }: Props) {
       setCode('')
       setError(null)
       setExistingLocator(null)
-      // Langsung buka kamera saat modal tambah lokator dibuka
+      // Open camera automatically
       startCamera()
     } else {
       stopCamera()
@@ -97,7 +97,7 @@ export function AddLocatorModal({ isOpen, onClose, onSuccess }: Props) {
     const trimmedCode = code.trim()
 
     if (!trimmedCode) {
-      setError('Belum ada hasil scan lokator')
+      setError('Please scan a locator barcode')
       return
     }
 
@@ -124,10 +124,10 @@ export function AddLocatorModal({ isOpen, onClose, onSuccess }: Props) {
         if (found) {
           setExistingLocator(found)
         } else {
-          setError('Lokator dengan kode ini sudah ada')
+          setError('Locator code already exists')
         }
       } else {
-        setError(err?.message || 'Gagal menambahkan lokator')
+        setError(err?.message || 'Failed to add locator')
       }
     } finally {
       setIsLoading(false)
@@ -151,7 +151,7 @@ export function AddLocatorModal({ isOpen, onClose, onSuccess }: Props) {
             <span className="material-symbols-outlined text-[#1E3A8A] text-[24px]">
               photo_camera
             </span>
-            <h2 className="text-base font-bold text-[#0F172A]">Scan Lokator Baru</h2>
+            <h2 className="text-base font-bold text-[#0F172A]">Scan New Locator</h2>
           </div>
           <button
             type="button"
@@ -167,10 +167,10 @@ export function AddLocatorModal({ isOpen, onClose, onSuccess }: Props) {
           <div className="mt-4 rounded-xl bg-[#FEF3C7] p-4 border border-[#D97706]/30 flex flex-col gap-2">
             <div className="flex items-center gap-2 text-[#92400E] font-semibold text-sm">
               <span className="material-symbols-outlined text-[20px]">warning</span>
-              <span>Lokator sudah ada!</span>
+              <span>Locator already exists</span>
             </div>
             <p className="text-xs text-[#0F172A]">
-              Lokator <strong>{existingLocator.code}</strong> sudah terdaftar dalam sistem.
+              Locator <strong>{existingLocator.code}</strong> is already registered.
             </p>
             <button
               type="button"
@@ -181,7 +181,7 @@ export function AddLocatorModal({ isOpen, onClose, onSuccess }: Props) {
               className="mt-1 flex items-center justify-center gap-2 rounded-xl bg-[#1E3A8A] px-4 py-2.5 text-xs font-semibold text-white active:scale-95 shadow-sm"
             >
               <span className="material-symbols-outlined text-[16px]">folder_open</span>
-              Buka Folder
+              Open Folder
             </button>
           </div>
         )}
@@ -210,12 +210,12 @@ export function AddLocatorModal({ isOpen, onClose, onSuccess }: Props) {
           </button>
         </div>
 
-        {/* Hasil Scan Tampil di Sini */}
+        {/* Scanned code result */}
         {code && !isCameraActive && (
           <div className="mt-4 p-4 rounded-xl bg-[#DBEAFE]/40 border border-[#1E3A8A]/30 flex items-center justify-between gap-3">
             <div className="min-w-0">
               <span className="text-[11px] font-semibold text-[#1E3A8A] uppercase">
-                Hasil Scan
+                Scanned Code
               </span>
               <p className="font-mono text-base font-bold text-[#0F172A] truncate">
                 {code}
@@ -226,12 +226,12 @@ export function AddLocatorModal({ isOpen, onClose, onSuccess }: Props) {
               onClick={startCamera}
               className="px-3 py-1.5 rounded-lg bg-white border border-[#CBD5E1] text-[#1E3A8A] text-xs font-semibold shrink-0 hover:bg-[#F8FAFC]"
             >
-              Scan Ulang
+              Scan Again
             </button>
           </div>
         )}
 
-        {/* Action Buttons: Simpan Lokator atau Batal */}
+        {/* Action Buttons */}
         <div className="pt-5 flex items-center gap-3">
           <button
             type="button"
@@ -239,7 +239,7 @@ export function AddLocatorModal({ isOpen, onClose, onSuccess }: Props) {
             disabled={isLoading}
             className="flex-1 h-12 rounded-xl border border-[#CBD5E1] bg-white text-[#475569] font-semibold text-sm hover:bg-[#F8FAFC] active:scale-[0.98] transition-transform"
           >
-            Batal
+            Cancel
           </button>
           <button
             type="button"
@@ -252,12 +252,12 @@ export function AddLocatorModal({ isOpen, onClose, onSuccess }: Props) {
                 <span className="material-symbols-outlined animate-spin text-[18px]">
                   progress_activity
                 </span>
-                Menyimpan...
+                Saving...
               </>
             ) : (
               <>
                 <span className="material-symbols-outlined text-[18px]">check</span>
-                Simpan Lokator
+                Save Locator
               </>
             )}
           </button>

@@ -96,7 +96,7 @@ export function HomePage() {
       return
     }
 
-    setQuickScanError(`Lokator "${trimmed}" tidak ditemukan.`)
+    setQuickScanError(`Locator "${trimmed}" not found.`)
   }
 
   const openQuickScan = async () => {
@@ -127,7 +127,7 @@ export function HomePage() {
         )
       } catch (err) {
         console.error('Quick scanner error:', err)
-        setQuickScanError('Kamera tidak dapat diakses')
+        setQuickScanError('Camera could not be accessed')
       }
     }, 50)
   }
@@ -166,7 +166,7 @@ export function HomePage() {
                     ? 'bg-success-light text-success'
                     : 'bg-danger-light text-danger'
                 }`}
-                title={isOnline ? 'Terhubung ke server' : 'Koneksi terputus'}
+                title={isOnline ? 'Connected to server' : 'Connection lost'}
               >
                 <span
                   className={`h-1.5 w-1.5 rounded-full ${
@@ -187,7 +187,7 @@ export function HomePage() {
           <button
             type="button"
             onClick={() => navigate('/')}
-            title="Kembali ke Dashboard Utama"
+            title="Back to Dashboard"
             className="flex h-10 items-center gap-1 px-3 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 active:scale-95 text-xs font-bold transition shadow-sm"
           >
             <span className="material-symbols-rounded text-lg">arrow_back</span>
@@ -226,7 +226,7 @@ export function HomePage() {
                 handleQuickScan(searchQuery)
               }
             }}
-            placeholder="Cari..."
+            placeholder="Search..."
             className="input-field pl-10 pr-12 font-medium"
           />
           {searchQuery ? (
@@ -241,7 +241,7 @@ export function HomePage() {
           <button
             type="button"
             onClick={openQuickScan}
-            title="Scan QR lokator/item untuk langsung membuka"
+            title="Scan locator or item QR"
             className="absolute right-2 rounded-lg p-2 text-ink-secondary hover:text-primary-600 active:scale-95"
           >
             <span className="material-symbols-rounded text-2xl">qr_code_scanner</span>
@@ -258,7 +258,7 @@ export function HomePage() {
                 <span className="material-symbols-rounded text-primary-600 text-xl">
                   qr_code_scanner
                 </span>
-                <h3 className="text-sm font-bold text-ink">Scan Lokator atau Item</h3>
+                <h3 className="text-sm font-bold text-ink">Scan Locator or Item</h3>
               </div>
               <button
                 type="button"
@@ -280,7 +280,7 @@ export function HomePage() {
             )}
 
             <p className="mt-3 text-[11px] text-ink-muted text-center">
-              Scan barcode/QR lokator atau label item untuk langsung membuka lokator terkait.
+              Scan a locator barcode/QR or item label to open the folder directly.
             </p>
           </div>
         </div>
@@ -290,7 +290,7 @@ export function HomePage() {
       <main className="px-4 pt-4 flex-1">
         <div className="flex items-center justify-between pb-2">
           <h2 className="text-xs font-bold uppercase tracking-wider text-ink-secondary">
-            Daftar Lokator ({filteredLocators.length})
+            Locators ({filteredLocators.length})
           </h2>
         </div>
 
@@ -301,7 +301,7 @@ export function HomePage() {
               progress_activity
             </span>
             <p className="mt-3 text-xs font-semibold text-ink-secondary">
-              Memuat daftar lokator...
+              Loading locators...
             </p>
           </div>
         )}
@@ -318,7 +318,7 @@ export function HomePage() {
               onClick={loadData}
               className="mt-3 inline-flex items-center gap-1 rounded-xl bg-danger px-3 py-1.5 text-xs font-semibold text-white"
             >
-              Coba Lagi
+              Retry
             </button>
           </div>
         )}
@@ -330,7 +330,7 @@ export function HomePage() {
               <span className="material-symbols-rounded text-3xl">folder_off</span>
             </div>
             <h3 className="mt-4 text-sm font-bold text-ink">
-              {searchQuery ? 'Tidak Ditemukan' : 'Kosong'}
+              {searchQuery ? 'Not Found' : 'Empty'}
             </h3>
           </div>
         )}
@@ -404,7 +404,7 @@ export function HomePage() {
                         <span className="material-symbols-rounded text-sm text-ink-muted">
                           inventory_2
                         </span>
-                        {loc.item_count} item
+                        {loc.item_count} items
                       </span>
                       <span className="inline-flex items-center gap-1 font-semibold text-primary-700">
                         <span className="material-symbols-rounded text-sm text-primary-400">
@@ -416,7 +416,7 @@ export function HomePage() {
 
                     {loc.last_item_name && (
                       <span className="text-[11px] text-ink-muted truncate max-w-[140px]">
-                        Terakhir: {loc.last_item_name}
+                        Last: {loc.last_item_name}
                       </span>
                     )}
                   </div>
@@ -435,7 +435,7 @@ export function HomePage() {
           className="flex h-14 items-center gap-2 rounded-2xl bg-primary-600 px-5 text-sm font-bold text-white shadow-fab transition-transform active:scale-95"
         >
           <span className="material-symbols-rounded text-2xl">add</span>
-          <span>Tambah Lokator</span>
+          <span>Add Locator</span>
         </button>
       </div>
 
