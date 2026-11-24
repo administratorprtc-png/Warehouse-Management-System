@@ -1,14 +1,26 @@
 /**
- * Audio feedback generator using Web Audio API.
- * Synthesizes clear audio tones for warehouse scanning without external audio files.
+ * Audio feedback generator using custom MP3 file with Web Audio API fallback.
  */
+
+// Cache instance Audio agar responsif dan instan tanpa delay loading
+let scannerAudio: HTMLAudioElement | null = null
+
+function getScannerAudio(): HTMLAudioElement {
+  if (!scannerAudio) {
+    scannerAudio = new Audio('/scanner-sound.mp3')
+    scannerAudio.preload = 'auto'
+  }
+  return scannerAudio
+}
 
 let audioCtx: AudioContext | null = null
 
 function getAudioContext(): AudioContext | null {
   try {
     if (!audioCtx) {
-      const AudioContextClass = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
+      const AudioContextClass =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
       if (AudioContextClass) {
         audioCtx = new AudioContextClass()
       }
@@ -22,8 +34,27 @@ function getAudioContext(): AudioContext | null {
   }
 }
 
-/** Clear high-pitch success beep (warehouse scanner confirmation) */
+/**
+ * Mainkan suara scanner fisik dari file Scanner Sound.mp3.
+ * Jika browser memblokir atau file belum siap, fallback ke synthesized Web Audio beep.
+ */
 export function playSuccessBeep() {
+  try {
+    const audio = getScannerAudio()
+    audio.currentTime = 0
+    const playPromise = audio.play()
+    if (playPromise !== undefined) {
+      playPromise.catch(() => {
+        // Fallback jika diblokir policy autoplay browser sebelum ada klik
+        playSynthesizedSuccessBeep()
+      })
+    }
+  } catch {
+    playSynthesizedSuccessBeep()
+  }
+}
+
+function playSynthesizedSuccessBeep() {
   const ctx = getAudioContext()
   if (!ctx) return
 
@@ -44,7 +75,7 @@ export function playSuccessBeep() {
     osc.start(ctx.currentTime)
     osc.stop(ctx.currentTime + 0.09)
   } catch {
-    // Ignore audio errors on un-interacted screens
+    // Ignore error
   }
 }
 
