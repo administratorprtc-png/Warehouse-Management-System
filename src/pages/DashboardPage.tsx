@@ -36,22 +36,13 @@ export function DashboardPage() {
   // ─── STATE SCAN OUT ───────────────────────────────────────────────
   const [queue, setQueue] = useState<ScannedOutItem[]>([])
   const [isCameraActive, setIsCameraActive] = useState(false)
-  const [scanInput, setScanInput] = useState('')
   const [isSubmitModalOpen, setIsSubmitModalOpen] = useState(false)
   const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [actionFeedback, setActionFeedback] = useState<string | null>(null)
 
-  const scanInputRef = useRef<HTMLInputElement>(null)
   const html5QrCodeRef = useRef<Html5Qrcode | null>(null)
   const scannerContainerId = 'stitch-camera-viewfinder'
-
-  // Auto-focus input on tab 2
-  useEffect(() => {
-    if (activeTab === 2) {
-      scanInputRef.current?.focus()
-    }
-  }, [activeTab, isCameraActive])
 
   // Stop camera on unmount or tab switch
   useEffect(() => {
@@ -159,14 +150,6 @@ export function DashboardPage() {
     setQueue((prev) => prev.filter((_, i) => i !== index))
   }
 
-  // Handle Form submit
-  const handleInputSubmit = (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!scanInput.trim()) return
-    processScanCode(scanInput)
-    setScanInput('')
-  }
-
   // Batch submit to database
   const confirmSubmitOut = async () => {
     if (queue.length === 0) return
@@ -228,37 +211,6 @@ export function DashboardPage() {
             />
           </div>
         </div>
-
-        {/* Input Barcode Khusus Saat Tab 2 (Scan OUT) Aktif */}
-        {activeTab === 2 && (
-          <div className="mt-3 pt-3 border-t border-[#E2E8F0]">
-            <form onSubmit={handleInputSubmit} className="flex items-center gap-2">
-              <div className="relative flex-1">
-                <span
-                  className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-[20px] text-[#1E3A8A] pointer-events-none"
-                  aria-hidden="true"
-                >
-                  barcode_scanner
-                </span>
-                <input
-                  ref={scanInputRef}
-                  type="text"
-                  autoFocus
-                  value={scanInput}
-                  onChange={(e) => setScanInput(e.target.value)}
-                  placeholder="Scan ID item..."
-                  className="w-full h-11 pl-10 pr-3 py-2 bg-white border-2 border-[#1E3A8A] rounded-lg text-[14px] text-[#0F172A] placeholder:text-[#475569] focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]/20"
-                />
-              </div>
-              <button
-                type="submit"
-                className="h-11 px-5 bg-[#1E3A8A] text-white rounded-lg text-[14px] font-semibold active:scale-[0.98] transition-transform shrink-0"
-              >
-                Scan
-              </button>
-            </form>
-          </div>
-        )}
       </header>
 
       {/* ─── Feedback Pill ─── */}
@@ -283,24 +235,6 @@ export function DashboardPage() {
         {/* ============================================================== */}
         {activeTab === 1 && (
           <div className="flex flex-col gap-4 w-full animate-fadeIn my-auto">
-            {/* Operator Identity Strip (Tanpa Keterangan Shift) */}
-            <section
-              aria-label="Operator"
-              className="bg-white border border-[#CBD5E1] rounded-xl p-4 flex items-center justify-between gap-3 shadow-xs"
-            >
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-10 h-10 rounded-full bg-[#DBEAFE] text-[#1E3A8A] flex items-center justify-center font-bold text-[16px] shrink-0">
-                  {initials}
-                </div>
-                <h2 className="font-bold text-[18px] text-[#0F172A] truncate">
-                  {user?.name || 'Dani'}
-                </h2>
-              </div>
-              <span className="px-2.5 py-1 rounded-full bg-[#F8FAFC] border border-[#CBD5E1] font-mono text-[11px] text-[#475569]">
-                {user?.nik || 'MG057'}
-              </span>
-            </section>
-
             {/* 3 Clean Tactile Transaction Cards (Centered) */}
             <section aria-label="Transaksi" className="flex flex-col gap-3.5">
               {/* 1. IN — Barang Masuk */}
