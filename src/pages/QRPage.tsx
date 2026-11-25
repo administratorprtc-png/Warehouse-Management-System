@@ -188,114 +188,110 @@ export function QRPage() {
 
   return (
     <div
-      className="flex h-screen select-none flex-col overflow-hidden bg-white"
+      className="flex min-h-screen select-none flex-col bg-[#F8FAFC]"
       style={{
         touchAction: 'pan-y',
         overscrollBehavior: 'contain',
         WebkitTouchCallout: 'none',
       }}
     >
-      <header className="z-30 flex shrink-0 items-center gap-3 border-b border-border bg-white px-4 py-3 shadow-xs">
-        <button
-          type="button"
-          onClick={handleBack}
-          className="flex h-10 w-10 items-center justify-center rounded-xl border border-border bg-white text-ink active:scale-95"
-          title="Kembali ke daftar item"
-        >
-          <span className="material-symbols-rounded text-xl">arrow_back</span>
-        </button>
-        <div>
-          <h1 className="text-base font-bold text-ink">Label QR</h1>
-          <p className="text-xs text-ink-secondary">
-            Lokator:{' '}
-            <span className="font-mono font-bold text-primary-700">
-              {locatorCode}
+      {/* Top App Bar */}
+      <header className="sticky top-0 z-30 border-b border-[#E2E8F0] bg-white px-3 py-3">
+        <div className="mx-auto flex w-full max-w-md items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={handleBack}
+              aria-label="Kembali"
+              title="Kembali ke daftar item"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[#0F172A] active:bg-[#F8FAFC]"
+            >
+              <span className="material-symbols-rounded text-xl">arrow_back</span>
+            </button>
+            <div className="min-w-0">
+              <h1 className="truncate text-base font-semibold text-[#0F172A]">
+                Label QR
+              </h1>
+              <p className="truncate font-mono text-[11px] font-medium text-[#1E3A8A]">
+                Lokator: {locatorCode}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2">
+            <span className="rounded-full bg-[#DBEAFE] px-2.5 py-1 font-mono text-[11px] font-semibold tabular-nums text-[#1E3A8A] whitespace-nowrap">
+              {activeIndex + 1} / {items.length}
             </span>
-          </p>
+            <ProfileButton />
+          </div>
         </div>
-        <span className="ml-auto font-mono text-sm font-bold text-primary-700">
-          {activeIndex + 1}/{items.length}
-        </span>
-        <ProfileButton />
       </header>
 
-      <div className="shrink-0 border-b border-border bg-white px-4 pt-3 pb-2">
-        <div className="card mx-auto max-w-md border border-border p-4">
-          <div className="mb-3 flex items-center justify-between">
-            <div>
-              <span className="block text-[10px] font-bold uppercase tracking-wider text-ink-muted">
-                Locator Barcode
-              </span>
-              <span className="font-mono text-sm font-bold text-ink">
-                {locatorCode}
-              </span>
-            </div>
-            <span className="material-symbols-rounded text-lg text-primary-600">
-              barcode
+      {/* Main Content */}
+      <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-3.5 px-4 py-3.5">
+        {/* Compact Locator Barcode Card (fixed above QR gallery) */}
+        <section
+          aria-label="Barcode Lokator"
+          className="flex shrink-0 flex-col items-center gap-2 rounded-xl border border-[#CBD5E1] bg-white px-4 py-3"
+        >
+          <div className="flex w-full items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#475569]">
+              Locator Barcode
+            </span>
+            <span className="font-mono text-sm font-semibold text-[#1E3A8A]">
+              {locatorCode}
             </span>
           </div>
 
-          <div className="flex justify-center overflow-hidden rounded-xl bg-white p-2">
-            <LinearBarcode value={locatorCode} />
+          <div className="flex w-full justify-center overflow-hidden">
+            <LinearBarcode
+              value={locatorCode}
+              height={52}
+              displayValue={false}
+              margin={2}
+              className="h-14 w-64 max-w-full"
+            />
           </div>
-        </div>
-      </div>
+        </section>
 
-      <div
-        ref={scrollerRef}
-        onTouchStart={handleTouchStart}
-        onTouchEnd={handleTouchEnd}
-        onScroll={handleScroll}
-        className="flex flex-1 snap-x snap-mandatory overflow-x-auto"
-      >
-        {items.map((item) => {
-          const expired = isExpired(item, today)
-          const manual = isManualItem(item)
-          const scanUniqueId = manual ? null : item.unique_id
-          const mdDateValue = getMdDate(item, today)
+        {/* Swipeable Item QR Code Carousel */}
+        <div
+          ref={scrollerRef}
+          onTouchStart={handleTouchStart}
+          onTouchEnd={handleTouchEnd}
+          onScroll={handleScroll}
+          className="flex w-full snap-x snap-mandatory overflow-x-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]"
+        >
+          {items.map((item) => {
+            const expired = isExpired(item, today)
+            const manual = isManualItem(item)
+            const scanUniqueId = manual ? null : item.unique_id
+            const mdDateValue = getMdDate(item, today)
 
-          return (
-            <section
-              key={item.id}
-              className="flex h-full w-full shrink-0 snap-start flex-col items-center justify-center overflow-y-auto px-4 py-4"
-            >
-              <div
-                className={`w-full max-w-md rounded-3xl border p-5 shadow-card ${
-                  expired ? '!bg-red-50 !border-red-300' : 'border-border bg-white'
-                }`}
+            return (
+              <section
+                key={item.id}
+                aria-label="QR Code Item"
+                className="w-full shrink-0 snap-start"
               >
-                <div className="flex items-start justify-between pb-2">
-                  <div>
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-ink-muted">
-                      LOKATOR
-                    </span>
-                    <span className="font-mono text-sm font-bold text-primary-700">
-                      {locatorCode}
-                    </span>
-                  </div>
-                  <div
-                    className={`flex h-6 w-6 items-center justify-center rounded-full text-white shadow-xs ${
-                      expired ? 'bg-red-600' : 'bg-primary-600'
-                    }`}
-                  >
-                    <span className="material-symbols-rounded text-base font-bold">
-                      {expired ? 'event_busy' : 'check'}
-                    </span>
-                  </div>
-                </div>
+                <div
+                  className={`flex flex-col items-center gap-3.5 rounded-xl border p-4 ${
+                    expired
+                      ? 'border-red-300 bg-red-50'
+                      : 'border-[#CBD5E1] bg-white'
+                  }`}
+                >
+                  {expired && (
+                    <div className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-red-200 bg-red-100 px-3 py-1.5 text-xs font-bold text-red-700">
+                      <span className="material-symbols-rounded text-base">
+                        warning
+                      </span>
+                      {EXPIRED_LABEL}
+                    </div>
+                  )}
 
-                {expired && (
-                  <div className="mb-2 flex items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-red-100 px-3 py-2 text-xs font-bold text-red-700">
-                    <span className="material-symbols-rounded text-base">
-                      warning
-                    </span>
-                    {EXPIRED_LABEL}
-                  </div>
-                )}
-
-                <div className="flex items-center justify-center py-2">
                   {scanUniqueId ? (
-                    <div className="mx-auto aspect-square w-[82vw] max-w-[320px] rounded-xl bg-white p-2">
+                    <div className="flex aspect-square w-52 items-center justify-center rounded-lg bg-white p-1.5 sm:w-56">
                       <CrispQRCode
                         payload={formatScan({
                           item_name: item.item_name,
@@ -306,62 +302,79 @@ export function QRPage() {
                       />
                     </div>
                   ) : (
-                    <div className="mx-auto flex aspect-square w-[82vw] max-w-[320px] flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-300 bg-white p-6 text-center">
+                    <div className="flex aspect-square w-52 flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-300 bg-white p-4 text-center sm:w-56">
                       <span className="material-symbols-rounded text-4xl text-slate-300">
                         qr_code_2
                       </span>
-                      <p className="mt-2 text-sm font-bold text-ink">Tanpa QR Scan</p>
-                      <p className="mt-1 text-[11px] text-ink-secondary">
+                      <p className="mt-2 text-sm font-bold text-[#0F172A]">
+                        Tanpa QR Scan
+                      </p>
+                      <p className="mt-1 text-[11px] text-[#475569]">
                         Item manual tidak memiliki ID unik.
                       </p>
                     </div>
                   )}
-                </div>
 
-                <div className="mt-2 text-center">
-                  <h2
-                    className={`text-base font-bold tracking-tight ${
-                      expired ? 'text-red-800' : 'text-ink'
-                    }`}
-                  >
-                    {item.item_name}
-                  </h2>
-                  <p className="mt-0.5 font-mono text-xs tracking-wide text-ink-secondary">
-                    {item.unique_id ?? 'Tanpa ID unik'}
-                  </p>
-                  {manual && (
-                    <span className="mt-1 inline-block rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-bold text-slate-700">
-                      Manual
+                  {/* Item Label, Code & Qty Pill */}
+                  <div className="flex w-full items-center justify-between gap-2 border-t border-[#E2E8F0] pt-3">
+                    <div className="min-w-0">
+                      <h2
+                        className={`truncate text-lg font-semibold leading-tight ${
+                          expired ? 'text-red-800' : 'text-[#0F172A]'
+                        }`}
+                      >
+                        {item.item_name}
+                      </h2>
+                      <p className="truncate font-mono text-[11px] font-medium text-[#475569]">
+                        {item.unique_id ?? 'Tanpa ID unik'}
+                      </p>
+                      {(manual || mdDateValue) && (
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                          {manual && (
+                            <span className="inline-block rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-bold text-slate-700">
+                              Manual
+                            </span>
+                          )}
+                          {mdDateValue && (
+                            <span className="font-mono text-[10px] font-medium text-[#475569]">
+                              MD: {formatMdDate(mdDateValue)}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                    <span className="shrink-0 whitespace-nowrap rounded-full bg-[#DBEAFE] px-2.5 py-1 font-mono text-[11px] font-semibold tabular-nums text-[#1E3A8A]">
+                      {item.qty.toLocaleString('id-ID')} pcs
                     </span>
-                  )}
-                  {mdDateValue && (
-                    <p className="mt-1 font-mono text-[11px] text-ink-muted">
-                      MD: {formatMdDate(mdDateValue)}
-                    </p>
-                  )}
+                  </div>
                 </div>
+              </section>
+            )
+          })}
+        </div>
 
-                <div className="my-4 border-t-2 border-dotted border-border" />
-
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-bold uppercase tracking-wider text-ink-secondary">
-                    QTY
-                  </span>
-                  <span className="font-mono text-sm font-bold text-ink">
-                    {item.qty.toLocaleString('id-ID')} pcs
-                  </span>
-                </div>
-              </div>
-            </section>
-          )
-        })}
-      </div>
-
-      <footer className="shrink-0 px-4 py-3 text-center">
-        <span className="text-xs font-medium text-ink-muted">
-          Geser ke samping untuk QR berikutnya
-        </span>
-      </footer>
+        {/* Subtle Swipe Indicator */}
+        <div className="flex flex-col items-center gap-2 pt-1">
+          {items.length > 1 && (
+            <div className="flex items-center gap-2" aria-label="Indikator halaman">
+              {items.map((item, idx) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => goTo(idx)}
+                  aria-label={`QR ${idx + 1}`}
+                  className={`h-2.5 w-2.5 rounded-full transition-colors ${
+                    idx === activeIndex ? 'bg-[#1E3A8A]' : 'bg-[#CBD5E1]'
+                  }`}
+                />
+              ))}
+            </div>
+          )}
+          <p className="text-xs text-[#475569]">
+            Geser ke samping untuk QR berikutnya
+          </p>
+        </div>
+      </main>
     </div>
   )
 }

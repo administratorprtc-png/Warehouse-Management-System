@@ -3,9 +3,19 @@ import JsBarcode from 'jsbarcode'
 
 interface LinearBarcodeProps {
   value: string
+  height?: number
+  displayValue?: boolean
+  margin?: number
+  className?: string
 }
 
-export function LinearBarcode({ value }: LinearBarcodeProps) {
+export function LinearBarcode({
+  value,
+  height = 80,
+  displayValue = true,
+  margin = 10,
+  className = 'block max-w-full',
+}: LinearBarcodeProps) {
   const svgRef = useRef<SVGSVGElement>(null)
 
   useEffect(() => {
@@ -16,24 +26,24 @@ export function LinearBarcode({ value }: LinearBarcodeProps) {
     JsBarcode(svg, value, {
       format: 'CODE128',
       width: 2,
-      height: 80,
-      displayValue: true,
+      height,
+      displayValue,
       font: 'monospace',
       fontSize: 14,
       textMargin: 8,
       lineColor: '#000000',
       background: '#FFFFFF',
-      margin: 10,
+      margin,
     })
     svg.setAttribute('shape-rendering', 'crispEdges')
-  }, [value])
+  }, [value, height, displayValue, margin])
 
   return (
     <svg
       ref={svgRef}
       role="img"
       aria-label={`Barcode lokator ${value}`}
-      className="block max-w-full"
+      className={className}
       style={{
         background: '#FFFFFF',
         userSelect: 'none',
