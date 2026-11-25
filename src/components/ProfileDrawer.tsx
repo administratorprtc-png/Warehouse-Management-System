@@ -74,7 +74,7 @@ export function ProfileDrawerProvider({ children }: { children: ReactNode }) {
         <div className="fixed inset-0 z-[60]" role="dialog" aria-modal="true">
           <button
             type="button"
-            aria-label="Tutup profil"
+            aria-label="Close profile"
             onClick={closeDrawer}
             className="absolute inset-0 bg-black/40"
           />

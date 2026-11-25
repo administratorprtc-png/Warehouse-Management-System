@@ -184,7 +184,7 @@ export function DashboardPage() {
         showScanToast('success', `Item ${newItem.name} (${newItem.qty} pcs)`)
       } catch (err: any) {
         playErrorTone()
-        showScanToast('error', err?.message || 'Gagal memproses item.')
+        showScanToast('error', err?.message || 'Failed to process item.')
       } finally {
         isProcessingRef.current = false
         scanInputRef.current?.focus()
@@ -270,10 +270,10 @@ export function DashboardPage() {
       playSuccessBeep()
       setQueue([])
       setIsSubmitModalOpen(false)
-      showScanToast('success', 'Semua item berhasil di-dispatch!')
+      showScanToast('success', 'All items dispatched successfully!')
     } catch (err: any) {
       playErrorTone()
-      showScanToast('error', err?.message || 'Gagal menyimpan ke database.')
+      showScanToast('error', err?.message || 'Failed to save to database.')
     } finally {
       setIsSubmitting(false)
     }

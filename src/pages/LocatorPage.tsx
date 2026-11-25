@@ -125,13 +125,13 @@ export function LocatorPage() {
         getItemsByLocator(id),
       ])
       if (!locData) {
-        setError('Lokator tidak ditemukan')
+        setError('Locator not found')
         return
       }
       setLocator(locData)
       setItems(itemsData)
     } catch (err: any) { // eslint-disable-line @typescript-eslint/no-explicit-any
-      setError(err?.message || 'Gagal memuat data')
+      setError(err?.message || 'Failed to load data')
     } finally {
       setIsLoading(false)
     }
@@ -253,7 +253,7 @@ export function LocatorPage() {
       setItems((prev) => [newItem, ...prev])
       setJustAddedId(newItem.id)
       setTimeout(() => setJustAddedId(null), 1200)
-      showScanToast('success', `Item manual ${input.itemName} masuk`)
+      showScanToast('success', `Manual item ${input.itemName} added`)
     } catch (err: any) { // eslint-disable-line @typescript-eslint/no-explicit-any
       if (err?.code === '23505') return
       playErrorTone()
@@ -265,10 +265,10 @@ export function LocatorPage() {
         qty: input.qty,
         mdDate: input.mdDate,
         timestamp: Date.now(),
-        errorMsg: err?.message || 'Gagal terhubung ke server',
+        errorMsg: err?.message || 'Failed to connect to server',
       }
       setPendingQueue((prev) => [pendingItem, ...prev])
-      showScanToast('duplicate', 'Item manual disimpan di antrean, menunggu kirim')
+      showScanToast('duplicate', 'Manual item saved to queue, pending sync')
     }
   }
 

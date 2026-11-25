@@ -37,12 +37,12 @@ export function AddManualItemModal({ isOpen, onClose, onSubmit }: Props) {
     const parsedQty = Number(qty)
 
     if (!trimmedName) {
-      setError('Part number / nama item wajib diisi')
+      setError('Part number / item name is required')
       nameInputRef.current?.focus()
       return
     }
     if (!Number.isInteger(parsedQty) || parsedQty < 0) {
-      setError('Quantity harus berupa bilangan bulat 0 atau lebih')
+      setError('Quantity must be a non-negative integer')
       return
     }
 
@@ -52,7 +52,7 @@ export function AddManualItemModal({ isOpen, onClose, onSubmit }: Props) {
       await onSubmit({ itemName: trimmedName, qty: parsedQty, mdDate: mdDate || null })
       onClose()
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Gagal menyimpan item manual')
+      setError(err instanceof Error ? err.message : 'Failed to save manual item')
     } finally {
       setIsLoading(false)
     }
@@ -66,7 +66,7 @@ export function AddManualItemModal({ isOpen, onClose, onSubmit }: Props) {
         className="w-full max-w-lg rounded-t-3xl bg-white p-6 shadow-bottom-sheet animate-slide-up"
         role="dialog"
         aria-modal="true"
-        aria-label="Tambah Item Manual"
+        aria-label="Add Manual Item"
       >
         <div className="mx-auto h-1.5 w-12 rounded-full bg-border-strong mb-4" />
 
@@ -75,7 +75,7 @@ export function AddManualItemModal({ isOpen, onClose, onSubmit }: Props) {
             <span className="material-symbols-rounded text-primary-600 text-2xl">
               edit_note
             </span>
-            <h2 className="text-lg font-bold text-ink">Tambah Item Manual</h2>
+            <h2 className="text-lg font-bold text-ink">Add Manual Item</h2>
           </div>
           <button
             type="button"
@@ -90,8 +90,7 @@ export function AddManualItemModal({ isOpen, onClose, onSubmit }: Props) {
         <div className="mt-3 rounded-xl bg-primary-50 px-3 py-2 text-[11px] font-medium text-primary-700 border border-primary-100 flex items-start gap-1.5">
           <span className="material-symbols-rounded text-base">info</span>
           <span>
-            Item manual tidak memiliki unique ID. Item yang sudah kedaluwarsa akan
-            ditandai merah otomatis.
+            Manual items have no unique ID. Items past their expiry date will be highlighted red automatically.
           </span>
         </div>
 
@@ -105,14 +104,14 @@ export function AddManualItemModal({ isOpen, onClose, onSubmit }: Props) {
         <form onSubmit={handleSubmit} className="mt-4 space-y-4">
           <div>
             <label className="block text-xs font-semibold text-ink uppercase tracking-wider mb-1.5">
-              Part Number / Nama Item <span className="text-danger">*</span>
+              Part Number / Item Name <span className="text-danger">*</span>
             </label>
             <input
               ref={nameInputRef}
               type="text"
               value={itemName}
               onChange={(e) => setItemName(e.target.value)}
-              placeholder="Contoh: JJN62-4B10 1103"
+              placeholder="Example: JJN62-4B10 1103"
               className="input-field font-mono font-semibold"
               disabled={isLoading}
             />
@@ -120,7 +119,7 @@ export function AddManualItemModal({ isOpen, onClose, onSubmit }: Props) {
 
           <div>
             <label className="block text-xs font-semibold text-ink uppercase tracking-wider mb-1.5">
-              MD / Tanggal Expired
+              MD / Expiry Date
             </label>
             <input
               type="date"
@@ -154,7 +153,7 @@ export function AddManualItemModal({ isOpen, onClose, onSubmit }: Props) {
               disabled={isLoading}
               className="btn-secondary flex-1"
             >
-              Batal
+              Cancel
             </button>
             <button type="submit" disabled={isLoading} className="btn-primary flex-1">
               {isLoading ? (
@@ -162,12 +161,12 @@ export function AddManualItemModal({ isOpen, onClose, onSubmit }: Props) {
                   <span className="material-symbols-rounded animate-spin text-base">
                     progress_activity
                   </span>
-                  Menyimpan...
+                  Saving...
                 </>
               ) : (
                 <>
                   <span className="material-symbols-rounded text-base">check</span>
-                  Simpan Item
+                  Save Item
                 </>
               )}
             </button>

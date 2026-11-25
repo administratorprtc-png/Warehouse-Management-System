@@ -365,7 +365,7 @@ export function mapExportRow(
     Time: formatExportTime(row.created_at),
     Keterangan: row.keterangan ?? '',
     MD: mdToken ?? '',
-    Status: expired ? EXPIRED_LABEL : 'Aman',
+    Status: expired ? EXPIRED_LABEL : 'Safe',
     NIK: row.user_nik ?? '',
     'Nama User': row.user_name ?? '',
   }

@@ -50,13 +50,13 @@ export function QRPage() {
         ])
         if (!isCurrent) return
         if (!locator) {
-          setError('Lokator tidak ditemukan')
+          setError('Locator not found')
           return
         }
         setLocatorCode(locator.code)
         setItems(list)
       } catch (err: any) { // eslint-disable-line @typescript-eslint/no-explicit-any
-        if (isCurrent) setError(err?.message || 'Gagal memuat QR')
+        if (isCurrent) setError(err?.message || 'Failed to load QR')
       } finally {
         if (isCurrent) setIsLoading(false)
       }
@@ -177,10 +177,10 @@ export function QRPage() {
           qr_code_2
         </span>
         <h2 className="mt-2 text-sm font-bold text-ink">
-          {error || 'Belum Ada Item untuk Dibuatkan QR'}
+          {error || 'No Items Available for QR Labels'}
         </h2>
         <button type="button" onClick={handleBack} className="btn-primary mt-4">
-          Kembali
+          Back
         </button>
       </div>
     )
@@ -202,8 +202,8 @@ export function QRPage() {
             <button
               type="button"
               onClick={handleBack}
-              aria-label="Kembali"
-              title="Kembali ke daftar item"
+              aria-label="Back"
+              title="Back to item list"
               className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[#0F172A] active:bg-[#F8FAFC]"
             >
               <span className="material-symbols-rounded text-xl">arrow_back</span>
@@ -213,7 +213,7 @@ export function QRPage() {
                 Label QR
               </h1>
               <p className="truncate font-mono text-[11px] font-medium text-[#1E3A8A]">
-                Lokator: {locatorCode}
+                Locator: {locatorCode}
               </p>
             </div>
           </div>
@@ -306,10 +306,10 @@ export function QRPage() {
                         qr_code_2
                       </span>
                       <p className="mt-2 text-sm font-bold text-[#0F172A]">
-                        Tanpa QR Scan
+                        No QR Scan
                       </p>
                       <p className="mt-1 text-[11px] text-[#475569]">
-                        Item manual tidak memiliki ID unik.
+                        Manual item has no unique ID.
                       </p>
                     </div>
                   )}
@@ -324,7 +324,7 @@ export function QRPage() {
                         {item.item_name}
                       </h2>
                       <p className="truncate font-mono text-[11px] font-medium text-[#475569]">
-                        {item.unique_id ?? 'Tanpa ID unik'}
+                        {item.unique_id ?? 'No unique ID'}
                       </p>
                       {(manual || mdDateValue) && (
                         <div className="mt-1 flex flex-wrap items-center gap-1.5">
@@ -342,7 +342,7 @@ export function QRPage() {
                       )}
                     </div>
                     <span className="shrink-0 whitespace-nowrap rounded-full bg-[#DBEAFE] px-2.5 py-1 font-mono text-[11px] font-semibold tabular-nums text-[#1E3A8A]">
-                      {item.qty.toLocaleString('id-ID')} pcs
+                      {item.qty.toLocaleString('en-US')} pcs
                     </span>
                   </div>
                 </div>
@@ -354,7 +354,7 @@ export function QRPage() {
         {/* Subtle Swipe Indicator */}
         <div className="flex flex-col items-center gap-2 pt-1">
           {items.length > 1 && (
-            <div className="flex items-center gap-2" aria-label="Indikator halaman">
+            <div className="flex items-center gap-2" aria-label="Page indicator">
               {items.map((item, idx) => (
                 <button
                   key={item.id}
@@ -368,7 +368,7 @@ export function QRPage() {
             </div>
           )}
           <p className="text-xs text-[#475569]">
-            Geser ke samping untuk QR berikutnya
+            Swipe to see next QR
           </p>
         </div>
       </main>

@@ -323,11 +323,11 @@ export function AdminPage() {
               <div className="flex items-center gap-2.5">
                 <h2 className="text-xl font-bold text-slate-900 tracking-tight">Admin Database</h2>
                 <span className="px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 text-xs font-semibold">
-                  Gudang Utama
+                  Main Warehouse
                 </span>
               </div>
               <p className="text-xs text-slate-500 mt-0.5 font-medium">
-                Kelola seluruh lokator, verifikasi item terscan, dan ekspor laporan
+                Manage all locators, verify scanned items, and export reports
               </p>
             </div>
 
@@ -342,12 +342,12 @@ export function AdminPage() {
                   type="search"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Cari lokator, nama item, atau ID unik..."
+                  placeholder="Search locator, item name, or unique ID..."
                   className="w-full min-h-[44px] pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white transition"
                 />
               </div>
 
-              {/* Unduh Excel (.xlsx) button */}
+              {/* Download Excel (.xlsx) button */}
               <button
                 type="button"
                 onClick={handleExportExcel}
@@ -355,7 +355,7 @@ export function AdminPage() {
                 className="min-h-[44px] px-5 bg-[#1E3A8A] text-white rounded-xl text-sm font-semibold flex items-center gap-2 hover:bg-blue-800 active:scale-95 transition shadow-sm shrink-0 disabled:opacity-50"
               >
                 <span className="material-symbols-outlined text-lg">table_view</span>
-                <span>{isExporting ? 'Mengunduh...' : 'Unduh Excel (.xlsx)'}</span>
+                <span>{isExporting ? 'Downloading...' : 'Download Excel (.xlsx)'}</span>
               </button>
             </div>
           </div>
@@ -379,7 +379,7 @@ export function AdminPage() {
               <button
                 type="button"
                 onClick={hideToast}
-                aria-label="Tutup notifikasi"
+                aria-label="Close notification"
                 className="w-8 h-8 rounded-lg flex items-center justify-center text-emerald-700 hover:bg-emerald-100 transition"
               >
                 <span className="material-symbols-outlined text-lg">close</span>
@@ -390,11 +390,11 @@ export function AdminPage() {
           {/* ─────────────────────────────────────────────────────────── */}
           {/* SUMMARY METRICS STRIP (5 Dedicated Cards)                   */}
           {/* ─────────────────────────────────────────────────────────── */}
-          <section aria-label="Ringkasan Gudang" className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
-            {/* Total Lokator */}
+          <section aria-label="Warehouse Summary" className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+            {/* Total Locator */}
             <div className="bg-white border border-slate-200 rounded-2xl p-4 flex items-center justify-between gap-3 shadow-xs">
               <div className="min-w-0">
-                <p className="text-xs font-semibold text-slate-500">Total Lokator</p>
+                <p className="text-xs font-semibold text-slate-500">Total Locators</p>
                 <p className="text-2xl font-bold text-[#1E3A8A] font-mono mt-1">
                   {statsSummary.totalLocators}
                 </p>
@@ -407,7 +407,7 @@ export function AdminPage() {
             {/* Total Item */}
             <div className="bg-white border border-slate-200 rounded-2xl p-4 flex items-center justify-between gap-3 shadow-xs">
               <div className="min-w-0">
-                <p className="text-xs font-semibold text-slate-500">Total Jenis Item</p>
+                <p className="text-xs font-semibold text-slate-500">Total Item Types</p>
                 <p className="text-2xl font-bold text-slate-900 font-mono mt-1">
                   {statsSummary.totalItems}
                 </p>
@@ -417,10 +417,10 @@ export function AdminPage() {
               </div>
             </div>
 
-            {/* Total Kuantitas */}
+            {/* Total Quantity */}
             <div className="bg-white border border-slate-200 rounded-2xl p-4 flex items-center justify-between gap-3 shadow-xs">
               <div className="min-w-0">
-                <p className="text-xs font-semibold text-slate-500">Total Kuantitas</p>
+                <p className="text-xs font-semibold text-slate-500">Total Quantity</p>
                 <p className="text-2xl font-bold text-slate-900 font-mono mt-1">
                   {formatNumber(statsSummary.totalQty)}
                 </p>
@@ -443,10 +443,10 @@ export function AdminPage() {
               </div>
             </div>
 
-            {/* Dedicated Card: Sinkronisasi / Input Manual */}
+            {/* Dedicated Card: Manual Input */}
             <div className="bg-white border border-slate-200 rounded-2xl p-4 flex items-center justify-between gap-3 shadow-xs col-span-2 sm:col-span-1">
               <div className="min-w-0">
-                <p className="text-xs font-semibold text-slate-500">Input Manual</p>
+                <p className="text-xs font-semibold text-slate-500">Manual Input</p>
                 <div className="flex items-center gap-1.5 mt-1">
                   <p className="text-2xl font-bold text-slate-900 font-mono">{statsSummary.manualCount}</p>
                   {lastSyncTime && (
@@ -464,30 +464,30 @@ export function AdminPage() {
           {/* STATE 1: INITIAL GRID VIEW OF LOCATOR CARDS                 */}
           {/* ─────────────────────────────────────────────────────────── */}
           {!activeLocatorId && (
-            <section id="locator-grid-section" aria-label="Grid Folder Lokator" className="flex flex-col gap-4">
+            <section id="locator-grid-section" aria-label="Locator Folder Grid" className="flex flex-col gap-4">
               <div className="flex items-center justify-between flex-wrap gap-2">
                 <div className="flex items-center gap-2.5">
-                  <h3 className="font-bold text-base text-slate-900">Semua Folder Lokator</h3>
+                  <h3 className="font-bold text-base text-slate-900">All Locator Folders</h3>
                   <span className="px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 text-xs font-semibold font-mono">
-                    {filteredLocators.length} lokator
+                    {filteredLocators.length} locators
                   </span>
                 </div>
                 <p className="text-xs text-slate-500 font-medium">
-                  Klik salah satu kotak lokator untuk melihat detail item &amp; status expired
+                  Click any locator card to view item details &amp; expiry status
                 </p>
               </div>
 
               {loadingLocators ? (
                 <div className="py-20 text-center">
                   <div className="inline-block h-8 w-8 animate-spin rounded-full border-4 border-solid border-blue-600 border-r-transparent"></div>
-                  <p className="text-sm text-slate-500 mt-2 font-medium">Memuat daftar lokator...</p>
+                  <p className="text-sm text-slate-500 mt-2 font-medium">Loading locators...</p>
                 </div>
               ) : filteredLocators.length === 0 ? (
                 <div className="bg-white border border-slate-200 rounded-2xl p-12 text-center shadow-xs">
                   <span className="material-symbols-outlined text-4xl text-slate-400 mb-2">folder_off</span>
-                  <p className="font-bold text-base text-slate-900">Tidak ada lokator ditemukan</p>
+                  <p className="font-bold text-base text-slate-900">No locators found</p>
                   <p className="text-sm text-slate-500 mt-1">
-                    Ubah kata kunci pencarian atau periksa kembali database.
+                    Try changing your search keywords or check the database.
                   </p>
                 </div>
               ) : (
@@ -514,34 +514,35 @@ export function AdminPage() {
                                 {loc.code}
                               </h4>
                               <p className="text-xs text-slate-500 mt-0.5 truncate font-medium">
-                                {loc.description || 'Rak Komponen Standard'}
+                                {loc.description || 'Standard Component Rack'}
                               </p>
                             </div>
                           </div>
                           <button
                             type="button"
-                            aria-label={`Hapus lokator ${loc.code}`}
+                            aria-label={`Delete locator ${loc.code}`}
                             onClick={(e) => {
                               e.stopPropagation()
                               promptDeleteLocator(loc.id, loc.code)
                             }}
                             className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-red-600 hover:bg-red-50 transition shrink-0"
-                            title="Hapus Lokator"
+                            title="Delete Locator"
                           >
                             <span className="material-symbols-outlined text-lg">delete</span>
                           </button>
                         </div>
 
-                        {/* Status Badges: MD & Input Manual */}
+                        {/* Status Badges: MD & Manual Input */}
                         <div className="flex flex-wrap items-center gap-1.5">
                           {stats.expiredCount > 0 ? (
                             <span className="px-2.5 py-0.5 rounded-full bg-red-100 text-red-700 border border-red-200 font-semibold text-xs flex items-center gap-1">
-                              <span className="material-symbols-outlined text-sm">event_busy</span>
-                              {EXPIRED_LABEL} ({stats.expiredCount})
+                              <span className="material-symbols-outlined text-sm">close</span>
+                              {stats.expiredCount} MD
                             </span>
                           ) : (
-                            <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-semibold text-xs">
-                              Aman (0 MD)
+                            <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-semibold text-xs flex items-center gap-1">
+                              <span className="material-symbols-outlined text-sm">check_circle</span>
+                              Safe
                             </span>
                           )}
                           {stats.manualCount > 0 && (
@@ -555,14 +556,14 @@ export function AdminPage() {
                         <div className="flex items-center justify-between gap-2 pt-3 border-t border-slate-100">
                           <div className="flex items-center gap-2">
                             <span className="px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-800 font-semibold text-xs font-mono">
-                              {stats.count} item
+                              {stats.count} items
                             </span>
                             <span className="font-mono text-xs text-slate-600 font-semibold">
                               {formatNumber(stats.totalQty)} pcs
                             </span>
                           </div>
                           <span className="text-xs font-bold text-[#1E3A8A] flex items-center gap-0.5 group-hover:translate-x-0.5 transition-transform">
-                            Buka
+                            Open
                             <span className="material-symbols-outlined text-base">chevron_right</span>
                           </span>
                         </div>
@@ -578,12 +579,12 @@ export function AdminPage() {
           {/* STATE 2: SPLIT MASTER-DETAIL VIEW                           */}
           {/* ─────────────────────────────────────────────────────────── */}
           {activeLocatorId && activeLocator && (
-            <section id="split-detail-section" aria-label="Detail Lokator dan Item" className="grid grid-cols-12 gap-6 items-start">
+            <section id="split-detail-section" aria-label="Locator and Item Details" className="grid grid-cols-12 gap-6 items-start">
               {/* Left Column: Locator List (col-span-4) */}
               <div className="col-span-12 lg:col-span-4 bg-white border border-slate-200 rounded-2xl overflow-hidden flex flex-col shadow-xs">
                 <div className="px-4 py-3.5 border-b border-slate-100 flex items-center justify-between gap-2 bg-slate-50/50">
                   <div className="flex items-center gap-2">
-                    <h3 className="font-bold text-sm text-slate-900">Daftar Lokator</h3>
+                    <h3 className="font-bold text-sm text-slate-900">Locator List</h3>
                     <span className="px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 text-xs font-mono font-semibold">
                       {locators.length}
                     </span>
@@ -594,7 +595,7 @@ export function AdminPage() {
                     className="text-xs font-bold text-[#1E3A8A] hover:underline flex items-center gap-1"
                   >
                     <span className="material-symbols-outlined text-sm">grid_view</span>
-                    <span>Tampilan Grid</span>
+                    <span>Grid View</span>
                   </button>
                 </div>
 
@@ -630,7 +631,7 @@ export function AdminPage() {
                               className={`text-xs truncate font-medium mt-0.5 ${isActive ? 'text-blue-100' : 'text-slate-500'
                                 }`}
                             >
-                              {loc.description || 'Rak Komponen Standard'}
+                              {loc.description || 'Standard Component Rack'}
                             </p>
                             <div className="flex flex-wrap items-center gap-1.5 mt-2">
                               <span
@@ -639,7 +640,7 @@ export function AdminPage() {
                                     : 'bg-blue-50 text-blue-800'
                                   }`}
                               >
-                                {stats.count} item
+                                {stats.count} items
                               </span>
                               <span
                                 className={`font-mono text-[11px] font-semibold ${isActive ? 'text-blue-100' : 'text-slate-500'
@@ -647,15 +648,27 @@ export function AdminPage() {
                               >
                                 {formatNumber(stats.totalQty)} pcs
                               </span>
-                              {stats.expiredCount > 0 && (
+                              {stats.expiredCount > 0 ? (
                                 <span
-                                  className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                                  className={`px-2 py-0.5 rounded-full text-[11px] font-semibold inline-flex items-center gap-0.5 ${
                                     isActive
                                       ? 'bg-red-500 text-white'
                                       : 'bg-red-100 text-red-700'
                                   }`}
                                 >
-                                  {stats.expiredCount} Expired
+                                  <span className="material-symbols-outlined text-xs">close</span>
+                                  {stats.expiredCount} MD
+                                </span>
+                              ) : (
+                                <span
+                                  className={`px-2 py-0.5 rounded-full text-[11px] font-semibold inline-flex items-center gap-0.5 ${
+                                    isActive
+                                      ? 'bg-emerald-500/30 text-white'
+                                      : 'bg-emerald-100 text-emerald-800'
+                                  }`}
+                                >
+                                  <span className="material-symbols-outlined text-xs">check_circle</span>
+                                  Safe
                                 </span>
                               )}
                             </div>
@@ -664,7 +677,7 @@ export function AdminPage() {
 
                         <button
                           type="button"
-                          aria-label={`Hapus lokator ${loc.code}`}
+                          aria-label={`Delete locator ${loc.code}`}
                           onClick={(e) => {
                             e.stopPropagation()
                             promptDeleteLocator(loc.id, loc.code)
@@ -673,7 +686,7 @@ export function AdminPage() {
                               ? 'text-white/70 hover:text-white hover:bg-white/20'
                               : 'text-slate-400 hover:text-red-600 hover:bg-red-50'
                             }`}
-                          title="Hapus Lokator"
+                          title="Delete Locator"
                         >
                           <span className="material-symbols-outlined text-lg">delete</span>
                         </button>
@@ -697,16 +710,22 @@ export function AdminPage() {
                           {activeLocator.code}
                         </h3>
                         <span className="px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800 font-mono text-xs font-semibold">
-                          {filteredActiveItems.length} item
+                          {filteredActiveItems.length} items
                         </span>
-                        {filteredActiveItems.filter(checkIsExpired).length > 0 && (
-                          <span className="px-2.5 py-0.5 rounded-full bg-red-100 text-red-700 border border-red-200 font-semibold text-xs">
-                            {filteredActiveItems.filter(checkIsExpired).length} Expired
+                        {filteredActiveItems.filter(checkIsExpired).length > 0 ? (
+                          <span className="px-2.5 py-0.5 rounded-full bg-red-100 text-red-700 border border-red-200 font-semibold text-xs inline-flex items-center gap-1">
+                            <span className="material-symbols-outlined text-sm">close</span>
+                            {filteredActiveItems.filter(checkIsExpired).length} MD
+                          </span>
+                        ) : (
+                          <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-semibold text-xs inline-flex items-center gap-1">
+                            <span className="material-symbols-outlined text-sm">check_circle</span>
+                            Safe
                           </span>
                         )}
                       </div>
                       <p className="text-xs text-slate-500 truncate font-medium mt-0.5">
-                        Menampilkan seluruh item dari folder lokator {activeLocator.code}
+                        Showing all items in locator folder {activeLocator.code}
                       </p>
                     </div>
                   </div>
@@ -720,7 +739,7 @@ export function AdminPage() {
                         className="min-h-[38px] px-3.5 bg-red-100 text-red-800 border border-red-200 rounded-xl text-xs font-bold flex items-center gap-1.5 hover:bg-red-600 hover:text-white transition shadow-xs"
                       >
                         <span className="material-symbols-outlined text-base">delete_sweep</span>
-                        <span>Hapus ({selectedItemIds.size})</span>
+                        <span>Delete ({selectedItemIds.size})</span>
                       </button>
                     )}
 
@@ -731,14 +750,14 @@ export function AdminPage() {
                       className="min-h-[38px] px-3.5 bg-white border border-red-300 text-red-600 rounded-xl text-xs font-bold flex items-center gap-1.5 hover:bg-red-50 transition shadow-xs"
                     >
                       <span className="material-symbols-outlined text-base">delete</span>
-                      <span>Hapus Lokator</span>
+                      <span>Delete Locator</span>
                     </button>
 
                     {/* Close Detail View Button */}
                     <button
                       type="button"
                       onClick={() => handleSelectLocator(null)}
-                      aria-label="Tutup panel item"
+                      aria-label="Close item panel"
                       className="w-9 h-9 rounded-xl border border-slate-200 text-slate-500 hover:bg-slate-100 flex items-center justify-center transition"
                     >
                       <span className="material-symbols-outlined text-lg">close</span>
@@ -759,27 +778,27 @@ export function AdminPage() {
                               selectedItemIds.size === filteredActiveItems.length
                             }
                             onChange={(e) => handleToggleSelectAll(e.target.checked)}
-                            aria-label="Pilih semua item"
+                            aria-label="Select all items"
                             className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
                           />
                         </th>
                         <th className="py-3 px-3 text-xs font-bold text-slate-500 uppercase tracking-wider">
-                          Lokator
+                          Locator
                         </th>
                         <th className="py-3 px-3 text-xs font-bold text-slate-500 uppercase tracking-wider">
-                          Nama Item
+                          Item Name
                         </th>
                         <th className="py-3 px-3 text-xs font-bold text-slate-500 uppercase tracking-wider">
-                          ID Unik
+                          Unique ID
                         </th>
                         <th className="py-3 px-3 text-xs font-bold text-slate-500 uppercase tracking-wider text-right">
-                          Kuantitas
+                          Quantity
                         </th>
                         <th className="py-3 px-3 text-xs font-bold text-slate-500 uppercase tracking-wider">
-                          Waktu Scan
+                          Scan Time
                         </th>
                         <th className="py-3 pl-3 pr-5 text-xs font-bold text-slate-500 uppercase tracking-wider text-right">
-                          Aksi
+                          Action
                         </th>
                       </tr>
                     </thead>
@@ -788,7 +807,7 @@ export function AdminPage() {
                         <tr>
                           <td colSpan={7} className="py-14 text-center">
                             <div className="inline-block h-6 w-6 animate-spin rounded-full border-2 border-solid border-blue-600 border-r-transparent"></div>
-                            <p className="text-xs text-slate-500 mt-2 font-medium">Memuat item...</p>
+                            <p className="text-xs text-slate-500 mt-2 font-medium">Loading items...</p>
                           </td>
                         </tr>
                       ) : filteredActiveItems.length === 0 ? (
@@ -797,9 +816,9 @@ export function AdminPage() {
                             <span className="material-symbols-outlined text-4xl text-slate-300 mb-2">
                               inventory_2
                             </span>
-                            <p className="font-bold text-sm text-slate-900">Tidak ada item ditemukan</p>
+                            <p className="font-bold text-sm text-slate-900">No items found</p>
                             <p className="text-xs text-slate-500 mt-1">
-                              Belum ada item di lokator ini atau tidak ada hasil yang cocok.
+                              No items in this locator yet or no matching results.
                             </p>
                           </td>
                         </tr>
@@ -825,12 +844,12 @@ export function AdminPage() {
                                   type="checkbox"
                                   checked={isChecked}
                                   onChange={(e) => handleToggleSelectItem(item.id, e.target.checked)}
-                                  aria-label={`Pilih ${item.item_name}`}
+                                  aria-label={`Select ${item.item_name}`}
                                   className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
                                 />
                               </td>
 
-                              {/* Lokator Code */}
+                              {/* Locator Code */}
                               <td className="py-3.5 px-3 whitespace-nowrap">
                                 <span className="px-2.5 py-0.5 rounded-md bg-slate-100 border border-slate-200 font-mono text-xs font-bold text-[#1E3A8A]">
                                   {activeLocator.code}
@@ -889,7 +908,7 @@ export function AdminPage() {
                                   className="text-red-600 hover:text-red-700 hover:bg-red-50 px-2 py-1 rounded-lg text-xs font-bold inline-flex items-center gap-1 transition"
                                 >
                                   <span className="material-symbols-outlined text-base">delete</span>
-                                  <span>Hapus</span>
+                                  <span>Delete</span>
                                 </button>
                               </td>
                             </tr>
@@ -903,7 +922,7 @@ export function AdminPage() {
                 {/* Table Footer */}
                 <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-100 flex items-center justify-between text-xs">
                   <span className="text-slate-500 font-medium">
-                    Menampilkan {filteredActiveItems.length} item
+                    Showing {filteredActiveItems.length} items
                   </span>
                   <span className="font-mono font-bold text-[#1E3A8A]">
                     Total:{' '}
@@ -933,17 +952,17 @@ export function AdminPage() {
               </div>
               <div>
                 <h3 id="modal-title" className="font-bold text-base text-slate-900">
-                  {pendingConfirm.type === 'deleteLocator' && `Hapus Lokator ${pendingConfirm.targetName}?`}
-                  {pendingConfirm.type === 'deleteItem' && `Hapus Item ${pendingConfirm.targetName}?`}
-                  {pendingConfirm.type === 'bulkDelete' && `Hapus ${pendingConfirm.count} Item Terpilih?`}
+                  {pendingConfirm.type === 'deleteLocator' && `Delete Locator ${pendingConfirm.targetName}?`}
+                  {pendingConfirm.type === 'deleteItem' && `Delete Item ${pendingConfirm.targetName}?`}
+                  {pendingConfirm.type === 'bulkDelete' && `Delete ${pendingConfirm.count} Selected Items?`}
                 </h3>
                 <p id="modal-message" className="text-xs text-slate-500 mt-1 leading-relaxed">
                   {pendingConfirm.type === 'deleteLocator' &&
-                    `Folder lokator ${pendingConfirm.targetName} beserta seluruh item di dalamnya akan dihapus permanen.`}
+                    `Locator folder ${pendingConfirm.targetName} and all items inside it will be permanently deleted.`}
                   {pendingConfirm.type === 'deleteItem' &&
-                    `Item ini akan dihapus dari daftar inventaris lokator.`}
+                    `This item will be removed from the locator inventory list.`}
                   {pendingConfirm.type === 'bulkDelete' &&
-                    `Semua item yang dicentang (${pendingConfirm.count}) akan dihapus dari daftar lokator.`}
+                    `All checked items (${pendingConfirm.count}) will be removed from the locator list.`}
                 </p>
               </div>
             </div>
@@ -954,7 +973,7 @@ export function AdminPage() {
                 onClick={() => setPendingConfirm(null)}
                 className="min-h-[40px] px-5 bg-slate-100 text-slate-700 rounded-xl text-xs font-bold hover:bg-slate-200 transition"
               >
-                Batal
+                Cancel
               </button>
               <button
                 id="modal-confirm-btn"
@@ -962,7 +981,7 @@ export function AdminPage() {
                 onClick={executePendingAction}
                 className="min-h-[40px] px-5 bg-red-600 text-white rounded-xl text-xs font-bold hover:bg-red-700 transition shadow-sm"
               >
-                Ya, Hapus
+                Yes, Delete
               </button>
             </div>
           </div>

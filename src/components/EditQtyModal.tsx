@@ -27,7 +27,7 @@ export function EditQtyModal({ item, isOpen, onClose, onSave }: Props) {
   const handleSave = async (e?: React.FormEvent) => {
     if (e) e.preventDefault()
     if (isNaN(qty) || qty < 0 || !Number.isInteger(qty)) {
-      setError('Qty harus berupa bilangan bulat positif (>= 0)')
+      setError('Qty must be a non-negative integer (>= 0)')
       return
     }
 
@@ -37,7 +37,7 @@ export function EditQtyModal({ item, isOpen, onClose, onSave }: Props) {
       await onSave(item, qty)
       onClose()
     } catch (err: any) { // eslint-disable-line @typescript-eslint/no-explicit-any
-      setError(err?.message || 'Gagal mengubah qty')
+      setError(err?.message || 'Failed to update qty')
     } finally {
       setIsSaving(false)
     }
@@ -47,7 +47,7 @@ export function EditQtyModal({ item, isOpen, onClose, onSave }: Props) {
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4 animate-fade-in">
       <div className="w-full max-w-xs rounded-3xl bg-white p-5 shadow-xl border border-border">
         <div className="flex items-center justify-between pb-3 border-b border-border">
-          <h3 className="text-sm font-bold text-ink">Ubah Qty Item</h3>
+          <h3 className="text-sm font-bold text-ink">Edit Item Qty</h3>
           <button
             type="button"
             onClick={onClose}
@@ -108,14 +108,14 @@ export function EditQtyModal({ item, isOpen, onClose, onSave }: Props) {
               disabled={isSaving}
               className="btn-secondary flex-1 !py-2.5 !min-h-[44px] text-xs"
             >
-              Batal
+              Cancel
             </button>
             <button
               type="submit"
               disabled={isSaving}
               className="btn-primary flex-1 !py-2.5 !min-h-[44px] text-xs"
             >
-              {isSaving ? 'Menyimpan...' : 'Simpan'}
+              {isSaving ? 'Saving...' : 'Save'}
             </button>
           </div>
         </form>
