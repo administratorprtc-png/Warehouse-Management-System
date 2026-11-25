@@ -61,7 +61,7 @@ update public.profiles set role = 'admin', approved = true where nik = 'MG057';
 ## Supabase Manual Steps
 
 1. Create a Supabase project at [supabase.com](https://supabase.com).
-2. In **SQL Editor**, run `supabase/migrations/001_init.sql`, `002_multi_user.sql`, then `003_access_control.sql` (re-running it is safe; it repairs provisioned admins).
+2. In **SQL Editor**, run `supabase/migrations/001_init.sql` through `007_scan_move_and_keterangan.sql` in order (`001` → `002` → `003` → `004` → `005` → `006` → `007`; re-running `003` is safe and repairs provisioned admins). Apply all migrations before deploying the frontend.
 3. **Authentication → Providers → Email**: turn **Enable Email Signup** ON so `/daftar` can create accounts.
 4. **Authentication → Settings**: turn **Confirm email** OFF so new users are signed in immediately.
 5. Copy Project URL and anon public key into `.env` (**Project Settings → API**).
@@ -98,7 +98,8 @@ Re-run after editing `users.json` or rotating `WAREHOUSE_PASSWORD` — existing 
 - Supabase signs in with the NIK-derived email; pre-provisioned users use the shared password, self-registered users use their own.
 - Role/approval live in `public.profiles`, not in `user_metadata` or a bundled file. `/admin/pengguna` is admins-only and can approve/revoke access and promote/demote staff (never the last admin, never yourself).
 - Admin users get an **Admin Database** button; admin accounts cannot open the scan page `/lokator/:id` (server RLS also blocks admin inserts). Scan attribution is written by a database trigger from `profiles`, not from the client.
-- `/admin` is read-only per locator: pick a locator and only its items load, with the selection persisted in `?lokator=<id>`. Admins can soft-delete a locator (and its items) via an RPC; editing scan data is intentionally blocked by RLS.
+- `/admin` is read-only per locator: pick a locator and only its items load, with the selection persisted in `?lokator=<id>`. Admins can soft-delete a locator (and its items) via an RPC, collapse the sidebar, and open `/admin/table-data` for a 10-column filterable view matching the Excel export (`Part, Qty, Unique, Locator, Time, Keterangan, MD, Status, NIK, Nama User`).
+- Scanning an existing `unique_id` in the same locator still throws duplicate (`23505`), while scanning it in a different locator atomically moves it via `scan_item` RPC and sets `keterangan = 'MOVE dari [lama] ke [baru]'`. Dispatch (`dispatch_item`) overwrites `keterangan = 'OUT'`.
 - A shared left profile drawer is available from every protected page header; it shows name/NIK/role/status and links to Beranda, admin pages, and Keluar.
 - Every scanned item stores `user_nik` and `user_name`, shown in the item list and included in Excel exports.
 - After 5 failed logins the form locks for 60 seconds.

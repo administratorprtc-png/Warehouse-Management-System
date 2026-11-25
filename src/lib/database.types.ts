@@ -82,6 +82,7 @@ export interface Database {
           dispatched_at: string | null
           dispatched_by: string | null
           dispatch_note: string | null
+          keterangan: string | null
           created_at: string
           updated_at: string
           deleted_at: string | null
@@ -100,6 +101,7 @@ export interface Database {
           dispatched_at?: string | null
           dispatched_by?: string | null
           dispatch_note?: string | null
+          keterangan?: string | null
           created_at?: string
           updated_at?: string
           deleted_at?: string | null
@@ -118,6 +120,7 @@ export interface Database {
           dispatched_at?: string | null
           dispatched_by?: string | null
           dispatch_note?: string | null
+          keterangan?: string | null
           created_at?: string
           updated_at?: string
           deleted_at?: string | null
@@ -263,6 +266,16 @@ export interface Database {
           p_note: string | null
         }
         Returns: undefined
+      }
+      scan_item: {
+        Args: {
+          p_locator_id: string
+          p_item_name: string
+          p_qty: number
+          p_unique_id: string
+          p_md_date?: string | null
+        }
+        Returns: Database['public']['Tables']['items']['Row']
       }
     }
     Enums: {

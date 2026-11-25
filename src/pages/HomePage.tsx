@@ -1,17 +1,13 @@
-import { useEffect, useState, useMemo, useRef, useCallback } from 'react'
+import { useEffect, useState, useMemo, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Html5Qrcode } from 'html5-qrcode'
 import {
   getLocatorSummaries,
-  findItemByUniqueId,
-  getLocatorByCode,
   type LocatorSummary,
 } from '../lib/api'
 import { useAuth } from '../contexts/AuthContext'
 import { useOnlineStatus } from '../hooks/useOnlineStatus'
 import { useToday } from '../hooks/useToday'
 import { EXPIRED_LABEL } from '../lib/md'
-import { parseScan, normaliseLocatorCode } from '../lib/parser'
 import { AddLocatorModal } from '../components/AddLocatorModal'
 import { PrintecLogo } from '../components/PrintecLogo'
 
@@ -32,11 +28,6 @@ export function HomePage() {
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [isAddModalOpen, setIsAddModalOpen] = useState(false)
-
-  // Quick scanner dialog for search bar QR button
-  const [isQuickScanOpen, setIsQuickScanOpen] = useState(false)
-  const [quickScanError, setQuickScanError] = useState<string | null>(null)
-  const quickScannerRef = useRef<Html5Qrcode | null>(null)
 
   const loadData = useCallback(async () => {
     try {
@@ -65,90 +56,6 @@ export function HomePage() {
         (loc.last_item_name && loc.last_item_name.toLowerCase().includes(q))
     )
   }, [locators, searchQuery])
-
-  // Quick Scan handler from search QR button
-  const handleQuickScan = async (rawCode: string) => {
-    const trimmed = rawCode.trim()
-    setQuickScanError(null)
-
-    // Check if it's an item scan string: {item_name}.{qty}.{unique_id}
-    const itemParse = parseScan(trimmed)
-    if (itemParse.ok) {
-      const found = await findItemByUniqueId(itemParse.value.unique_id)
-      if (found && found.locator_id) {
-        closeQuickScan()
-        navigate(`/lokator/${found.locator_id}`)
-        return
-      } else {
-        setQuickScanError(
-          `Item "${itemParse.value.item_name}" (${itemParse.value.unique_id}) belum terdaftar di lokator manapun.`
-        )
-        return
-      }
-    }
-
-    // Otherwise check if it's a locator code
-    const { code: normCode } = normaliseLocatorCode(trimmed)
-    const foundLoc = await getLocatorByCode(normCode)
-    if (foundLoc) {
-      closeQuickScan()
-      navigate(`/lokator/${foundLoc.id}`)
-      return
-    }
-
-    setQuickScanError(`Locator "${trimmed}" not found.`)
-  }
-
-  const openQuickScan = async () => {
-    setIsQuickScanOpen(true)
-    setQuickScanError(null)
-
-    setTimeout(async () => {
-      try {
-        if (quickScannerRef.current) {
-          try {
-            if (quickScannerRef.current.isScanning) {
-              await quickScannerRef.current.stop()
-            }
-            quickScannerRef.current.clear()
-          } catch {}
-          quickScannerRef.current = null
-        }
-
-        const scanner = new Html5Qrcode('quick-search-viewfinder')
-        quickScannerRef.current = scanner
-        await scanner.start(
-          { facingMode: 'environment' },
-          { fps: 10, qrbox: { width: 220, height: 220 } },
-          (decodedText) => {
-            handleQuickScan(decodedText)
-          },
-          () => {}
-        )
-      } catch (err) {
-        console.error('Quick scanner error:', err)
-        setQuickScanError('Camera could not be accessed')
-      }
-    }, 50)
-  }
-
-  const closeQuickScan = async () => {
-    if (quickScannerRef.current) {
-      try {
-        if (quickScannerRef.current.isScanning) {
-          await quickScannerRef.current.stop()
-        }
-        quickScannerRef.current.clear()
-      } catch (err) {
-        console.error(err)
-      } finally {
-        quickScannerRef.current = null
-        setIsQuickScanOpen(false)
-      }
-    } else {
-      setIsQuickScanOpen(false)
-    }
-  }
 
   return (
     <div className="flex min-h-screen flex-col bg-surface-subtle pb-28">
@@ -210,7 +117,7 @@ export function HomePage() {
         </div>
       </header>
 
-      {/* Search Bar with Quick-QR scanner */}
+      {/* Search Bar (live filter only) */}
       <section className="px-4 pt-4">
         <div className="relative flex items-center">
           <span className="material-symbols-rounded absolute left-3.5 text-xl text-ink-muted pointer-events-none">
@@ -220,71 +127,20 @@ export function HomePage() {
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && searchQuery.trim()) {
-                e.preventDefault()
-                handleQuickScan(searchQuery)
-              }
-            }}
             placeholder="Search..."
-            className="input-field pl-10 pr-12 font-medium"
+            className="input-field pl-10 pr-10 font-medium"
           />
           {searchQuery ? (
             <button
               type="button"
               onClick={() => setSearchQuery('')}
-              className="absolute right-11 p-1 text-ink-muted hover:text-ink"
+              className="absolute right-2.5 p-1 text-ink-muted hover:text-ink"
             >
               <span className="material-symbols-rounded text-lg">cancel</span>
             </button>
           ) : null}
-          <button
-            type="button"
-            onClick={openQuickScan}
-            title="Scan locator or item QR"
-            className="absolute right-2 rounded-lg p-2 text-ink-secondary hover:text-primary-600 active:scale-95"
-          >
-            <span className="material-symbols-rounded text-2xl">qr_code_scanner</span>
-          </button>
         </div>
       </section>
-
-      {/* Quick Scan Modal for Search */}
-      {isQuickScanOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-          <div className="w-full max-w-sm rounded-3xl bg-white p-5 shadow-xl flex flex-col items-center">
-            <div className="flex w-full items-center justify-between pb-3 border-b border-border">
-              <div className="flex items-center gap-2">
-                <span className="material-symbols-rounded text-primary-600 text-xl">
-                  qr_code_scanner
-                </span>
-                <h3 className="text-sm font-bold text-ink">Scan Locator or Item</h3>
-              </div>
-              <button
-                type="button"
-                onClick={closeQuickScan}
-                className="rounded-full p-1 text-ink-muted hover:bg-surface-muted"
-              >
-                <span className="material-symbols-rounded text-xl">close</span>
-              </button>
-            </div>
-
-            <div className="mt-4 w-full overflow-hidden rounded-2xl bg-black relative">
-              <div id="quick-search-viewfinder" className="w-full min-h-[220px]" />
-            </div>
-
-            {quickScanError && (
-              <p className="mt-3 text-xs text-danger text-center font-medium">
-                {quickScanError}
-              </p>
-            )}
-
-            <p className="mt-3 text-[11px] text-ink-muted text-center">
-              Scan a locator barcode/QR or item label to open the folder directly.
-            </p>
-          </div>
-        </div>
-      )}
 
       {/* Main Content: Locator List */}
       <main className="px-4 pt-4 flex-1">

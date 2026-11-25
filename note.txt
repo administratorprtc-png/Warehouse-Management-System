@@ -1,0 +1,18 @@
+page user
+- tambahakan pop up sebelum scan lokator di add locator, optionnya scan atau input manual, saat scan maka kamera kebuka, kalo input manual maka diarahkan untuk menulis di kolom yang sudah ada, lalu tombol save locator dan cancel tetep di ada dan tidak berubah.
+- bagian search lokator, tidak peprlu ada tombol untuk scan, jadi hanya untuk search aja
+- di dalam item list locator barcodenya muncul di halaman QR Labels aja, jadi tampilannya ada di atas di item label qr code 
+
+page admin
+- buat drawer kiri bisa di tutup atau di minimalkan jadi ga selebar itu kalau ga dibutuhkan
+- buat page namanya table data, isinya persis apa yang ada di excelnya dan tiap tiap kolomnya bisa di kasi filter 
+
+
+semua role
+- tambahakan function untuk move, kalau sebelumnya pokoknya setiap item yang sudah di scan tidak dapat di scan lagi (kecuali di out), maka sekarang uiten tersebut bisa di scan lagi kalau lokatornya beda, jadi di function ini (buat dengan cara paling efisien dan cepat) selain dia kaan mencaitem tersebut di db, dia juga akan mengganti lokatopornya saat di scan lagi namun beda lokator, dan akan memberikan keteranagan "MOVE dari [lokator sebelumnya] ke [lokator baru]" sebagai log untuk move tersebut. tombol untuk scan dan semuanay sama aja, soalnya ini system di backend aja 
+- untuk excelnya kayak gini formatnya "Part	Qty	Unique	Locator	Time	Keterangan MD	Status	NIK	Nama User"
+part ini adalah nama itemnnya
+- MD itu optional, ga semua item punya md, jadi ini bisa dikosongin, bahkan saat menambah item manual, hal ini bisa dikosongin, dan kalau kosong berarti anggap itu item aman aman aja 
+- ini adalah contoh data yang ada seblumnya "HXH20-4B12	150	NER-WH26091013113551	THROW	11:16:51 PM | 16-Nov-26	MOVE dari M7-L2-P1 ke THROW" buat kayal gitu aja, tapi tambahkan untuk MD	Status	NIK	Nama User
+
+  

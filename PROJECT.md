@@ -38,7 +38,10 @@ A mobile-first warehouse scanning web application for rugged Android handhelds (
 │       ├── 001_init.sql      # Database schema, indexes, RPC function, RLS policies
 │       ├── 002_multi_user.sql # Adds user_nik / user_name attribution columns to items
 │       ├── 003_access_control.sql # profiles, approval/role RLS, admin RPCs, trigger attribution
-│       └── 004_manual_items_and_md.sql # Nullable unique_id, is_manual, md_date, dynamic MD summary
+│       ├── 004_manual_items_and_md.sql # Nullable unique_id, is_manual, md_date, dynamic MD summary
+│       ├── 005_admin_delete_and_view_passwords.sql # Admin delete user/locator & view credentials
+│       ├── 006_outbound_and_relocation.sql # Outbound transactions, item relocations, dispatch/relocate RPCs
+│       └── 007_scan_move_and_keterangan.sql # items.keterangan, atomic scan_item RPC (insert/MOVE), OUT/MOVE keterangan updates
 ├── scripts/
 │   ├── create-users.mjs      # Local admin script: provisions auth users from users.json
 │   └── users.json            # Example user list (name, NIK, role)
@@ -70,16 +73,17 @@ A mobile-first warehouse scanning web application for rugged Android handhelds (
     │   ├── md.ts             # Shared MD/expiry helpers and exact expired label
     │   └── supabase.ts       # Supabase client initializer
     ├── pages/
-    │   ├── AdminPage.tsx     # /admin Split-screen admin workspace (Grid View & Master-Detail Split Table)
+    │   ├── AdminPage.tsx     # /admin Split-screen admin workspace (collapsible sidebar, Grid & Master-Detail Table)
     │   ├── ConfigNoticePage.tsx # Fallback guide when Supabase credentials are missing
-    │   ├── HomePage.tsx      # Main locator list, search, quick-scan & FAB
-    │   ├── LocatorPage.tsx   # Item scanner, continuous wedge input, pending queue, soft delete (staff only)
+    │   ├── HomePage.tsx      # Main locator list, live search & Add Locator FAB
+    │   ├── LocatorPage.tsx   # Item scanner (scan_item RPC insert/MOVE), continuous wedge input, pending queue, soft delete (staff only)
     │   ├── LoginPage.tsx     # /masuk name + NIK + password form, rate limit lockout
     │   ├── ManageUsersPage.tsx # /admin/pengguna approval / role management
     │   ├── PendingApprovalPage.tsx # Full-screen gate for unapproved accounts
     │   ├── SignUpPage.tsx    # /daftar self-registration with own password
+    │   ├── TableDataPage.tsx # /admin/table-data 10-column filterable table matching Excel export
     │   ├── QrTestPage.tsx    # Standalone QR generator testing tool
-    │   └── QRPage.tsx        # Handheld full-screen vector QR viewer with swipe, wake lock & expired labels
+    │   └── QRPage.tsx        # Handheld full-screen vector QR viewer with pinned locator barcode, swipe & wake lock
     ├── App.tsx               # Route definitions
     ├── index.css             # Tailwind base styles and animations
     └── main.tsx              # React DOM entry point
@@ -265,8 +269,8 @@ When scanning or adding a manual item inside a locator folder (`/lokator/:id`):
 - [x] **Login Validation**: `/masuk` accepts name + NIK + password; metadata mismatch is rejected.
 - [x] **Duplicate Detection**: Scanning an existing `unique_id` displays duplicate alert with locator info.
 - [x] **QR Roundtrip Fidelity**: Unit tests in `src/__tests__/qrRoundtrip.test.ts` confirm QR payloads decode back to exact scan strings.
-- [x] **Admin Excel Export**: SheetJS exports `.xlsx` across all locators with columns: `Lokator`, `Nama Item`, `Qty`, `Unique ID`, `MD`, `Status`, `NIK`, `Nama User`, `Waktu Scan`. Excel controls are not shown on staff Home/Locator pages.
-- [x] **Manual Item Entry**: Staff can add part number + MD + qty without a unique ID; offline entries survive queue replay.
+- [x] **Admin Excel Export**: SheetJS exports `.xlsx` across all locators with 10 columns: `Part`, `Qty`, `Unique`, `Locator`, `Time`, `Keterangan`, `MD`, `Status`, `NIK`, `Nama User` (`Status` is `Expired` or `Aman`; `/admin/table-data` mirrors the exact same dataset with per-column filters). Excel controls are not shown on staff Home/Locator pages.
+- [x] **Manual Item Entry**: Staff can add part number + optional MD + qty without a unique ID; offline entries survive queue replay.
 - [x] **Admin Split View**: Switching between 3-column locator grid and 12-column master-detail item table functions seamlessly.
 - [x] **MD Expiration Tracking**: `md_date <= today` flags items red with `Item sudah Expired` on locator, home, QR, and admin views; items without dates remain aman.
 - [x] **Continuous Hardware Scanning**: Inputs remain auto-focused with Enter submission.
@@ -284,7 +288,7 @@ npm run build     # Production build to dist/
 npm run preview   # Preview built app locally
 ```
 
-> Pastikan `supabase/migrations/001_init.sql` sampai `004_manual_items_and_md.sql` sudah dijalankan di project Supabase sebelum menjalankan aplikasi.
+> Pastikan `supabase/migrations/001_init.sql` sampai `007_scan_move_and_keterangan.sql` sudah dijalankan berurutan di project Supabase sebelum menjalankan aplikasi frontend.
 
 ### Deploy to Vercel
 1. Push code to GitHub repository.

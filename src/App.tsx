@@ -9,6 +9,7 @@ import { LocatorPage } from './pages/LocatorPage'
 import { QRPage } from './pages/QRPage'
 import { AdminPage } from './pages/AdminPage'
 import { ManageUsersPage } from './pages/ManageUsersPage'
+import { TableDataPage } from './pages/TableDataPage'
 import { QrTestPage } from './pages/QrTestPage'
 import { SignUpPage } from './pages/SignUpPage'
 import { ConfigNoticePage } from './pages/ConfigNoticePage'
@@ -82,6 +83,14 @@ export default function App() {
               element={
                 <ProtectedRoute requireAdmin>
                   <ManageUsersPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/admin/table-data"
+              element={
+                <ProtectedRoute requireAdmin>
+                  <TableDataPage />
                 </ProtectedRoute>
               }
             />

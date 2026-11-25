@@ -160,6 +160,18 @@ export function ProfileDrawerProvider({ children }: { children: ReactNode }) {
                     <span className="material-symbols-rounded text-xl">group</span>
                     Kelola Pengguna
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => go('/admin/table-data')}
+                    className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-semibold ${
+                      location.pathname === '/admin/table-data'
+                        ? 'bg-primary-50 text-primary-700'
+                        : 'text-ink hover:bg-surface-muted'
+                    }`}
+                  >
+                    <span className="material-symbols-rounded text-xl">table_view</span>
+                    Tabel Data
+                  </button>
                 </>
               )}
             </nav>

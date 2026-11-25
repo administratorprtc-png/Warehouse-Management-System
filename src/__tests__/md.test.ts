@@ -1,12 +1,20 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
+
+vi.mock('../lib/supabase', () => ({
+  supabase: {},
+  isSupabaseConfigured: false,
+}))
+
 import {
   formatMdDate,
   getMdDate,
+  getMdToken,
   isExpired,
   isManualItem,
   parseMmddDate,
   type MdItemLike,
 } from '../lib/md'
+import { formatExportTime, mapExportRow } from '../lib/api'
 
 function item(overrides: Partial<MdItemLike> = {}): MdItemLike {
   return {
@@ -104,5 +112,144 @@ describe('formatMdDate', () => {
 
   it('returns a dash for missing dates', () => {
     expect(formatMdDate(null)).toBe('-')
+  })
+})
+
+describe('getMdToken', () => {
+  it('extracts exact 4 trailing digits from item_name', () => {
+    expect(getMdToken(item({ item_name: 'HXH20-4B12 1102' }))).toBe('1102')
+  })
+
+  it('extracts 4 digits when item_name is only 4 digits', () => {
+    expect(getMdToken(item({ item_name: '1102' }))).toBe('1102')
+  })
+
+  it('treats fewer or more than 4 trailing digits as normal item names', () => {
+    expect(getMdToken(item({ item_name: 'HXH20-4B12 110' }))).toBeNull()
+    expect(getMdToken(item({ item_name: 'HXH20-4B12 11025' }))).toBeNull()
+    expect(getMdToken(item({ item_name: 'HXH20-1102' }))).toBeNull()
+  })
+
+  it('falls back to MMDD from md_date for manual items', () => {
+    expect(
+      getMdToken(
+        item({
+          item_name: 'Label Polos',
+          unique_id: null,
+          is_manual: true,
+          md_date: '2026-11-03',
+        })
+      )
+    ).toBe('1103')
+  })
+
+  it('returns null when both trailing 4 digits and md_date are missing', () => {
+    expect(
+      getMdToken(
+        item({
+          item_name: 'Label Polos',
+          unique_id: null,
+          is_manual: true,
+          md_date: null,
+        })
+      )
+    ).toBeNull()
+  })
+})
+
+describe('formatExportTime', () => {
+  it('formats timestamps as hh:mm:ss AM/PM | dd-Mon-yy', () => {
+    const sample = new Date(2026, 10, 16, 23, 16, 51)
+    expect(formatExportTime(sample)).toBe('11:16:51 PM | 16-Nov-26')
+
+    const morning = new Date(2026, 0, 5, 9, 4, 3)
+    expect(formatExportTime(morning)).toBe('09:04:03 AM | 05-Jan-26')
+  })
+})
+
+describe('mapExportRow', () => {
+  const sampleDate = new Date(2026, 10, 16, 23, 16, 51).toISOString()
+
+  it('maps all 10 columns in Excel order with Expired status and keterangan', () => {
+    const mapped = mapExportRow(
+      {
+        item_name: 'HXH20-4B12 1102',
+        qty: 500,
+        unique_id: 'NER-001',
+        locators: { code: 'B2-01' },
+        created_at: sampleDate,
+        keterangan: 'MOVE dari A1-01 ke B2-01',
+        is_manual: false,
+        md_date: '2026-11-02',
+        user_nik: 'MG057',
+        user_name: 'Dani',
+      },
+      today
+    )
+
+    expect(Object.keys(mapped)).toEqual([
+      'Part',
+      'Qty',
+      'Unique',
+      'Locator',
+      'Time',
+      'Keterangan',
+      'MD',
+      'Status',
+      'NIK',
+      'Nama User',
+    ])
+    expect(mapped).toEqual({
+      Part: 'HXH20-4B12 1102',
+      Qty: 500,
+      Unique: 'NER-001',
+      Locator: 'B2-01',
+      Time: '11:16:51 PM | 16-Nov-26',
+      Keterangan: 'MOVE dari A1-01 ke B2-01',
+      MD: '1102',
+      Status: 'Expired',
+      NIK: 'MG057',
+      'Nama User': 'Dani',
+    })
+  })
+
+  it('maps items without MD and manual items without MD as Aman', () => {
+    const emptyMd = mapExportRow(
+      {
+        item_name: 'JJN62-4B10',
+        qty: 100,
+        unique_id: 'NER-002',
+        locators: { code: 'A1-01' },
+        created_at: sampleDate,
+        keterangan: null,
+        is_manual: false,
+        md_date: null,
+        user_nik: 'ST01',
+        user_name: 'Budi',
+      },
+      today
+    )
+    expect(emptyMd.MD).toBe('')
+    expect(emptyMd.Status).toBe('Aman')
+    expect(emptyMd.Keterangan).toBe('')
+
+    const manualNoMd = mapExportRow(
+      {
+        item_name: 'Item Manual Tanpa MD',
+        qty: 25,
+        unique_id: null,
+        locators: { code: 'A1-02' },
+        created_at: sampleDate,
+        keterangan: 'OUT',
+        is_manual: true,
+        md_date: null,
+        user_nik: 'ST01',
+        user_name: 'Budi',
+      },
+      today
+    )
+    expect(manualNoMd.MD).toBe('')
+    expect(manualNoMd.Status).toBe('Aman')
+    expect(manualNoMd.Keterangan).toBe('OUT')
   })
 })

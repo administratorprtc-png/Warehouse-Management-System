@@ -21,7 +21,6 @@ import {
 } from '../lib/md'
 import { useOnlineStatus } from '../hooks/useOnlineStatus'
 import { useToday } from '../hooks/useToday'
-import { LinearBarcode } from '../components/LinearBarcode'
 import { AddManualItemModal, type ManualItemInput } from '../components/AddManualItemModal'
 import { playSuccessBeep, playDuplicateBuzz, playErrorTone } from '../lib/audio'
 
@@ -41,7 +40,7 @@ type PendingEntry =
       locatorId: string
       itemName: string
       qty: number
-      mdDate: string
+      mdDate: string | null
       timestamp: number
       errorMsg?: string
     }
@@ -202,12 +201,15 @@ export function LocatorPage() {
     try {
       const newItem = await createItem(id, item_name, qty, unique_id, mdDate)
       playSuccessBeep()
-      // Add row at top
-      setItems((prev) => [newItem, ...prev])
+      // Add row at top (or replace if already loaded)
+      setItems((prev) => [newItem, ...prev.filter((it) => it.id !== newItem.id)])
       setJustAddedId(newItem.id)
       setTimeout(() => setJustAddedId(null), 1200)
 
-      showScanToast('success', `Item ${formatScan(result.value)} Added`)
+      const toastText = newItem.keterangan
+        ? `${formatScan(result.value)} (${newItem.keterangan})`
+        : `Item ${formatScan(result.value)} Added`
+      showScanToast('success', toastText)
       scanInputRef.current?.focus()
     } catch (err: any) { // eslint-disable-line @typescript-eslint/no-explicit-any
       if (err?.code === '23505') {
@@ -294,7 +296,7 @@ export function LocatorPage() {
                 entry.mdDate
               )
         if (created.locator_id === id) {
-          setItems((prev) => [created, ...prev])
+          setItems((prev) => [created, ...prev.filter((it) => it.id !== created.id)])
         }
       } catch (err: any) { // eslint-disable-line @typescript-eslint/no-explicit-any
         if (err?.code === '23505') {
@@ -590,26 +592,6 @@ export function LocatorPage() {
 
       {/* Items List */}
       <main className="px-4 pt-2 flex-1">
-        <div className="card mb-4 border border-border p-4">
-          <div className="mb-3 flex items-center justify-between">
-            <div>
-              <span className="block text-[10px] font-bold uppercase tracking-wider text-ink-muted">
-                Locator Barcode
-              </span>
-              <span className="font-mono text-sm font-bold text-ink">
-                {locator.code}
-              </span>
-            </div>
-            <span className="material-symbols-rounded text-lg text-primary-600">
-              barcode
-            </span>
-          </div>
-
-          <div className="flex justify-center overflow-hidden rounded-xl bg-white p-2">
-            <LinearBarcode value={locator.code} />
-          </div>
-        </div>
-
         <div className="flex items-center justify-between pb-2">
           <h2 className="text-xs font-bold uppercase tracking-wider text-ink-secondary">
             Items ({items.length})

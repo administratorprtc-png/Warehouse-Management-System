@@ -8,6 +8,26 @@ export interface MdItemLike {
 export const EXPIRED_LABEL = 'Expired'
 
 const MMDD_RE = /\b((0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01]))\b/
+const TRAILING_4_DIGITS_RE = /(?:^|\s)(\d{4})$/
+
+/**
+ * Extracts exactly 4 trailing digits from item_name (e.g. "HXH20-4B12 1102" -> "1102").
+ * Falls back to MMDD from md_date for manual items.
+ * Numbers shorter or longer than 4 digits are treated as normal item names (returns null).
+ */
+export function getMdToken(item: MdItemLike): string | null {
+  const match = TRAILING_4_DIGITS_RE.exec(item.item_name.trim())
+  if (match) {
+    return match[1]
+  }
+  if (item.md_date) {
+    const isoMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(item.md_date.trim())
+    if (isoMatch) {
+      return `${isoMatch[2]}${isoMatch[3]}`
+    }
+  }
+  return null
+}
 
 function makeValidDate(year: number, month: number, day: number): Date | null {
   const date = new Date(year, month - 1, day)

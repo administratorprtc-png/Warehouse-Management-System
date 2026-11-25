@@ -5,10 +5,8 @@ import { supabase } from './supabase'
 import type { Database } from './database.types'
 import {
   EXPIRED_LABEL,
-  formatMdDate,
-  getMdDate,
+  getMdToken,
   isExpired,
-  isManualItem,
 } from './md'
 
 // ─── Re-exported types ────────────────────────────────────────────────────────
@@ -199,17 +197,13 @@ export async function createItem(
   uniqueId: string,
   mdDate: string | null = null
 ): Promise<Item> {
-  const { data, error } = await fromTable('items')
-    .insert({
-      locator_id: locatorId,
-      item_name: itemName,
-      qty,
-      unique_id: uniqueId,
-      is_manual: false,
-      md_date: mdDate,
-    })
-    .select()
-    .single()
+  const { data, error } = await (supabase as any).rpc('scan_item', {
+    p_locator_id: locatorId,
+    p_item_name: itemName,
+    p_qty: qty,
+    p_unique_id: uniqueId,
+    p_md_date: mdDate,
+  })
   if (error) throw error
   return data as Item
 }
@@ -218,7 +212,7 @@ export async function createManualItem(
   locatorId: string,
   itemName: string,
   qty: number,
-  mdDate: string
+  mdDate: string | null
 ): Promise<Item> {
   const { data, error } = await fromTable('items')
     .insert({
@@ -324,15 +318,57 @@ export async function findItemByUniqueId(uniqueId: string): Promise<
 // ─── Export data ──────────────────────────────────────────────────────────────
 
 export interface ExportRow {
-  Lokator: string
-  'Nama Item': string
+  Part: string
   Qty: number
-  'Unique ID': string
+  Unique: string
+  Locator: string
+  Time: string
+  Keterangan: string
   MD: string
   Status: string
   NIK: string
   'Nama User': string
-  'Waktu Scan': string
+}
+
+const EXPORT_MONTHS = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+]
+
+export function formatExportTime(value: string | Date): string {
+  const date = value instanceof Date ? value : new Date(value)
+  if (Number.isNaN(date.getTime())) return ''
+  const hours24 = date.getHours()
+  const ampm = hours24 >= 12 ? 'PM' : 'AM'
+  const hours12 = hours24 % 12 === 0 ? 12 : hours24 % 12
+  const hh = String(hours12).padStart(2, '0')
+  const mm = String(date.getMinutes()).padStart(2, '0')
+  const ss = String(date.getSeconds()).padStart(2, '0')
+  const dd = String(date.getDate()).padStart(2, '0')
+  const mon = EXPORT_MONTHS[date.getMonth()]
+  const yy = String(date.getFullYear()).slice(-2)
+  return `${hh}:${mm}:${ss} ${ampm} | ${dd}-${mon}-${yy}`
+}
+
+export function mapExportRow(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  row: any,
+  today = new Date()
+): ExportRow {
+  const expired = isExpired(row, today)
+  const mdToken = getMdToken(row)
+  return {
+    Part: row.item_name ?? '',
+    Qty: row.qty ?? 0,
+    Unique: row.unique_id ?? '',
+    Locator: row.locators?.code ?? '',
+    Time: formatExportTime(row.created_at),
+    Keterangan: row.keterangan ?? '',
+    MD: mdToken ?? '',
+    Status: expired ? EXPIRED_LABEL : 'Aman',
+    NIK: row.user_nik ?? '',
+    'Nama User': row.user_name ?? '',
+  }
 }
 
 // ─── Outbound & Relocation Operations ─────────────────────────────────────────
@@ -364,6 +400,7 @@ export async function dispatchItem(params: {
 
     const updatePayload: Record<string, unknown> = {
       qty: newQty,
+      keterangan: 'OUT',
       updated_at: new Date().toISOString(),
     }
     if (newQty === 0) {
@@ -486,8 +523,6 @@ export async function getRelocationHistory(): Promise<ItemRelocation[]> {
 export async function getExportData(locatorId?: string): Promise<ExportRow[]> {
   let query = fromTable('items')
     .select('*, locators(code)')
-    .eq('status', 'in_storage')
-    .gt('qty', 0)
     .is('deleted_at', null)
     .order('created_at', { ascending: true })
 
@@ -501,18 +536,5 @@ export async function getExportData(locatorId?: string): Promise<ExportRow[]> {
   const today = new Date()
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  return (data ?? []).map((row: any) => {
-    const expired = isExpired(row, today)
-    return {
-      Lokator: row.locators?.code ?? '',
-      'Nama Item': row.item_name,
-      Qty: row.qty,
-      'Unique ID': row.unique_id ?? '',
-      MD: formatMdDate(getMdDate(row, today)),
-      Status: expired ? EXPIRED_LABEL : isManualItem(row) ? 'Manual' : 'Aman',
-      NIK: row.user_nik ?? '',
-      'Nama User': row.user_name ?? '',
-      'Waktu Scan': new Date(row.created_at).toLocaleString('id-ID'),
-    }
-  })
+  return (data ?? []).map((row: any) => mapExportRow(row, today))
 }

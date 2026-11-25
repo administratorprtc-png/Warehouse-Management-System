@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type TouchEvent } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { CrispQRCode } from '../components/CrispQRCode'
+import { LinearBarcode } from '../components/LinearBarcode'
 import { getItemsByLocator, getLocatorById, type Item } from '../lib/api'
 import { formatScan } from '../lib/parser'
 import {
@@ -217,6 +218,28 @@ export function QRPage() {
         </span>
         <ProfileButton />
       </header>
+
+      <div className="shrink-0 border-b border-border bg-white px-4 pt-3 pb-2">
+        <div className="card mx-auto max-w-md border border-border p-4">
+          <div className="mb-3 flex items-center justify-between">
+            <div>
+              <span className="block text-[10px] font-bold uppercase tracking-wider text-ink-muted">
+                Locator Barcode
+              </span>
+              <span className="font-mono text-sm font-bold text-ink">
+                {locatorCode}
+              </span>
+            </div>
+            <span className="material-symbols-rounded text-lg text-primary-600">
+              barcode
+            </span>
+          </div>
+
+          <div className="flex justify-center overflow-hidden rounded-xl bg-white p-2">
+            <LinearBarcode value={locatorCode} />
+          </div>
+        </div>
+      </div>
 
       <div
         ref={scrollerRef}

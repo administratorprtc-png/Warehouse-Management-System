@@ -42,6 +42,7 @@ export function AdminPage() {
   const [isMDListOpen, setIsMDListOpen] = useState(false)
 
   // UI Drawer & Modals state
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [isAccountDrawerOpen, setIsAccountDrawerOpen] = useState(false)
   const [isInsertMDModalOpen, setIsInsertMDModalOpen] = useState(false)
   const [toast, setToast] = useState<{ title: string; desc: string } | null>(null)
@@ -350,15 +351,31 @@ export function AdminPage() {
       {/* ─────────────────────────────────────────────────────────── */}
       {/* LEFT PERSISTENT SIDEBAR                                    */}
       {/* ─────────────────────────────────────────────────────────── */}
-      <aside className="w-64 shrink-0 bg-white border-r border-slate-200 min-h-screen flex flex-col justify-between sticky top-0 z-30 shadow-sm">
+      <aside
+        className={`${
+          sidebarCollapsed ? 'w-16' : 'w-64'
+        } shrink-0 bg-white border-r border-slate-200 min-h-screen flex flex-col justify-between sticky top-0 z-30 shadow-sm transition-all duration-200`}
+      >
         {/* Top Brand & Navigation */}
         <div className="flex flex-col">
-          {/* Brand */}
-          <div className="px-5 py-4 border-b border-slate-100 flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-[#1E3A8A] text-white flex items-center justify-center shrink-0 shadow-sm">
-              <span className="material-symbols-outlined text-2xl">qr_code_scanner</span>
-            </div>
-            <div className="min-w-0">
+          {/* Brand with collapse toggle */}
+          <div
+            className={`${
+              sidebarCollapsed ? 'px-3 py-4 justify-center' : 'px-5 py-4'
+            } border-b border-slate-100 flex items-center gap-3`}
+          >
+            <button
+              type="button"
+              onClick={() => setSidebarCollapsed((prev) => !prev)}
+              aria-label={sidebarCollapsed ? 'Perluas sidebar' : 'Ciutkan sidebar'}
+              title={sidebarCollapsed ? 'Perluas sidebar' : 'Ciutkan sidebar'}
+              className="w-10 h-10 rounded-xl bg-[#1E3A8A] text-white flex items-center justify-center shrink-0 shadow-sm hover:bg-blue-800 active:scale-95 transition"
+            >
+              <span className="material-symbols-outlined text-2xl">
+                {sidebarCollapsed ? 'dock_to_left' : 'qr_code_scanner'}
+              </span>
+            </button>
+            <div className={sidebarCollapsed ? 'sr-only' : 'min-w-0 flex-1'}>
               <h1 className="font-bold text-base text-slate-900 tracking-tight truncate">Locator List</h1>
               <p className="text-xs text-slate-500 truncate font-medium">Printec Locator System</p>
             </div>
@@ -369,25 +386,35 @@ export function AdminPage() {
             <button
               type="button"
               onClick={() => handleSelectLocator(null)}
-              className="min-h-[44px] px-3.5 rounded-xl flex items-center gap-3 text-sm font-semibold bg-[#DBEAFE] text-[#1E3A8A] transition-colors text-left"
+              title="Admin Database"
+              className={`min-h-[44px] ${
+                sidebarCollapsed ? 'justify-center px-0' : 'px-3.5'
+              } rounded-xl flex items-center gap-3 text-sm font-semibold bg-[#DBEAFE] text-[#1E3A8A] transition-colors text-left`}
             >
               <span
-                className="material-symbols-outlined text-xl text-[#1E3A8A]"
+                className="material-symbols-outlined text-xl text-[#1E3A8A] shrink-0"
                 style={{ fontVariationSettings: "'FILL' 1" }}
               >
                 database
               </span>
-              <span>Admin Database</span>
+              <span className={sidebarCollapsed ? 'sr-only' : ''}>Admin Database</span>
             </button>
 
             {/* Daftar MD Navigation Item */}
             <button
               type="button"
               onClick={() => setIsInsertMDModalOpen(true)}
-              className="min-h-[44px] px-3.5 rounded-xl flex items-center gap-3 text-sm font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors text-left"
+              title={`Daftar MD (${statsSummary.expiredCount})`}
+              className={`min-h-[44px] ${
+                sidebarCollapsed ? 'justify-center px-0' : 'px-3.5'
+              } rounded-xl flex items-center gap-3 text-sm font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors text-left`}
             >
-              <span className="material-symbols-outlined text-xl text-red-600">event_busy</span>
-              <div className="flex items-center justify-between w-full">
+              <span className="material-symbols-outlined text-xl text-red-600 shrink-0">event_busy</span>
+              <div
+                className={
+                  sidebarCollapsed ? 'sr-only' : 'flex items-center justify-between w-full'
+                }
+              >
                 <span>Daftar MD</span>
                 <span className="text-[10px] font-bold bg-red-100 text-red-700 px-2 py-0.5 rounded-full">
                   {statsSummary.expiredCount}
@@ -397,10 +424,24 @@ export function AdminPage() {
 
             <Link
               to="/admin/pengguna"
-              className="min-h-[44px] px-3.5 rounded-xl flex items-center gap-3 text-sm font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors"
+              title="Kelola Pengguna"
+              className={`min-h-[44px] ${
+                sidebarCollapsed ? 'justify-center px-0' : 'px-3.5'
+              } rounded-xl flex items-center gap-3 text-sm font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors`}
             >
-              <span className="material-symbols-outlined text-xl text-slate-500">group</span>
-              <span>Kelola Pengguna</span>
+              <span className="material-symbols-outlined text-xl text-slate-500 shrink-0">group</span>
+              <span className={sidebarCollapsed ? 'sr-only' : ''}>Kelola Pengguna</span>
+            </Link>
+
+            <Link
+              to="/admin/table-data"
+              title="Tabel Data"
+              className={`min-h-[44px] ${
+                sidebarCollapsed ? 'justify-center px-0' : 'px-3.5'
+              } rounded-xl flex items-center gap-3 text-sm font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors`}
+            >
+              <span className="material-symbols-outlined text-xl text-slate-500 shrink-0">table_view</span>
+              <span className={sidebarCollapsed ? 'sr-only' : ''}>Tabel Data</span>
             </Link>
           </nav>
         </div>
@@ -413,7 +454,9 @@ export function AdminPage() {
               id="account-drawer"
               role="region"
               aria-label="Keterangan Akun dan Keluar"
-              className="absolute bottom-16 left-3 right-3 bg-white border border-slate-200 rounded-2xl p-4 shadow-xl flex flex-col gap-3.5 z-40 animate-slide-up"
+              className={`absolute ${
+                sidebarCollapsed ? 'bottom-3 left-[4.25rem] w-60' : 'bottom-16 left-3 right-3'
+              } bg-white border border-slate-200 rounded-2xl p-4 shadow-xl flex flex-col gap-3.5 z-40 animate-slide-up`}
             >
               <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
                 <span className="text-xs font-semibold text-slate-500">Profil Pengguna</span>
@@ -469,13 +512,16 @@ export function AdminPage() {
             onClick={() => setIsAccountDrawerOpen((prev) => !prev)}
             aria-expanded={isAccountDrawerOpen}
             aria-controls="account-drawer"
-            className="w-full min-h-[48px] p-2 rounded-xl bg-slate-50 border border-slate-200 hover:border-blue-500 flex items-center justify-between gap-2.5 transition-all text-left"
+            title={`${user?.name || 'Dani'} (${user?.nik || 'MG057'})`}
+            className={`w-full min-h-[48px] ${
+              sidebarCollapsed ? 'p-1 justify-center' : 'p-2 justify-between'
+            } rounded-xl bg-slate-50 border border-slate-200 hover:border-blue-500 flex items-center gap-2.5 transition-all text-left`}
           >
-            <div className="flex items-center gap-2.5 min-w-0">
+            <div className={`flex items-center gap-2.5 ${sidebarCollapsed ? '' : 'min-w-0'}`}>
               <div className="w-9 h-9 rounded-full bg-[#1E3A8A] text-white flex items-center justify-center shrink-0 shadow-sm">
                 <span className="material-symbols-outlined text-lg">person</span>
               </div>
-              <div className="text-left min-w-0">
+              <div className={sidebarCollapsed ? 'sr-only' : 'text-left min-w-0'}>
                 <p className="font-bold text-xs text-slate-900 truncate leading-snug">
                   {user?.name || 'Dani'}
                 </p>
@@ -484,7 +530,13 @@ export function AdminPage() {
                 </p>
               </div>
             </div>
-            <span className="material-symbols-outlined text-lg text-slate-400 shrink-0">
+            <span
+              className={
+                sidebarCollapsed
+                  ? 'sr-only'
+                  : 'material-symbols-outlined text-lg text-slate-400 shrink-0'
+              }
+            >
               {isAccountDrawerOpen ? 'expand_less' : 'expand_more'}
             </span>
           </button>

@@ -3,7 +3,7 @@ import React, { useEffect, useRef, useState } from 'react'
 export interface ManualItemInput {
   itemName: string
   qty: number
-  mdDate: string
+  mdDate: string | null
 }
 
 interface Props {
@@ -41,10 +41,6 @@ export function AddManualItemModal({ isOpen, onClose, onSubmit }: Props) {
       nameInputRef.current?.focus()
       return
     }
-    if (!mdDate) {
-      setError('Tanggal MD wajib diisi')
-      return
-    }
     if (!Number.isInteger(parsedQty) || parsedQty < 0) {
       setError('Quantity harus berupa bilangan bulat 0 atau lebih')
       return
@@ -53,7 +49,7 @@ export function AddManualItemModal({ isOpen, onClose, onSubmit }: Props) {
     setIsLoading(true)
     setError(null)
     try {
-      await onSubmit({ itemName: trimmedName, qty: parsedQty, mdDate })
+      await onSubmit({ itemName: trimmedName, qty: parsedQty, mdDate: mdDate || null })
       onClose()
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Gagal menyimpan item manual')
@@ -124,7 +120,7 @@ export function AddManualItemModal({ isOpen, onClose, onSubmit }: Props) {
 
           <div>
             <label className="block text-xs font-semibold text-ink uppercase tracking-wider mb-1.5">
-              MD / Tanggal Expired <span className="text-danger">*</span>
+              MD / Tanggal Expired
             </label>
             <input
               type="date"

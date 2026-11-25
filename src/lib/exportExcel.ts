@@ -12,17 +12,18 @@ export async function exportToExcel(locatorId?: string, locatorCode?: string) {
   const workbook = XLSX.utils.book_new()
   XLSX.utils.book_append_sheet(workbook, worksheet, 'Data Item')
 
-  // Set column widths for readability
+  // Set column widths for readability (10 columns matching ExportRow)
   worksheet['!cols'] = [
-    { wch: 16 }, // Lokator
-    { wch: 25 }, // Nama Item
-    { wch: 10 }, // Qty
-    { wch: 30 }, // Unique ID
-    { wch: 14 }, // MD
-    { wch: 20 }, // Status
-    { wch: 20 }, // NIK
-    { wch: 20 }, // Nama User
-    { wch: 22 }, // Waktu Scan
+    { wch: 28 }, // Part
+    { wch: 8 },  // Qty
+    { wch: 28 }, // Unique
+    { wch: 16 }, // Locator
+    { wch: 24 }, // Time
+    { wch: 28 }, // Keterangan
+    { wch: 10 }, // MD
+    { wch: 12 }, // Status
+    { wch: 14 }, // NIK
+    { wch: 22 }, // Nama User
   ]
 
   const now = new Date()

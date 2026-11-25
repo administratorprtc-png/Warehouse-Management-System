@@ -17,8 +17,10 @@ export function AddLocatorModal({ isOpen, onClose, onSuccess }: Props) {
   const [existingLocator, setExistingLocator] = useState<Locator | null>(null)
   const [isLoading, setIsLoading] = useState(false)
   const [isCameraActive, setIsCameraActive] = useState(false)
+  const [mode, setMode] = useState<'choose' | 'scan' | 'manual'>('choose')
 
   const html5QrCodeRef = useRef<Html5Qrcode | null>(null)
+  const manualInputRef = useRef<HTMLInputElement>(null)
 
   const stopCamera = async () => {
     if (html5QrCodeRef.current) {
@@ -82,8 +84,7 @@ export function AddLocatorModal({ isOpen, onClose, onSuccess }: Props) {
       setCode('')
       setError(null)
       setExistingLocator(null)
-      // Open camera automatically
-      startCamera()
+      setMode('choose')
     } else {
       stopCamera()
     }
@@ -91,6 +92,19 @@ export function AddLocatorModal({ isOpen, onClose, onSuccess }: Props) {
       stopCamera()
     }
   }, [isOpen])
+
+  const enterScanMode = () => {
+    setMode('scan')
+    setError(null)
+    startCamera()
+  }
+
+  const enterManualMode = () => {
+    stopCamera()
+    setMode('manual')
+    setError(null)
+    setTimeout(() => manualInputRef.current?.focus(), 60)
+  }
 
   const handleSubmit = async (e?: React.FormEvent) => {
     if (e) e.preventDefault()
@@ -194,10 +208,37 @@ export function AddLocatorModal({ isOpen, onClose, onSuccess }: Props) {
           </div>
         )}
 
+        {/* Mode Chooser */}
+        {mode === 'choose' && (
+          <div className="mt-4 grid grid-cols-2 gap-3">
+            <button
+              type="button"
+              onClick={enterScanMode}
+              className="flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-[#1E3A8A]/20 bg-[#DBEAFE]/30 p-5 text-[#1E3A8A] hover:bg-[#DBEAFE]/60 active:scale-[0.98] transition"
+            >
+              <span className="material-symbols-outlined text-[32px]">
+                qr_code_scanner
+              </span>
+              <span className="text-sm font-bold">Scan</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={enterManualMode}
+              className="flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-[#CBD5E1] bg-[#F8FAFC] p-5 text-[#0F172A] hover:bg-[#F1F5F9] active:scale-[0.98] transition"
+            >
+              <span className="material-symbols-outlined text-[32px] text-[#475569]">
+                keyboard
+              </span>
+              <span className="text-sm font-bold">Input Manual</span>
+            </button>
+          </div>
+        )}
+
         {/* Camera container */}
         <div
           className={`mt-4 overflow-hidden rounded-2xl border border-[#CBD5E1] relative bg-black ${
-            isCameraActive ? 'block' : 'hidden'
+            mode === 'scan' && isCameraActive ? 'block' : 'hidden'
           }`}
         >
           <div id="locator-camera-viewfinder" className="w-full min-h-[220px]" />
@@ -210,23 +251,65 @@ export function AddLocatorModal({ isOpen, onClose, onSuccess }: Props) {
           </button>
         </div>
 
-        {/* Scanned code result */}
-        {code && !isCameraActive && (
-          <div className="mt-4 p-4 rounded-xl bg-[#DBEAFE]/40 border border-[#1E3A8A]/30 flex items-center justify-between gap-3">
-            <div className="min-w-0">
-              <span className="text-[11px] font-semibold text-[#1E3A8A] uppercase">
-                Scanned Code
-              </span>
-              <p className="font-mono text-base font-bold text-[#0F172A] truncate">
-                {code}
-              </p>
-            </div>
+        {/* Scan mode fallback when camera stopped without code */}
+        {mode === 'scan' && !code && !isCameraActive && (
+          <div className="mt-4 flex items-center justify-between gap-2 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] p-3">
             <button
               type="button"
               onClick={startCamera}
+              className="flex-1 rounded-lg bg-[#1E3A8A] px-3 py-2 text-xs font-semibold text-white active:scale-95"
+            >
+              Mulai Kamera
+            </button>
+            <button
+              type="button"
+              onClick={enterManualMode}
+              className="flex-1 rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs font-semibold text-[#475569] active:scale-95"
+            >
+              Input Manual
+            </button>
+          </div>
+        )}
+
+        {/* Scanned code result (scan) OR focused manual input (manual) */}
+        {((mode === 'scan' && code && !isCameraActive) || mode === 'manual') && (
+          <div className="mt-4 p-4 rounded-xl bg-[#DBEAFE]/40 border border-[#1E3A8A]/30 flex items-center justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              <span className="text-[11px] font-semibold text-[#1E3A8A] uppercase">
+                {mode === 'manual' ? 'Kode Lokator (Manual)' : 'Scanned Code'}
+              </span>
+              {mode === 'manual' ? (
+                <input
+                  ref={manualInputRef}
+                  type="text"
+                  value={code}
+                  onChange={(e) => {
+                    setCode(e.target.value)
+                    setError(null)
+                    setExistingLocator(null)
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && code.trim() && !isLoading) {
+                      e.preventDefault()
+                      void handleSubmit()
+                    }
+                  }}
+                  placeholder="Contoh: A1-01"
+                  className="mt-1 w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 font-mono text-base font-bold text-[#0F172A] focus:border-[#1E3A8A] focus:outline-none"
+                  disabled={isLoading}
+                />
+              ) : (
+                <p className="font-mono text-base font-bold text-[#0F172A] truncate">
+                  {code}
+                </p>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={enterScanMode}
               className="px-3 py-1.5 rounded-lg bg-white border border-[#CBD5E1] text-[#1E3A8A] text-xs font-semibold shrink-0 hover:bg-[#F8FAFC]"
             >
-              Scan Again
+              {mode === 'manual' ? 'Scan' : 'Scan Again'}
             </button>
           </div>
         )}
