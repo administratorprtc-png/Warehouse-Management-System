@@ -1,6 +1,7 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { AuthProvider } from './contexts/AuthContext'
 import { ProtectedRoute } from './components/ProtectedRoute'
+import { AdminLayout } from './components/AdminLayout'
 import { ProfileDrawerProvider } from './components/ProfileDrawer'
 import { LoginPage } from './pages/LoginPage'
 import { DashboardPage } from './pages/DashboardPage'
@@ -8,6 +9,7 @@ import { HomePage } from './pages/HomePage'
 import { LocatorPage } from './pages/LocatorPage'
 import { QRPage } from './pages/QRPage'
 import { AdminPage } from './pages/AdminPage'
+import { DaftarMdPage } from './pages/DaftarMdPage'
 import { ManageUsersPage } from './pages/ManageUsersPage'
 import { TableDataPage } from './pages/TableDataPage'
 import { QrTestPage } from './pages/QrTestPage'
@@ -69,31 +71,19 @@ export default function App() {
               }
             />
 
-            {/* Admin Routes */}
+            {/* Admin Routes (shared persistent sidebar layout) */}
             <Route
-              path="/admin"
               element={
                 <ProtectedRoute requireAdmin>
-                  <AdminPage />
+                  <AdminLayout />
                 </ProtectedRoute>
               }
-            />
-            <Route
-              path="/admin/pengguna"
-              element={
-                <ProtectedRoute requireAdmin>
-                  <ManageUsersPage />
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/admin/table-data"
-              element={
-                <ProtectedRoute requireAdmin>
-                  <TableDataPage />
-                </ProtectedRoute>
-              }
-            />
+            >
+              <Route path="/admin" element={<AdminPage />} />
+              <Route path="/admin/md" element={<DaftarMdPage />} />
+              <Route path="/admin/pengguna" element={<ManageUsersPage />} />
+              <Route path="/admin/table-data" element={<TableDataPage />} />
+            </Route>
 
             {/* Fallback */}
             <Route path="*" element={<Navigate to="/" replace />} />

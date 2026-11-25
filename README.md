@@ -1,4 +1,4 @@
-# Locator List — Printec Warehouse Scan Helper
+# Warehouse Management System — Printec
 
 A mobile-first web app for warehouse teams to scan and track item locations. Each staff member has their own account (name + NIK) and shares one common password.
 

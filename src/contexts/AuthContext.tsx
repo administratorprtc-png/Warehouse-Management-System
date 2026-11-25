@@ -117,7 +117,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const cleanNik = normalizeNik(nik)
 
       if (!cleanName || !cleanNik || !password) {
-        throw new Error('Nama, NIK, dan password wajib diisi')
+        throw new Error('Name, NIK, and password are required')
       }
 
       const { data, error } = await supabase.auth.signInWithPassword({
@@ -126,7 +126,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       })
 
       if (error || !data.session) {
-        throw new Error('Nama, NIK, atau password salah')
+        throw new Error('Invalid name, NIK, or password')
       }
 
       const row = await loadProfile(data.user.id)
@@ -140,7 +140,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setSession(null)
         setProfile(null)
         setUser(null)
-        throw new Error('Nama, NIK, atau password salah')
+        throw new Error('Invalid name, NIK, or password')
       }
       setSession(data.session)
       return signedIn
@@ -154,10 +154,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const cleanNik = normalizeNik(nik)
 
       if (!cleanName || !cleanNik || !password) {
-        throw new Error('Nama, NIK, dan password wajib diisi')
+        throw new Error('Name, NIK, and password are required')
       }
       if (!/^[a-z0-9]+$/i.test(cleanNik)) {
-        throw new Error('NIK hanya boleh huruf dan angka')
+        throw new Error('NIK may only contain letters and numbers')
       }
 
       const { data, error } = await supabase.auth.signUp({
@@ -170,11 +170,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       if (error) {
         if (error.message.toLowerCase().includes('signups not allowed')) {
-          throw new Error('Pendaftaran belum diaktifkan di Supabase. Hubungi admin.')
+          throw new Error('Signups are not enabled in Supabase. Contact an admin.')
         }
         throw new Error(error.message)
       }
-      if (!data.user) throw new Error('Gagal membuat akun. Silakan coba lagi.')
+      if (!data.user) throw new Error('Failed to create account. Please try again.')
 
       // Ensure raw_password is saved in profile
       try {

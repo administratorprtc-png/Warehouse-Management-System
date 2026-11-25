@@ -21,15 +21,15 @@ export function SignUpPage() {
     if (isLoading) return
 
     if (!name.trim() || !nik.trim() || !password) {
-      setErrorMessage('Lengkapi semua bidang')
+      setErrorMessage('Please fill in all fields')
       return
     }
     if (password.length < 6) {
-      setErrorMessage('Password minimal 6 karakter')
+      setErrorMessage('Password must be at least 6 characters')
       return
     }
     if (password !== confirmPassword) {
-      setErrorMessage('Konfirmasi password tidak cocok')
+      setErrorMessage('Password confirmation does not match')
       return
     }
 
@@ -40,12 +40,12 @@ export function SignUpPage() {
     try {
       const result = await signUp(name, nik, password)
       if (result.needsConfirmation) {
-        setNotice('Konfirmasi dikirim ke email.')
+        setNotice('Confirmation sent to email.')
         return
       }
       navigate('/', { replace: true })
     } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : 'Pendaftaran gagal')
+      setErrorMessage(err instanceof Error ? err.message : 'Registration failed')
     } finally {
       setIsLoading(false)
     }
@@ -56,7 +56,7 @@ export function SignUpPage() {
       <div className="w-full max-w-sm rounded-2xl bg-white p-7 border border-[#E2E8F0] shadow-sm flex flex-col items-center">
         <PrintecLogo className="w-14 h-14 mb-5" />
 
-        <h1 className="text-xl font-bold text-[#0F172A] tracking-tight">Registrasi Akun</h1>
+        <h1 className="text-xl font-bold text-[#0F172A] tracking-tight">Create Account</h1>
 
         {errorMessage && (
           <div className="mt-4 w-full rounded-xl bg-[#FEE2E2] p-3 text-xs font-semibold text-[#DC2626] flex items-center justify-center gap-1.5">
@@ -74,11 +74,11 @@ export function SignUpPage() {
 
         <form onSubmit={handleSubmit} className="mt-6 w-full space-y-4 text-left">
           <div>
-            <label className="text-xs font-semibold text-[#475569] block mb-1">Nama</label>
+            <label className="text-xs font-semibold text-[#475569] block mb-1">Name</label>
             <input
               type="text"
               className="w-full h-11 px-3.5 bg-white border border-[#CBD5E1] rounded-xl text-sm font-medium text-[#0F172A] focus:outline-none focus:border-[#1E3A8A] focus:ring-1 focus:ring-[#1E3A8A]"
-              placeholder="Nama"
+              placeholder="Name"
               autoComplete="name"
               autoCapitalize="words"
               value={name}

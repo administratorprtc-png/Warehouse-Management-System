@@ -83,13 +83,13 @@ export function ProfileDrawerProvider({ children }: { children: ReactNode }) {
             <div className="flex items-center gap-3 border-b border-border px-4 py-4">
               <PrintecLogo className="h-10 w-10" />
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-bold text-ink">Profil Pengguna</p>
+                <p className="text-sm font-bold text-ink">User Profile</p>
                 <p className="text-[11px] text-ink-secondary">Printec Locator System</p>
               </div>
               <button
                 type="button"
                 onClick={closeDrawer}
-                title="Tutup"
+                title="Close"
                 className="flex h-9 w-9 items-center justify-center rounded-xl text-ink-secondary hover:bg-surface-muted"
               >
                 <span className="material-symbols-rounded text-xl">close</span>
@@ -113,7 +113,7 @@ export function ProfileDrawerProvider({ children }: { children: ReactNode }) {
                       : 'bg-warning-light text-warning'
                   }`}
                 >
-                  {user.approved ? 'Disetujui' : 'Menunggu'}
+                  {user.approved ? 'Approved' : 'Pending'}
                 </span>
               </div>
             </div>
@@ -129,7 +129,7 @@ export function ProfileDrawerProvider({ children }: { children: ReactNode }) {
                 }`}
               >
                 <span className="material-symbols-rounded text-xl">home</span>
-                Beranda
+                Home
               </button>
 
               {user.isAdmin && (
@@ -150,6 +150,18 @@ export function ProfileDrawerProvider({ children }: { children: ReactNode }) {
                   </button>
                   <button
                     type="button"
+                    onClick={() => go('/admin/md')}
+                    className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-semibold ${
+                      location.pathname === '/admin/md'
+                        ? 'bg-primary-50 text-primary-700'
+                        : 'text-ink hover:bg-surface-muted'
+                    }`}
+                  >
+                    <span className="material-symbols-rounded text-xl">event_busy</span>
+                    MD List
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => go('/admin/pengguna')}
                     className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-semibold ${
                       location.pathname === '/admin/pengguna'
@@ -158,7 +170,7 @@ export function ProfileDrawerProvider({ children }: { children: ReactNode }) {
                     }`}
                   >
                     <span className="material-symbols-rounded text-xl">group</span>
-                    Kelola Pengguna
+                    Manage Users
                   </button>
                   <button
                     type="button"
@@ -170,7 +182,7 @@ export function ProfileDrawerProvider({ children }: { children: ReactNode }) {
                     }`}
                   >
                     <span className="material-symbols-rounded text-xl">table_view</span>
-                    Tabel Data
+                    Data Table
                   </button>
                 </>
               )}
@@ -183,7 +195,7 @@ export function ProfileDrawerProvider({ children }: { children: ReactNode }) {
                 className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-danger hover:bg-danger-light"
               >
                 <span className="material-symbols-rounded text-xl">logout</span>
-                Keluar
+                Sign Out
               </button>
             </div>
           </aside>
@@ -201,7 +213,7 @@ export function ProfileButton() {
     <button
       type="button"
       onClick={openDrawer}
-      title="Profil"
+      title="Profile"
       className="flex h-10 w-10 items-center justify-center rounded-xl border border-primary-200 bg-primary-50 text-xs font-bold text-primary-700 active:scale-95"
     >
       {initialsOf(user?.name ?? '') || (

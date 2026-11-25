@@ -12,9 +12,9 @@ export function PendingApprovalPage() {
     setMessage(null)
     try {
       const row = await refreshProfile()
-      if (!row?.approved) setMessage('Akun Anda belum disetujui. Coba lagi nanti.')
+      if (!row?.approved) setMessage('Your account has not been approved yet. Please try again later.')
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : 'Gagal mengecek status akun')
+      setMessage(err instanceof Error ? err.message : 'Failed to check account status')
     } finally {
       setChecking(false)
     }
@@ -27,13 +27,13 @@ export function PendingApprovalPage() {
 
         <div className="inline-flex items-center gap-1.5 rounded-full bg-warning-light px-3 py-1 text-xs font-bold text-warning mb-3">
           <span className="material-symbols-rounded text-base">schedule</span>
-          <span>Menunggu persetujuan</span>
+          <span>Pending approval</span>
         </div>
 
-        <h1 className="text-xl font-bold text-ink">Menunggu persetujuan admin</h1>
+        <h1 className="text-xl font-bold text-ink">Waiting for admin approval</h1>
         <p className="mt-2 text-xs text-ink-secondary leading-relaxed">
-          Akun <span className="font-semibold text-ink">{user?.nik}</span> ({user?.name}) sudah
-          terdaftar, tetapi belum mendapat akses. Hubungi admin gudang untuk menyetujui akun Anda.
+          Account <span className="font-semibold text-ink">{user?.nik}</span> ({user?.name}) is
+          registered, but does not have access yet. Contact your warehouse admin to approve your account.
         </p>
 
         {message && (
@@ -51,7 +51,7 @@ export function PendingApprovalPage() {
           <span className="material-symbols-rounded text-lg">
             {checking ? 'progress_activity' : 'refresh'}
           </span>
-          {checking ? 'Mengecek...' : 'Cek lagi'}
+          {checking ? 'Checking...' : 'Check again'}
         </button>
 
         <button
@@ -60,7 +60,7 @@ export function PendingApprovalPage() {
           className="btn-secondary mt-3 w-full"
         >
           <span className="material-symbols-rounded text-lg">logout</span>
-          Keluar
+          Sign Out
         </button>
 
         <div className="mt-6 flex items-center justify-center gap-2 text-[11px] text-ink-muted">

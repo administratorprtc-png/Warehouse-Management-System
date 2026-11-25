@@ -8,16 +8,16 @@ export function ConfigNoticePage() {
 
         <div className="inline-flex items-center gap-1.5 rounded-full bg-warning-light px-3 py-1 text-xs font-bold text-warning mb-3">
           <span className="material-symbols-rounded text-base">settings_alert</span>
-          <span>Konfigurasi Supabase Diperlukan</span>
+          <span>Supabase Configuration Required</span>
         </div>
 
-        <h1 className="text-xl font-bold text-ink">Lengkapi File .env</h1>
+        <h1 className="text-xl font-bold text-ink">Complete Your .env File</h1>
         <p className="mt-2 text-xs text-ink-secondary text-left leading-relaxed">
-          Aplikasi memerlukan koneksi database Supabase untuk berjalan. Silakan buka file{' '}
+          The app requires a Supabase database connection to run. Please open the{' '}
           <code className="rounded bg-surface-muted px-1.5 py-0.5 font-mono text-[11px] font-bold text-ink">
             .env
           </code>{' '}
-          di root folder proyek dan isi variabel berikut:
+          file in the project root folder and fill in these variables:
         </p>
 
         {/* Code Block Example */}
@@ -39,14 +39,14 @@ export function ConfigNoticePage() {
 
         {/* Step by step guide */}
         <div className="mt-4 w-full text-left space-y-2 text-xs text-ink-secondary border-t border-border pt-4">
-          <p className="font-semibold text-ink">Langkah Cepat:</p>
+          <p className="font-semibold text-ink">Quick Steps:</p>
           <ol className="list-decimal list-inside space-y-1 text-[11px]">
-            <li>Buka dashboard project di <strong>supabase.com</strong>.</li>
-            <li>Jalankan <strong>001_init.sql</strong>, <strong>002_multi_user.sql</strong>, lalu <strong>003_access_control.sql</strong> di SQL Editor Supabase.</li>
-            <li>Salin Project URL dan anon public key dari <strong>Project Settings → API</strong>.</li>
-            <li>Buat akun dengan <strong>scripts/create-users.mjs</strong> dari <strong>users.json</strong>.</li>
-            <li>Akun dari <strong>create-users.mjs</strong> otomatis disetujui; daftar baru menunggu approval admin.</li>
-            <li>Simpan file <strong>.env</strong>, lalu restart <code>npm run dev</code> di terminal.</li>
+            <li>Open your project dashboard at <strong>supabase.com</strong>.</li>
+            <li>Run migrations <strong>001_init.sql</strong> through <strong>007_scan_move_and_keterangan.sql</strong> in Supabase SQL Editor.</li>
+            <li>Copy your Project URL and anon public key from <strong>Project Settings → API</strong>.</li>
+            <li>Provision accounts with <strong>scripts/create-users.mjs</strong> from <strong>users.json</strong>.</li>
+            <li>Accounts from <strong>create-users.mjs</strong> are auto-approved; self-signups wait for admin approval.</li>
+            <li>Save the <strong>.env</strong> file, then restart <code>npm run dev</code> in your terminal.</li>
           </ol>
         </div>
 
@@ -58,7 +58,7 @@ export function ConfigNoticePage() {
             className="flex items-center gap-1 font-semibold text-primary-600 hover:text-primary-700 active:scale-95"
           >
             <span className="material-symbols-rounded text-sm">refresh</span>
-            Cek Ulang
+            Recheck
           </button>
         </div>
       </div>

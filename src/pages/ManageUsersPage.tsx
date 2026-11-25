@@ -1,12 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
 import { adminDeleteUser, adminSetUser, getProfiles, type Profile } from '../lib/api'
 import { useAuth } from '../contexts/AuthContext'
-import { PrintecLogo } from '../components/PrintecLogo'
-import { ProfileButton } from '../components/ProfileDrawer'
 
 export function ManageUsersPage() {
-  const navigate = useNavigate()
   const { user } = useAuth()
   const [profiles, setProfiles] = useState<Profile[]>([])
   const [loading, setLoading] = useState(true)
@@ -38,7 +34,7 @@ export function ManageUsersPage() {
         })
       )
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal memuat daftar pengguna')
+      setError(err instanceof Error ? err.message : 'Failed to load user list')
     } finally {
       setLoading(false)
     }
@@ -62,10 +58,10 @@ export function ManageUsersPage() {
     setError(null)
     try {
       await adminSetUser(row.id, approved, role)
-      showSuccess(`Status ${row.name} berhasil diperbarui.`)
+      showSuccess(`${row.name}'s status has been updated.`)
       await load()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal memperbarui pengguna')
+      setError(err instanceof Error ? err.message : 'Failed to update user')
     } finally {
       setBusyId(null)
     }
@@ -77,38 +73,28 @@ export function ManageUsersPage() {
     setError(null)
     try {
       await adminDeleteUser(userToDelete.id)
-      showSuccess(`Akun ${userToDelete.name} (${userToDelete.nik}) berhasil dihapus.`)
+      showSuccess(`Account ${userToDelete.name} (${userToDelete.nik}) has been deleted.`)
       setUserToDelete(null)
       await load()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal menghapus pengguna')
+      setError(err instanceof Error ? err.message : 'Failed to delete user')
     } finally {
       setIsDeleting(false)
     }
   }
 
   return (
-    <div className="min-h-screen bg-surface-subtle pb-10">
-      <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-border bg-white px-4 py-3">
-        <button
-          type="button"
-          onClick={() => navigate('/admin')}
-          className="flex h-10 w-10 items-center justify-center rounded-xl border border-border bg-white text-ink active:scale-95 hover:bg-slate-50 transition"
-          title="Kembali ke Admin"
-        >
-          <span className="material-symbols-rounded text-xl">arrow_back</span>
-        </button>
-        <PrintecLogo className="h-9 w-9" />
-        <div className="min-w-0 flex-1">
-          <h1 className="text-base font-bold text-ink">Kelola Pengguna</h1>
-          <p className="truncate text-xs text-ink-secondary">
-            Setujui akun baru, atur role, cek password, dan kelola database pengguna
+    <>
+      <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-slate-200 bg-white px-6 py-4 shadow-xs">
+        <div className="min-w-0">
+          <h2 className="text-xl font-bold text-slate-900 tracking-tight">Manage Users</h2>
+          <p className="truncate text-xs text-slate-500 mt-0.5 font-medium">
+            Approve new accounts, manage roles, view passwords, and manage the user database
           </p>
         </div>
-        <ProfileButton />
       </header>
 
-      <main className="mx-auto max-w-5xl px-4 py-5">
+      <main className="mx-auto w-full max-w-5xl px-6 py-6">
         {error && (
           <div className="mb-4 rounded-xl border border-danger/20 bg-danger-light p-3 text-xs font-semibold text-danger flex items-center gap-2">
             <span className="material-symbols-rounded text-base">error</span>
@@ -131,7 +117,7 @@ export function ManageUsersPage() {
           </div>
         ) : profiles.length === 0 ? (
           <div className="rounded-2xl bg-white p-8 text-center text-sm text-ink-secondary shadow-card border border-border">
-            Belum ada pengguna terdaftar.
+            No registered users yet.
           </div>
         ) : (
           <div className="overflow-hidden rounded-2xl bg-white shadow-card border border-border">
@@ -139,12 +125,12 @@ export function ManageUsersPage() {
               <table className="w-full text-left text-xs">
                 <thead className="bg-surface-muted text-ink-secondary">
                   <tr>
-                    <th className="px-4 py-3 font-semibold">Nama</th>
+                    <th className="px-4 py-3 font-semibold">Name</th>
                     <th className="px-4 py-3 font-semibold">NIK</th>
                     <th className="px-4 py-3 font-semibold">Password</th>
                     <th className="px-4 py-3 font-semibold">Role</th>
                     <th className="px-4 py-3 font-semibold">Status</th>
-                    <th className="px-4 py-3 font-semibold text-right">Aksi</th>
+                    <th className="px-4 py-3 font-semibold text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
@@ -177,7 +163,7 @@ export function ManageUsersPage() {
                                 type="button"
                                 onClick={() => togglePasswordVisibility(row.id)}
                                 className="p-1 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded transition"
-                                title={isPasswordVisible ? 'Sembunyikan password' : 'Lihat password'}
+                                title={isPasswordVisible ? 'Hide password' : 'Show password'}
                               >
                                 <span className="material-symbols-rounded text-sm block">
                                   {isPasswordVisible ? 'visibility_off' : 'visibility'}
@@ -185,7 +171,7 @@ export function ManageUsersPage() {
                               </button>
                             </div>
                           ) : (
-                            <span className="text-[11px] text-slate-400 italic font-mono" title="Akun lama menggunakan password bersama / default">
+                            <span className="text-[11px] text-slate-400 italic font-mono" title="Legacy account using shared / default password">
                               (Default)
                             </span>
                           )}
@@ -209,11 +195,11 @@ export function ManageUsersPage() {
                           {row.approved ? (
                             <span className="font-semibold text-success flex items-center gap-1">
                               <span className="material-symbols-rounded text-sm">check_circle</span>
-                              <span>Disetujui</span>
+                              <span>Approved</span>
                             </span>
                           ) : (
                             <span className="rounded-full bg-warning-light px-2 py-0.5 text-[10px] font-bold text-warning border border-warning/30">
-                              Menunggu
+                              Pending
                             </span>
                           )}
                         </td>
@@ -228,7 +214,7 @@ export function ManageUsersPage() {
                               onClick={() => void update(row, !row.approved, row.role)}
                               className="rounded-lg border border-border px-2.5 py-1 text-[11px] font-semibold text-ink hover:bg-slate-50 disabled:opacity-40 transition"
                             >
-                              {row.approved ? 'Cabut akses' : 'Setujui'}
+                              {row.approved ? 'Revoke access' : 'Approve'}
                             </button>
 
                             {/* Toggle Role */}
@@ -240,7 +226,7 @@ export function ManageUsersPage() {
                               }
                               className="rounded-lg border border-border px-2.5 py-1 text-[11px] font-semibold text-ink hover:bg-slate-50 disabled:opacity-40 transition"
                             >
-                              {row.role === 'admin' ? 'Cabut admin' : 'Jadikan admin'}
+                              {row.role === 'admin' ? 'Remove admin' : 'Make admin'}
                             </button>
 
                             {/* Delete User Button */}
@@ -250,13 +236,13 @@ export function ManageUsersPage() {
                                 disabled={busy}
                                 onClick={() => setUserToDelete(row)}
                                 className="rounded-lg border border-danger/30 px-2 py-1 text-[11px] font-semibold text-danger hover:bg-danger-light transition flex items-center gap-1"
-                                title="Hapus pengguna dari database"
+                                title="Delete user from database"
                               >
                                 <span className="material-symbols-rounded text-xs">delete</span>
-                                <span>Hapus</span>
+                                <span>Delete</span>
                               </button>
                             ) : (
-                              <span className="text-[10px] text-ink-muted px-2 py-1">Akun Anda</span>
+                              <span className="text-[10px] text-ink-muted px-2 py-1">Your account</span>
                             )}
                           </div>
                         </td>
@@ -280,10 +266,10 @@ export function ManageUsersPage() {
               </div>
               <div>
                 <h3 className="font-bold text-base text-ink">
-                  Hapus Pengguna?
+                  Delete User?
                 </h3>
                 <p className="text-xs text-ink-secondary mt-1 leading-relaxed">
-                  Pengguna <strong>{userToDelete.name}</strong> (NIK: <strong>{userToDelete.nik}</strong>) akan dihapus secara permanen dari sistem dan database.
+                  User <strong>{userToDelete.name}</strong> (NIK: <strong>{userToDelete.nik}</strong>) will be permanently deleted from the system and database.
                 </p>
               </div>
             </div>
@@ -295,7 +281,7 @@ export function ManageUsersPage() {
                 onClick={() => setUserToDelete(null)}
                 className="min-h-[36px] px-4 bg-slate-100 text-ink rounded-xl text-xs font-bold hover:bg-slate-200 transition"
               >
-                Batal
+                Cancel
               </button>
               <button
                 type="button"
@@ -308,12 +294,12 @@ export function ManageUsersPage() {
                     progress_activity
                   </span>
                 )}
-                <span>{isDeleting ? 'Menghapus...' : 'Ya, Hapus'}</span>
+                <span>{isDeleting ? 'Deleting...' : 'Yes, Delete'}</span>
               </button>
             </div>
           </div>
         </div>
       )}
-    </div>
+    </>
   )
 }

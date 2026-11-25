@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { useAuth } from '../contexts/AuthContext'
+import { useSearchParams } from 'react-router-dom'
 import {
   adminDeleteLocator,
   getAllItems,
@@ -15,16 +14,12 @@ import { exportToExcel } from '../lib/exportExcel'
 import { useToday } from '../hooks/useToday'
 import {
   EXPIRED_LABEL,
-  formatMdDate,
-  getMdDate,
   isExpired,
   isManualItem,
   type MdItemLike,
 } from '../lib/md'
 
 export function AdminPage() {
-  const { user, signOut } = useAuth()
-  const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const today = useToday()
 
@@ -39,17 +34,12 @@ export function AdminPage() {
   const [lastSyncTime, setLastSyncTime] = useState<string>('')
   const [selectedItemIds, setSelectedItemIds] = useState<Set<string>>(new Set())
 
-  const [isMDListOpen, setIsMDListOpen] = useState(false)
-
-  // UI Drawer & Modals state
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
-  const [isAccountDrawerOpen, setIsAccountDrawerOpen] = useState(false)
-  const [isInsertMDModalOpen, setIsInsertMDModalOpen] = useState(false)
+  // UI Modals state
   const [toast, setToast] = useState<{ title: string; desc: string } | null>(null)
 
   // Confirmation Modals
   const [pendingConfirm, setPendingConfirm] = useState<{
-    type: 'deleteLocator' | 'deleteItem' | 'bulkDelete' | 'logout'
+    type: 'deleteLocator' | 'deleteItem' | 'bulkDelete'
     targetId?: string
     targetName?: string
     count?: number
@@ -97,8 +87,8 @@ export function AdminPage() {
       setAllItems(allItemsData)
       updateSyncTimestamp()
     } catch (err: unknown) {
-      console.error('Gagal memuat data:', err)
-      showToast('Gagal Memuat Data', err instanceof Error ? err.message : 'Koneksi ke database bermasalah.')
+      console.error('Failed to load data:', err)
+      showToast('Failed to Load Data', err instanceof Error ? err.message : 'Database connection error.')
     } finally {
       setLoadingLocators(false)
     }
@@ -119,8 +109,8 @@ export function AdminPage() {
       const rows = await getItemsByLocator(activeLocatorId)
       setLocatorItems(rows)
     } catch (err: unknown) {
-      console.error('Gagal memuat item lokator:', err)
-      showToast('Gagal Memuat Item', err instanceof Error ? err.message : 'Koneksi ke database bermasalah.')
+      console.error('Failed to load locator items:', err)
+      showToast('Failed to Load Items', err instanceof Error ? err.message : 'Database connection error.')
     } finally {
       setLoadingItems(false)
     }
@@ -273,11 +263,6 @@ export function AdminPage() {
     })
   }
 
-  // Actions: Logout
-  const promptLogout = () => {
-    setPendingConfirm({ type: 'logout' })
-  }
-
   // Execute confirmed modal action
   const executePendingAction = async () => {
     if (!pendingConfirm) return
@@ -287,14 +272,14 @@ export function AdminPage() {
     try {
       if (type === 'deleteLocator' && targetId) {
         await adminDeleteLocator(targetId)
-        showToast('Lokator Dihapus', `Folder lokator ${targetName ?? ''} berhasil dihapus.`)
+        showToast('Locator Deleted', `Locator folder ${targetName ?? ''} has been deleted.`)
         if (activeLocatorId === targetId) {
           handleSelectLocator(null)
         }
         await loadData()
       } else if (type === 'deleteItem' && targetId) {
         await softDeleteItem(targetId)
-        showToast('Item Dihapus', `Item "${targetName ?? ''}" berhasil dihapus.`)
+        showToast('Item Deleted', `Item "${targetName ?? ''}" has been deleted.`)
         await Promise.all([loadData(), loadActiveLocatorItems()])
         setSelectedItemIds((prev) => {
           const next = new Set(prev)
@@ -304,15 +289,12 @@ export function AdminPage() {
       } else if (type === 'bulkDelete') {
         const ids = Array.from(selectedItemIds)
         await softDeleteItems(ids)
-        showToast('Item Dihapus', `${count ?? ids.length} item berhasil dihapus.`)
+        showToast('Items Deleted', `${count ?? ids.length} items have been deleted.`)
         setSelectedItemIds(new Set())
         await Promise.all([loadData(), loadActiveLocatorItems()])
-      } else if (type === 'logout') {
-        await signOut()
-        navigate('/masuk')
       }
     } catch (err: unknown) {
-      showToast('Gagal Menghapus', err instanceof Error ? err.message : 'Terjadi kesalahan sistem.')
+      showToast('Delete Failed', err instanceof Error ? err.message : 'A system error occurred.')
     }
   }
 
@@ -322,232 +304,19 @@ export function AdminPage() {
     try {
       await exportToExcel()
       showToast(
-        'Excel Berhasil Diunduh',
-        `Berhasil mengekspor ${locators.length} lokator dan ${allItems.length} item.`
+        'Excel Downloaded',
+        `Successfully exported ${locators.length} locators and ${allItems.length} items.`
       )
     } catch (err: unknown) {
-      showToast('Gagal Mengunduh Excel', err instanceof Error ? err.message : 'Gagal menyiapkan data Excel.')
+      showToast('Excel Export Failed', err instanceof Error ? err.message : 'Failed to prepare Excel data.')
     } finally {
       setIsExporting(false)
     }
   }
 
-  // Compute list of all items that are currently expired (for the collapsible list)
-  const expiredItemsList = useMemo(() => {
-    return allItems
-      .filter(checkIsExpired)
-      .map((it) => ({
-        id: it.id,
-        item_name: it.item_name,
-        locatorCode: it.locators?.code ?? '-',
-        mdDate: getMdDate(it, today),
-      }))
-  }, [allItems, checkIsExpired, today])
-
-  const userInitial = user?.name ? user.name.charAt(0).toUpperCase() : 'A'
-
   return (
-    <div className="min-h-screen bg-[#F8FAFC] flex flex-row">
-      {/* ─────────────────────────────────────────────────────────── */}
-      {/* LEFT PERSISTENT SIDEBAR                                    */}
-      {/* ─────────────────────────────────────────────────────────── */}
-      <aside
-        className={`${
-          sidebarCollapsed ? 'w-16' : 'w-64'
-        } shrink-0 bg-white border-r border-slate-200 min-h-screen flex flex-col justify-between sticky top-0 z-30 shadow-sm transition-all duration-200`}
-      >
-        {/* Top Brand & Navigation */}
-        <div className="flex flex-col">
-          {/* Brand with collapse toggle */}
-          <div
-            className={`${
-              sidebarCollapsed ? 'px-3 py-4 justify-center' : 'px-5 py-4'
-            } border-b border-slate-100 flex items-center gap-3`}
-          >
-            <button
-              type="button"
-              onClick={() => setSidebarCollapsed((prev) => !prev)}
-              aria-label={sidebarCollapsed ? 'Perluas sidebar' : 'Ciutkan sidebar'}
-              title={sidebarCollapsed ? 'Perluas sidebar' : 'Ciutkan sidebar'}
-              className="w-10 h-10 rounded-xl bg-[#1E3A8A] text-white flex items-center justify-center shrink-0 shadow-sm hover:bg-blue-800 active:scale-95 transition"
-            >
-              <span className="material-symbols-outlined text-2xl">
-                {sidebarCollapsed ? 'dock_to_left' : 'qr_code_scanner'}
-              </span>
-            </button>
-            <div className={sidebarCollapsed ? 'sr-only' : 'min-w-0 flex-1'}>
-              <h1 className="font-bold text-base text-slate-900 tracking-tight truncate">Locator List</h1>
-              <p className="text-xs text-slate-500 truncate font-medium">Printec Locator System</p>
-            </div>
-          </div>
-
-          {/* Navigation Links */}
-          <nav aria-label="Navigasi Admin" className="p-3 flex flex-col gap-1.5">
-            <button
-              type="button"
-              onClick={() => handleSelectLocator(null)}
-              title="Admin Database"
-              className={`min-h-[44px] ${
-                sidebarCollapsed ? 'justify-center px-0' : 'px-3.5'
-              } rounded-xl flex items-center gap-3 text-sm font-semibold bg-[#DBEAFE] text-[#1E3A8A] transition-colors text-left`}
-            >
-              <span
-                className="material-symbols-outlined text-xl text-[#1E3A8A] shrink-0"
-                style={{ fontVariationSettings: "'FILL' 1" }}
-              >
-                database
-              </span>
-              <span className={sidebarCollapsed ? 'sr-only' : ''}>Admin Database</span>
-            </button>
-
-            {/* Daftar MD Navigation Item */}
-            <button
-              type="button"
-              onClick={() => setIsInsertMDModalOpen(true)}
-              title={`Daftar MD (${statsSummary.expiredCount})`}
-              className={`min-h-[44px] ${
-                sidebarCollapsed ? 'justify-center px-0' : 'px-3.5'
-              } rounded-xl flex items-center gap-3 text-sm font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors text-left`}
-            >
-              <span className="material-symbols-outlined text-xl text-red-600 shrink-0">event_busy</span>
-              <div
-                className={
-                  sidebarCollapsed ? 'sr-only' : 'flex items-center justify-between w-full'
-                }
-              >
-                <span>Daftar MD</span>
-                <span className="text-[10px] font-bold bg-red-100 text-red-700 px-2 py-0.5 rounded-full">
-                  {statsSummary.expiredCount}
-                </span>
-              </div>
-            </button>
-
-            <Link
-              to="/admin/pengguna"
-              title="Kelola Pengguna"
-              className={`min-h-[44px] ${
-                sidebarCollapsed ? 'justify-center px-0' : 'px-3.5'
-              } rounded-xl flex items-center gap-3 text-sm font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors`}
-            >
-              <span className="material-symbols-outlined text-xl text-slate-500 shrink-0">group</span>
-              <span className={sidebarCollapsed ? 'sr-only' : ''}>Kelola Pengguna</span>
-            </Link>
-
-            <Link
-              to="/admin/table-data"
-              title="Tabel Data"
-              className={`min-h-[44px] ${
-                sidebarCollapsed ? 'justify-center px-0' : 'px-3.5'
-              } rounded-xl flex items-center gap-3 text-sm font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition-colors`}
-            >
-              <span className="material-symbols-outlined text-xl text-slate-500 shrink-0">table_view</span>
-              <span className={sidebarCollapsed ? 'sr-only' : ''}>Tabel Data</span>
-            </Link>
-          </nav>
-        </div>
-
-        {/* Bottom-Left Account Drawer + Profile Trigger */}
-        <div className="p-3 border-t border-slate-100 flex flex-col gap-2 relative">
-          {/* Account Drawer Popup */}
-          {isAccountDrawerOpen && (
-            <div
-              id="account-drawer"
-              role="region"
-              aria-label="Keterangan Akun dan Keluar"
-              className={`absolute ${
-                sidebarCollapsed ? 'bottom-3 left-[4.25rem] w-60' : 'bottom-16 left-3 right-3'
-              } bg-white border border-slate-200 rounded-2xl p-4 shadow-xl flex flex-col gap-3.5 z-40 animate-slide-up`}
-            >
-              <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
-                <span className="text-xs font-semibold text-slate-500">Profil Pengguna</span>
-                <button
-                  type="button"
-                  onClick={() => setIsAccountDrawerOpen(false)}
-                  aria-label="Tutup panel akun"
-                  className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition"
-                >
-                  <span className="material-symbols-outlined text-lg">close</span>
-                </button>
-              </div>
-
-              <div className="flex items-center gap-3">
-                <div className="w-11 h-11 rounded-xl bg-[#DBEAFE] text-[#1E3A8A] flex items-center justify-center font-bold text-lg shrink-0">
-                  {userInitial}
-                </div>
-                <div className="min-w-0">
-                  <p className="font-bold text-sm text-slate-900 truncate">{user?.name || 'Dani'}</p>
-                  <p className="font-mono text-xs text-slate-500 truncate">{user?.nik || 'MG057'}</p>
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-700 font-bold text-[11px] uppercase tracking-wide">
-                  ADMIN
-                </span>
-                <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[11px]">
-                  Disetujui
-                </span>
-              </div>
-
-              <div className="pt-2 border-t border-slate-100">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsAccountDrawerOpen(false)
-                    promptLogout()
-                  }}
-                  className="w-full min-h-[40px] px-3 rounded-xl text-red-600 hover:bg-red-50 font-bold text-sm flex items-center gap-2.5 transition-colors"
-                >
-                  <span className="material-symbols-outlined text-lg">logout</span>
-                  <span>Keluar</span>
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Bottom-Left Profile Icon Trigger */}
-          <button
-            id="profile-trigger-btn"
-            type="button"
-            onClick={() => setIsAccountDrawerOpen((prev) => !prev)}
-            aria-expanded={isAccountDrawerOpen}
-            aria-controls="account-drawer"
-            title={`${user?.name || 'Dani'} (${user?.nik || 'MG057'})`}
-            className={`w-full min-h-[48px] ${
-              sidebarCollapsed ? 'p-1 justify-center' : 'p-2 justify-between'
-            } rounded-xl bg-slate-50 border border-slate-200 hover:border-blue-500 flex items-center gap-2.5 transition-all text-left`}
-          >
-            <div className={`flex items-center gap-2.5 ${sidebarCollapsed ? '' : 'min-w-0'}`}>
-              <div className="w-9 h-9 rounded-full bg-[#1E3A8A] text-white flex items-center justify-center shrink-0 shadow-sm">
-                <span className="material-symbols-outlined text-lg">person</span>
-              </div>
-              <div className={sidebarCollapsed ? 'sr-only' : 'text-left min-w-0'}>
-                <p className="font-bold text-xs text-slate-900 truncate leading-snug">
-                  {user?.name || 'Dani'}
-                </p>
-                <p className="font-mono text-[10px] text-slate-500 truncate leading-none">
-                  {user?.nik || 'MG057'} • ADMIN
-                </p>
-              </div>
-            </div>
-            <span
-              className={
-                sidebarCollapsed
-                  ? 'sr-only'
-                  : 'material-symbols-outlined text-lg text-slate-400 shrink-0'
-              }
-            >
-              {isAccountDrawerOpen ? 'expand_less' : 'expand_more'}
-            </span>
-          </button>
-        </div>
-      </aside>
-
-      {/* ─────────────────────────────────────────────────────────── */}
-      {/* MAIN CONTENT WORKSPACE                                      */}
-      {/* ─────────────────────────────────────────────────────────── */}
-      <div className="flex-1 flex flex-col min-w-0 overflow-y-auto">
-        {/* Sticky Header Bar */}
+    <>
+      {/* Sticky Header Bar */}
         <header className="bg-white border-b border-slate-200 sticky top-0 z-20 shadow-xs">
           <div className="px-6 py-4 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
             <div className="min-w-0">
@@ -1148,102 +917,6 @@ export function AdminPage() {
             </section>
           )}
         </main>
-      </div>
-
-      {/* ─────────────────────────────────────────────────────────── */}
-      {/* DAFTAR MD MODAL                                             */}
-      {/* ─────────────────────────────────────────────────────────── */}
-      {isInsertMDModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 rounded-3xl max-w-xl w-full p-6 shadow-2xl flex flex-col gap-5 animate-slide-up max-h-[90vh] overflow-y-auto">
-            {/* Modal Header */}
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div className="flex items-center gap-2.5">
-                <div className="w-10 h-10 rounded-xl bg-red-100 text-red-700 flex items-center justify-center">
-                  <span className="material-symbols-outlined text-2xl">event_busy</span>
-                </div>
-                <div>
-                  <h3 className="font-bold text-base text-slate-900">Daftar Material MD</h3>
-                  <p className="text-xs text-slate-500 font-medium">
-                    Item dengan MD sampai hari ini ({formatMdDate(today)}) — diperbarui otomatis setiap hari.
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsInsertMDModalOpen(false)}
-                className="w-8 h-8 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 flex items-center justify-center"
-              >
-                <span className="material-symbols-outlined text-xl">close</span>
-              </button>
-            </div>
-
-            <div className="rounded-2xl border border-red-200 bg-red-50 p-4 text-xs text-red-800 font-semibold flex items-center gap-2">
-              <span className="material-symbols-outlined text-lg">warning</span>
-              {expiredItemsList.length} item berstatus {EXPIRED_LABEL}
-            </div>
-
-            {/* Collapsible Daftar Material MD */}
-            <div className="flex flex-col border border-slate-200 rounded-2xl overflow-hidden">
-              <button
-                type="button"
-                onClick={() => setIsMDListOpen((prev) => !prev)}
-                className="p-3.5 bg-slate-50 hover:bg-slate-100 flex items-center justify-between gap-2 text-left transition"
-              >
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-bold text-slate-700 uppercase tracking-wider">
-                    Daftar Material MD ({expiredItemsList.length})
-                  </span>
-                  <span className="text-[11px] text-slate-400">
-                    {isMDListOpen ? 'Klik untuk menutup' : 'Klik untuk melihat rincian'}
-                  </span>
-                </div>
-                <span className="material-symbols-outlined text-lg text-slate-500 transition-transform">
-                  {isMDListOpen ? 'expand_less' : 'expand_more'}
-                </span>
-              </button>
-
-              {isMDListOpen && (
-                <div className="divide-y divide-slate-100 max-h-56 overflow-y-auto bg-white p-1">
-                  {expiredItemsList.length === 0 ? (
-                    <p className="p-4 text-center text-xs text-slate-400 font-medium">
-                      Tidak ada item yang melewati tanggal MD hari ini.
-                    </p>
-                  ) : (
-                    expiredItemsList.map((it) => (
-                      <div
-                        key={it.id}
-                        className="p-2.5 flex items-center justify-between gap-3 text-xs hover:bg-red-50"
-                      >
-                        <div className="min-w-0">
-                          <p className="font-bold text-slate-900 truncate">{it.item_name}</p>
-                          <span className="text-[11px] text-slate-500 font-mono">
-                            Lokator: {it.locatorCode}
-                          </span>
-                        </div>
-                        <span className="px-2.5 py-0.5 rounded-full bg-red-100 text-red-700 font-bold text-[11px] font-mono shrink-0">
-                          {formatMdDate(it.mdDate, false)}
-                        </span>
-                      </div>
-                    ))
-                  )}
-                </div>
-              )}
-            </div>
-
-            {/* Modal Footer */}
-            <div className="flex justify-end pt-2 border-t border-slate-100">
-              <button
-                type="button"
-                onClick={() => setIsInsertMDModalOpen(false)}
-                className="px-5 py-2 bg-slate-100 text-slate-700 rounded-xl text-xs font-bold hover:bg-slate-200 transition"
-              >
-                Selesai
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* ─────────────────────────────────────────────────────────── */}
       {/* CONFIRMATION MODAL                                          */}
@@ -1263,7 +936,6 @@ export function AdminPage() {
                   {pendingConfirm.type === 'deleteLocator' && `Hapus Lokator ${pendingConfirm.targetName}?`}
                   {pendingConfirm.type === 'deleteItem' && `Hapus Item ${pendingConfirm.targetName}?`}
                   {pendingConfirm.type === 'bulkDelete' && `Hapus ${pendingConfirm.count} Item Terpilih?`}
-                  {pendingConfirm.type === 'logout' && 'Keluar dari Akun?'}
                 </h3>
                 <p id="modal-message" className="text-xs text-slate-500 mt-1 leading-relaxed">
                   {pendingConfirm.type === 'deleteLocator' &&
@@ -1272,8 +944,6 @@ export function AdminPage() {
                     `Item ini akan dihapus dari daftar inventaris lokator.`}
                   {pendingConfirm.type === 'bulkDelete' &&
                     `Semua item yang dicentang (${pendingConfirm.count}) akan dihapus dari daftar lokator.`}
-                  {pendingConfirm.type === 'logout' &&
-                    `Anda akan mengakhiri sesi Admin (${user?.name || 'Dani'} • ${user?.nik || 'MG057'}).`}
                 </p>
               </div>
             </div>
@@ -1292,12 +962,12 @@ export function AdminPage() {
                 onClick={executePendingAction}
                 className="min-h-[40px] px-5 bg-red-600 text-white rounded-xl text-xs font-bold hover:bg-red-700 transition shadow-sm"
               >
-                {pendingConfirm.type === 'logout' ? 'Ya, Keluar' : 'Ya, Hapus'}
+                Ya, Hapus
               </button>
             </div>
           </div>
         </div>
       )}
-    </div>
+    </>
   )
 }

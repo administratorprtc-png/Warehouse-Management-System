@@ -1,9 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
 import { getExportData, type ExportRow } from '../lib/api'
 import { EXPIRED_LABEL } from '../lib/md'
-import { PrintecLogo } from '../components/PrintecLogo'
-import { ProfileButton } from '../components/ProfileDrawer'
 
 const TABLE_COLUMNS: ReadonlyArray<keyof ExportRow> = [
   'Part',
@@ -19,7 +16,6 @@ const TABLE_COLUMNS: ReadonlyArray<keyof ExportRow> = [
 ]
 
 export function TableDataPage() {
-  const navigate = useNavigate()
   const [rows, setRows] = useState<ExportRow[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -32,7 +28,7 @@ export function TableDataPage() {
       const data = await getExportData()
       setRows(data)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal memuat tabel data')
+      setError(err instanceof Error ? err.message : 'Failed to load data table')
     } finally {
       setIsLoading(false)
     }
@@ -56,9 +52,14 @@ export function TableDataPage() {
     if (activeEntries.length === 0) return rows
 
     return rows.filter((row) =>
-      activeEntries.every(({ col, query }) =>
-        String(row[col] ?? '').toLowerCase().includes(query)
-      )
+      activeEntries.every(({ col, query }) => {
+        const raw = String(row[col] ?? '').toLowerCase()
+        if (col === 'Status') {
+          const display = row.Status === EXPIRED_LABEL ? 'expired' : 'safe'
+          return raw.includes(query) || display.includes(query)
+        }
+        return raw.includes(query)
+      })
     )
   }, [rows, filters])
 
@@ -71,30 +72,21 @@ export function TableDataPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] flex flex-col">
-      <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-slate-200 bg-white px-4 py-3 shadow-xs">
-        <button
-          type="button"
-          onClick={() => navigate('/admin')}
-          className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 active:scale-95 transition"
-          title="Kembali ke Admin"
-        >
-          <span className="material-symbols-rounded text-xl">arrow_back</span>
-        </button>
-        <PrintecLogo className="h-9 w-9" />
+    <>
+      <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-slate-200 bg-white px-6 py-4 shadow-xs">
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <h1 className="text-base font-bold text-slate-900">Tabel Data</h1>
+          <div className="flex items-center gap-2.5">
+            <h2 className="text-xl font-bold text-slate-900 tracking-tight">Data Table</h2>
             <span className="rounded-full bg-blue-50 px-2.5 py-0.5 font-mono text-xs font-bold text-[#1E3A8A]">
               {filteredRows.length} / {rows.length}
             </span>
           </div>
-          <p className="truncate text-xs text-slate-500">
-            Tampilan data 10 kolom sesuai format Excel export
+          <p className="truncate text-xs text-slate-500 mt-0.5 font-medium">
+            10-column data view matching the Excel export format
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
           {hasActiveFilter && (
             <button
               type="button"
@@ -102,14 +94,14 @@ export function TableDataPage() {
               className="flex h-10 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 active:scale-95 transition"
             >
               <span className="material-symbols-rounded text-base">filter_alt_off</span>
-              <span>Reset Filter</span>
+              <span>Reset Filters</span>
             </button>
           )}
           <button
             type="button"
             onClick={() => void loadData()}
             disabled={isLoading}
-            title="Muat ulang data"
+            title="Reload data"
             className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 active:scale-95 transition disabled:opacity-50"
           >
             <span
@@ -120,11 +112,10 @@ export function TableDataPage() {
               refresh
             </span>
           </button>
-          <ProfileButton />
         </div>
       </header>
 
-      <main className="flex-1 p-4 md:p-6">
+      <main className="flex-1 p-6">
         {error && (
           <div className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 p-4 text-xs font-semibold text-red-700">
             <div className="flex items-center gap-2">
@@ -136,7 +127,7 @@ export function TableDataPage() {
               onClick={() => void loadData()}
               className="rounded-xl bg-red-600 px-3 py-1.5 text-white hover:bg-red-700"
             >
-              Coba Lagi
+              Retry
             </button>
           </div>
         )}
@@ -178,7 +169,7 @@ export function TableDataPage() {
                         <span className="material-symbols-rounded animate-spin text-2xl text-[#1E3A8A]">
                           progress_activity
                         </span>
-                        <span className="text-xs font-semibold">Memuat data...</span>
+                        <span className="text-xs font-semibold">Loading data...</span>
                       </div>
                     </td>
                   </tr>
@@ -194,8 +185,8 @@ export function TableDataPage() {
                         </span>
                         <p className="text-sm font-bold text-slate-700">
                           {rows.length === 0
-                            ? 'Belum ada data item'
-                            : 'Tidak ada data yang cocok dengan filter'}
+                            ? 'No item data yet'
+                            : 'No data matches your filters'}
                         </p>
                         {hasActiveFilter && (
                           <button
@@ -203,7 +194,7 @@ export function TableDataPage() {
                             onClick={clearFilters}
                             className="mt-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-[#1E3A8A] hover:bg-slate-100"
                           >
-                            Reset Filter
+                            Reset Filters
                           </button>
                         )}
                       </div>
@@ -264,7 +255,7 @@ export function TableDataPage() {
                                 : 'bg-emerald-100 text-emerald-700'
                             }`}
                           >
-                            {row.Status}
+                            {isRowExpired ? 'Expired' : 'Safe'}
                           </span>
                         </td>
                         <td className="px-3 py-2 font-mono text-slate-600 whitespace-nowrap">
@@ -282,7 +273,7 @@ export function TableDataPage() {
           </div>
         </div>
       </main>
-    </div>
+    </>
   )
 }
 

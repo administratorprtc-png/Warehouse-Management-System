@@ -5,7 +5,7 @@ export async function exportToExcel(locatorId?: string, locatorCode?: string) {
   const data = await getExportData(locatorId)
 
   if (data.length === 0) {
-    throw new Error('Tidak ada data item untuk diekspor.')
+    throw new Error('No item data available to export.')
   }
 
   const worksheet = XLSX.utils.json_to_sheet(data)

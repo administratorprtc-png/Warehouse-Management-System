@@ -91,7 +91,7 @@ export function QRPage() {
     return () => {
       cancelled = true
       document.removeEventListener('visibilitychange', handleVisibility)
-      sentinel?.release().catch(() => {})
+      sentinel?.release().catch(() => { })
     }
   }, [])
 
@@ -275,11 +275,10 @@ export function QRPage() {
                 className="w-full shrink-0 snap-start"
               >
                 <div
-                  className={`flex flex-col items-center gap-3.5 rounded-xl border p-4 ${
-                    expired
+                  className={`flex flex-col items-center gap-3.5 rounded-xl border p-4 ${expired
                       ? 'border-red-300 bg-red-50'
                       : 'border-[#CBD5E1] bg-white'
-                  }`}
+                    }`}
                 >
                   {expired && (
                     <div className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-red-200 bg-red-100 px-3 py-1.5 text-xs font-bold text-red-700">
@@ -319,9 +318,8 @@ export function QRPage() {
                   <div className="flex w-full items-center justify-between gap-2 border-t border-[#E2E8F0] pt-3">
                     <div className="min-w-0">
                       <h2
-                        className={`truncate text-lg font-semibold leading-tight ${
-                          expired ? 'text-red-800' : 'text-[#0F172A]'
-                        }`}
+                        className={`truncate text-lg font-semibold leading-tight ${expired ? 'text-red-800' : 'text-[#0F172A]'
+                          }`}
                       >
                         {item.item_name}
                       </h2>
@@ -363,9 +361,8 @@ export function QRPage() {
                   type="button"
                   onClick={() => goTo(idx)}
                   aria-label={`QR ${idx + 1}`}
-                  className={`h-2.5 w-2.5 rounded-full transition-colors ${
-                    idx === activeIndex ? 'bg-[#1E3A8A]' : 'bg-[#CBD5E1]'
-                  }`}
+                  className={`h-2.5 w-2.5 rounded-full transition-colors ${idx === activeIndex ? 'bg-[#1E3A8A]' : 'bg-[#CBD5E1]'
+                    }`}
                 />
               ))}
             </div>

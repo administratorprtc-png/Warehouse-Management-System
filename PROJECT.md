@@ -1,4 +1,4 @@
-# Project Specification & Progress Log: "Locator List" (Printec)
+# Project Specification & Progress Log: "Warehouse Management System" (Printec)
 
 A mobile-first warehouse scanning web application for rugged Android handhelds (Zebra TC26, etc. with hardware keyboard-wedge barcode scanners) and smartphone cameras.
 
@@ -155,7 +155,7 @@ Defined in `supabase/migrations/001_init.sql`, amended by `002_multi_user.sql`, 
 The Admin Database page implements a two-state layout based on the updated design specification:
 
 ### 5.1 Left Persistent Sidebar Navigation (`w-64`)
-- **Branding**: Scanner icon container with "Locator List" and "Printec Locator System" subtitle.
+- **Branding**: Scanner icon container with "Warehouse Management System" and "Printec Locator System" subtitle.
 - **Nav Links**:
   - `Admin Database`: Primary view toggle. Resets selected locator and displays the 3-column Grid View.
   - `Daftar MD`: Opens the read-only expired-items list with an active counter badge.
