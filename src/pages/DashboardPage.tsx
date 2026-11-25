@@ -35,23 +35,67 @@ export function DashboardPage() {
 
   // ─── STATE SCAN OUT ───────────────────────────────────────────────
   const [queue, setQueue] = useState<ScannedOutItem[]>([])
+  const queueRef = useRef<ScannedOutItem[]>(queue)
+  useEffect(() => {
+    queueRef.current = queue
+  }, [queue])
+
   const [isCameraActive, setIsCameraActive] = useState(false)
   const [isSubmitModalOpen, setIsSubmitModalOpen] = useState(false)
   const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [actionFeedback, setActionFeedback] = useState<string | null>(null)
 
+  // Scanner state (Identical to LocatorPage)
+  const [scanToast, setScanToast] = useState<{
+    kind: 'success' | 'duplicate' | 'error'
+    text: string
+  } | null>(null)
+  const toastTimerRef = useRef<NodeJS.Timeout | null>(null)
+
+  // Hardware wedge scanner refs (Identical to LocatorPage)
+  const scanInputRef = useRef<HTMLInputElement>(null)
+  const lastScanTimeRef = useRef<number>(0)
+  const lastScanCodeRef = useRef<string>('')
+  const isProcessingRef = useRef<boolean>(false)
+
+  // Camera scanner ref
   const html5QrCodeRef = useRef<Html5Qrcode | null>(null)
   const scannerContainerId = 'stitch-camera-viewfinder'
 
-  // Stop camera on unmount or tab switch
+  const showScanToast = (kind: 'success' | 'duplicate' | 'error', text: string) => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current)
+    setScanToast({ kind, text })
+    toastTimerRef.current = setTimeout(() => setScanToast(null), 3500)
+  }
+
+  // Stop camera on tab switch
   useEffect(() => {
-    return () => {
-      if (html5QrCodeRef.current && html5QrCodeRef.current.isScanning) {
-        html5QrCodeRef.current.stop().catch(() => { })
+    if (activeTab !== 2) {
+      if (html5QrCodeRef.current?.isScanning) {
+        html5QrCodeRef.current.stop().catch(() => {})
       }
+      try {
+        html5QrCodeRef.current?.clear()
+      } catch {}
+      html5QrCodeRef.current = null
+      setIsCameraActive(false)
     }
   }, [activeTab])
+
+  // Stop camera on unmount
+  useEffect(() => {
+    return () => {
+      if (html5QrCodeRef.current?.isScanning) {
+        html5QrCodeRef.current.stop().catch(() => {})
+      }
+      try {
+        html5QrCodeRef.current?.clear()
+      } catch {}
+      html5QrCodeRef.current = null
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current)
+    }
+  }, [])
 
   // Auto dismiss feedback banner
   useEffect(() => {
@@ -61,30 +105,63 @@ export function DashboardPage() {
     }
   }, [actionFeedback])
 
-  // Process Item Scan (Both from wedge input & camera)
+  // Keep input focused for continuous hardware scanning on Tab 2 (Identical to LocatorPage)
+  useEffect(() => {
+    if (activeTab === 2 && !isCameraActive && !isSubmitModalOpen && !isLogoutModalOpen) {
+      scanInputRef.current?.focus()
+    }
+  }, [activeTab, isCameraActive, isSubmitModalOpen, isLogoutModalOpen, queue])
+
+  // Keep input focused when user clicks anywhere on Tab 2 (unless clicking buttons/inputs)
+  useEffect(() => {
+    const handleGlobalClick = (e: MouseEvent) => {
+      if (activeTab !== 2 || isCameraActive || isSubmitModalOpen || isLogoutModalOpen) return
+      const target = e.target as HTMLElement | null
+      if (target?.closest('button, a, input, select, textarea, [role="button"]')) return
+      scanInputRef.current?.focus()
+    }
+    window.addEventListener('click', handleGlobalClick)
+    return () => window.removeEventListener('click', handleGlobalClick)
+  }, [activeTab, isCameraActive, isSubmitModalOpen, isLogoutModalOpen])
+
+  // Process Item Scan (Both from wedge scanner & camera)
   const processScanCode = useCallback(
     async (rawText: string) => {
+      const now = Date.now()
       const trimmed = rawText.trim()
       if (!trimmed) return
 
-      const parsed = parseScan(trimmed)
-      const targetUniqueId = parsed.ok ? parsed.value.unique_id : trimmed
-
-      // Cek duplikat di antrean lokal saat ini
-      const isDuplicate = queue.some(
-        (it) => it.uniqueId.toUpperCase() === targetUniqueId.toUpperCase()
-      )
-      if (isDuplicate) {
-        playDuplicateBuzz()
-        setActionFeedback(`Item ${targetUniqueId} is already in the queue!`)
+      // 1 second debounce against double-submit (Identical to LocatorPage)
+      if (
+        trimmed === lastScanCodeRef.current &&
+        now - lastScanTimeRef.current < 1000
+      ) {
         return
       }
+      lastScanTimeRef.current = now
+      lastScanCodeRef.current = trimmed
+
+      if (isProcessingRef.current) return
+      isProcessingRef.current = true
 
       try {
+        const parsed = parseScan(trimmed)
+        const targetUniqueId = parsed.ok ? parsed.value.unique_id : trimmed
+
+        // Cek duplikat di antrean lokal saat ini
+        const isDuplicate = queueRef.current.some(
+          (it) => it.uniqueId.toUpperCase() === targetUniqueId.toUpperCase()
+        )
+        if (isDuplicate) {
+          playDuplicateBuzz()
+          showScanToast('duplicate', `Item ${targetUniqueId} sudah ada di antrean!`)
+          return
+        }
+
         const itemRecord = await findItemByUniqueId(targetUniqueId)
         if (!itemRecord) {
           playErrorTone()
-          setActionFeedback(`ID "${targetUniqueId}" not found.`)
+          showScanToast('error', `ID "${targetUniqueId}" tidak ditemukan.`)
           return
         }
 
@@ -104,44 +181,72 @@ export function DashboardPage() {
 
         playSuccessBeep()
         setQueue((prev) => [newItem, ...prev])
-        setActionFeedback(`${newItem.name} (${newItem.qty} pcs)`)
+        showScanToast('success', `Item ${newItem.name} (${newItem.qty} pcs)`)
       } catch (err: any) {
         playErrorTone()
-        setActionFeedback(err.message || 'Failed to process item.')
+        showScanToast('error', err?.message || 'Gagal memproses item.')
+      } finally {
+        isProcessingRef.current = false
+        scanInputRef.current?.focus()
       }
     },
-    [queue, today]
+    [today]
   )
 
-  // Camera toggle
-  const toggleCamera = async () => {
-    if (isCameraActive) {
-      if (html5QrCodeRef.current && html5QrCodeRef.current.isScanning) {
-        try {
-          await html5QrCodeRef.current.stop()
-        } catch { }
-      }
-      setIsCameraActive(false)
-    } else {
-      setIsCameraActive(true)
-      setTimeout(async () => {
-        try {
-          const qrCode = new Html5Qrcode(scannerContainerId)
-          html5QrCodeRef.current = qrCode
-          await qrCode.start(
-            { facingMode: 'environment' },
-            { fps: 10, qrbox: { width: 220, height: 220 } },
-            (decodedText) => {
-              processScanCode(decodedText)
-            },
-            () => { }
-          )
-        } catch {
-          setIsCameraActive(false)
-          playErrorTone()
-          setActionFeedback('Camera could not be accessed.')
+  // Camera controls (Identical to LocatorPage system)
+  const startCamera = async () => {
+    setIsCameraActive(true)
+
+    setTimeout(async () => {
+      try {
+        // If an instance was previously initialized, make sure it's cleared
+        if (html5QrCodeRef.current) {
+          try {
+            if (html5QrCodeRef.current.isScanning) {
+              await html5QrCodeRef.current.stop()
+            }
+            html5QrCodeRef.current.clear()
+          } catch {}
+          html5QrCodeRef.current = null
         }
-      }, 50)
+
+        const scanner = new Html5Qrcode(scannerContainerId)
+        html5QrCodeRef.current = scanner
+        await scanner.start(
+          { facingMode: 'environment' },
+          { fps: 10, qrbox: { width: 240, height: 240 } },
+          (decodedText) => {
+            processScanCode(decodedText)
+            stopCamera()
+          },
+          () => {}
+        )
+      } catch (err: any) {
+        console.error('Camera start error:', err)
+        setIsCameraActive(false)
+        playErrorTone()
+        showScanToast('error', 'Camera could not be accessed. Ensure camera permission is granted.')
+      }
+    }, 50)
+  }
+
+  const stopCamera = async () => {
+    if (html5QrCodeRef.current) {
+      try {
+        if (html5QrCodeRef.current.isScanning) {
+          await html5QrCodeRef.current.stop()
+        }
+        html5QrCodeRef.current.clear()
+      } catch (err) {
+        console.error(err)
+      } finally {
+        html5QrCodeRef.current = null
+        setIsCameraActive(false)
+        scanInputRef.current?.focus()
+      }
+    } else {
+      setIsCameraActive(false)
+      scanInputRef.current?.focus()
     }
   }
 
@@ -165,10 +270,10 @@ export function DashboardPage() {
       playSuccessBeep()
       setQueue([])
       setIsSubmitModalOpen(false)
-      setActionFeedback('Items dispatched successfully!')
+      showScanToast('success', 'Semua item berhasil di-dispatch!')
     } catch (err: any) {
       playErrorTone()
-      setActionFeedback(err.message || 'Failed to save to database.')
+      showScanToast('error', err?.message || 'Gagal menyimpan ke database.')
     } finally {
       setIsSubmitting(false)
     }
@@ -189,6 +294,48 @@ export function DashboardPage() {
       className={`h-screen w-full bg-[#F8FAFC] text-[#0F172A] antialiased flex flex-col fixed inset-0 ${activeTab === 2 ? 'overflow-y-auto' : 'overflow-hidden'
         }`}
     >
+      {/* Hidden input keeps the hardware wedge scanner connected (Identical to LocatorPage) */}
+      <input
+        ref={scanInputRef}
+        type="text"
+        inputMode="none"
+        autoComplete="off"
+        className="fixed -top-96 left-0 opacity-0 pointer-events-none"
+        aria-hidden="true"
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            const value = e.currentTarget.value
+            e.currentTarget.value = ''
+            if (value.trim()) processScanCode(value)
+          }
+        }}
+      />
+
+      {/* Scan result popup (Identical to LocatorPage) */}
+      {scanToast && (
+        <div
+          role="status"
+          className={`fixed inset-x-4 top-[70px] z-50 mx-auto max-w-sm animate-fade-in rounded-2xl border p-3.5 text-xs font-semibold shadow-lg ${
+            scanToast.kind === 'success'
+              ? 'border-success/30 bg-success-light text-success'
+              : scanToast.kind === 'duplicate'
+              ? 'border-warning/30 bg-warning-light text-warning'
+              : 'border-danger/30 bg-danger-light text-danger'
+          }`}
+        >
+          <div className="flex items-start gap-2">
+            <span className="material-symbols-rounded text-lg shrink-0">
+              {scanToast.kind === 'success'
+                ? 'check_circle'
+                : scanToast.kind === 'duplicate'
+                ? 'warning'
+                : 'error'}
+            </span>
+            <span className="font-mono break-all">{scanToast.text}</span>
+          </div>
+        </div>
+      )}
+
       {/* ─── Top App Bar ─── */}
       <header className="bg-white border-b border-[#E2E8F0] sticky top-0 z-20 px-4 py-3.5 shrink-0">
         <div className="flex items-center justify-between gap-3">
@@ -376,28 +523,23 @@ export function DashboardPage() {
               </div>
             </section>
 
-            {/* Viewfinder Kamera */}
-            {isCameraActive && (
-              <div className="fixed inset-x-4 bottom-32 z-40 max-w-sm mx-auto bg-[#0F172A] rounded-2xl p-3 shadow-2xl border border-white/20 animate-scaleUp">
-                <div className="flex items-center justify-between mb-2">
-                  <span className="px-2 py-0.5 rounded bg-white/10 text-white text-[11px] font-semibold flex items-center gap-1.5">
-                    <span className="w-2 h-2 rounded-full bg-[#059669] animate-pulse"></span>
-                    Live Camera
-                  </span>
-                  <button
-                    type="button"
-                    onClick={toggleCamera}
-                    className="p-1 rounded-full bg-white/20 text-white hover:bg-white/30"
-                  >
-                    <span className="material-symbols-outlined text-[16px]">close</span>
-                  </button>
-                </div>
-                <div
-                  id={scannerContainerId}
-                  className="w-full aspect-square rounded-xl overflow-hidden bg-black"
-                ></div>
+            {/* Camera viewfinder (Persistent in DOM on Tab 2, toggled via CSS just like LocatorPage) */}
+            <section
+              className={`fixed inset-x-0 bottom-[132px] z-40 px-4 ${
+                isCameraActive ? 'block' : 'hidden'
+              }`}
+            >
+              <div className="relative overflow-hidden rounded-2xl bg-black p-2 shadow-lg max-w-sm mx-auto">
+                <div id={scannerContainerId} className="w-full min-h-[220px]" />
+                <button
+                  type="button"
+                  onClick={stopCamera}
+                  className="absolute top-3 right-3 rounded-full bg-black/60 p-1.5 text-white backdrop-blur-sm z-10 hover:bg-black/80"
+                >
+                  <span className="material-symbols-rounded text-lg">close</span>
+                </button>
               </div>
-            )}
+            </section>
           </div>
         )}
 
@@ -496,7 +638,7 @@ export function DashboardPage() {
           {/* Tombol Kamera di Bawah (Sama seperti halaman IN / LocatorPage) */}
           <button
             type="button"
-            onClick={toggleCamera}
+            onClick={isCameraActive ? stopCamera : startCamera}
             className="w-full h-11 px-4 bg-[#F8FAFC] border border-[#CBD5E1] text-[#1E3A8A] rounded-xl text-[13px] font-semibold flex items-center justify-center gap-2 active:bg-[#E2E8F0] shadow-2xs"
           >
             <span className="material-symbols-outlined text-[18px]">photo_camera</span>
