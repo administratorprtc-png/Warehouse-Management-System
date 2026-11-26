@@ -213,7 +213,7 @@ describe('mapExportRow', () => {
     })
   })
 
-  it('maps items without MD and manual items without MD as Aman', () => {
+  it('maps items without MD and manual items without MD as Safe', () => {
     const emptyMd = mapExportRow(
       {
         item_name: 'JJN62-4B10',
@@ -230,7 +230,7 @@ describe('mapExportRow', () => {
       today
     )
     expect(emptyMd.MD).toBe('')
-    expect(emptyMd.Status).toBe('Aman')
+    expect(emptyMd.Status).toBe('Safe')
     expect(emptyMd.Keterangan).toBe('')
 
     const manualNoMd = mapExportRow(
@@ -249,7 +249,7 @@ describe('mapExportRow', () => {
       today
     )
     expect(manualNoMd.MD).toBe('')
-    expect(manualNoMd.Status).toBe('Aman')
+    expect(manualNoMd.Status).toBe('Safe')
     expect(manualNoMd.Keterangan).toBe('OUT')
   })
 })

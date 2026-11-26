@@ -1,18 +1,1681 @@
-page user
-- tambahakan pop up sebelum scan lokator di add locator, optionnya scan atau input manual, saat scan maka kamera kebuka, kalo input manual maka diarahkan untuk menulis di kolom yang sudah ada, lalu tombol save locator dan cancel tetep di ada dan tidak berubah.
-- bagian search lokator, tidak peprlu ada tombol untuk scan, jadi hanya untuk search aja
-- di dalam item list locator barcodenya muncul di halaman QR Labels aja, jadi tampilannya ada di atas di item label qr code 
+<!-- ADMIN – Data Table (Excel Parity) -->
+<!DOCTYPE html><html lang="id"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ADMIN – Data Table (Excel Parity)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#1E3A8A',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#DBEAFE',
+        'on-primary-container': '#1E3A8A',
+        'secondary': '#475569',
+        'on-secondary': '#FFFFFF',
+        'accent': '#2563EB',
+        'on-accent': '#FFFFFF',
+        'success': '#059669',
+        'on-success': '#1C1C1C',
+        'success-container': '#D1FAE5',
+        'on-success-container': '#065F46',
+        'warning': '#D97706',
+        'on-warning': '#2A2A2A',
+        'warning-container': '#FEF3C7',
+        'on-warning-container': '#92400E',
+        'error': '#DC2626',
+        'on-error': '#FFFFFF',
+        'error-container': '#FEE2E2',
+        'on-error-container': '#991B1B',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#0F172A',
+        'light-surface-variant': '#F8FAFC',
+        'light-on-surface-variant': '#475569',
+        'light-outline': '#CBD5E1',
+        'light-outline-variant': '#E2E8F0',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'touch-target': '48px',
+        'section': '32px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'code': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['28px', { lineHeight: '34px', fontWeight: '700' }],
+        'headline-lg-mobile': ['22px', { lineHeight: '28px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '26px', fontWeight: '600' }],
+        'headline-sm': ['16px', { lineHeight: '22px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', fontWeight: '600' }],
+        'code-lg': ['18px', { lineHeight: '24px', fontWeight: '700' }],
+        'code-md': ['14px', { lineHeight: '20px', fontWeight: '600' }],
+        'code-sm': ['11px', { lineHeight: '15px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'scan-flash': '350ms',
+        'sheet-enter': '200ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'scan-flash': '0ms',
+        'sheet-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'scan-flash': 'cubic-bezier(0.16, 1, 0.3, 1)',
+        'sheet-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+  </style>
+</head>
+<body class="bg-light-surface-variant text-light-on-surface antialiased">
+  <div class="min-h-[1024px] flex" data-stitch-vh="min-h-[1024px]===min-h-screen">
 
-page admin
-- buat drawer kiri bisa di tutup atau di minimalkan jadi ga selebar itu kalau ga dibutuhkan
-- buat page namanya table data, isinya persis apa yang ada di excelnya dan tiap tiap kolomnya bisa di kasi filter 
+    <!-- Persistent 64-unit Left Sidebar (Identical Shell) -->
+    <aside class="w-64 shrink-0 bg-light-surface border-r border-light-outline-variant min-h-[1024px] flex flex-col justify-between sticky top-0 z-30" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div class="flex flex-col">
+        <div class="px-5 py-4 border-b border-light-outline-variant flex items-center gap-3">
+          <div class="w-9 h-9 rounded-md bg-primary text-on-primary flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-headline-sm">qr_code_scanner</span>
+          </div>
+          <div class="min-w-0">
+            <h1 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-light-on-surface truncate">Locator List</h1>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant truncate">Admin Console</p>
+          </div>
+        </div>
+
+        <nav aria-label="Navigasi Admin" class="p-3 flex flex-col gap-1">
+          <a href="#admin-database" onclick="event.preventDefault();" class="min-h-touch-target px-3.5 rounded-md flex items-center gap-3 font-label text-label-lg text-light-on-surface-variant hover:bg-light-surface-variant hover:text-light-on-surface transition-colors">
+            <span class="material-symbols-outlined text-headline-sm">database</span>
+            <span>Admin Database</span>
+          </a>
+          <a href="#data-table" onclick="event.preventDefault();" aria-current="page" class="min-h-touch-target px-3.5 rounded-md flex items-center gap-3 font-label text-label-lg bg-primary-container text-on-primary-container transition-colors">
+            <span class="material-symbols-outlined text-headline-sm" style="font-variation-settings: &#39;FILL&#39; 1;">table_chart</span>
+            <span>Data Table</span>
+          </a>
+          <a href="#inventory" onclick="event.preventDefault();" class="min-h-touch-target px-3.5 rounded-md flex items-center gap-3 font-label text-label-lg text-light-on-surface-variant hover:bg-light-surface-variant hover:text-light-on-surface transition-colors">
+            <span class="material-symbols-outlined text-headline-sm">inventory_2</span>
+            <span>Inventory</span>
+          </a>
+          <a href="#log-output" onclick="event.preventDefault();" class="min-h-touch-target px-3.5 rounded-md flex items-center gap-3 font-label text-label-lg text-light-on-surface-variant hover:bg-light-surface-variant hover:text-light-on-surface transition-colors">
+            <span class="material-symbols-outlined text-headline-sm">receipt_long</span>
+            <span>Log &amp; Output</span>
+          </a>
+          <a href="#buat-label" onclick="event.preventDefault();" class="min-h-touch-target px-3.5 rounded-md flex items-center gap-3 font-label text-label-lg text-light-on-surface-variant hover:bg-light-surface-variant hover:text-light-on-surface transition-colors">
+            <span class="material-symbols-outlined text-headline-sm">qr_code_2</span>
+            <span>Buat Label</span>
+          </a>
+          <a href="#daftar-md" onclick="event.preventDefault();" class="min-h-touch-target px-3.5 rounded-md flex items-center gap-3 font-label text-label-lg text-light-on-surface-variant hover:bg-light-surface-variant hover:text-light-on-surface transition-colors">
+            <span class="material-symbols-outlined text-headline-sm">event_busy</span>
+            <span>Daftar MD</span>
+          </a>
+          <a href="#kelola-pengguna" onclick="event.preventDefault();" class="min-h-touch-target px-3.5 rounded-md flex items-center gap-3 font-label text-label-lg text-light-on-surface-variant hover:bg-light-surface-variant hover:text-light-on-surface transition-colors">
+            <span class="material-symbols-outlined text-headline-sm">group</span>
+            <span>Kelola Pengguna</span>
+          </a>
+        </nav>
+      </div>
+
+      <div class="p-3 border-t border-light-outline-variant">
+        <div class="p-2.5 rounded-md bg-light-surface-variant border border-light-outline flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-8 h-8 rounded-full bg-primary text-on-primary flex items-center justify-center font-label text-label-md shrink-0">D</div>
+            <div class="min-w-0">
+              <p class="font-label text-label-md text-light-on-surface truncate">Dani</p>
+              <p class="font-code text-code-sm text-light-on-surface-variant truncate">MG057</p>
+            </div>
+          </div>
+          <span class="px-2 py-0.5 rounded bg-primary-container text-on-primary-container font-label text-label-sm">ADMIN</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <div class="flex-1 min-w-0 flex flex-col">
+
+      <!-- Sticky Top Bar -->
+      <header class="bg-light-surface border-b border-light-outline-variant sticky top-0 z-20 px-6 py-3 flex items-center justify-between gap-4">
+        <div class="flex items-center gap-3">
+          <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface">Data Table</h2>
+          <span class="px-2.5 py-0.5 rounded bg-primary-container text-on-primary-container font-label text-label-sm">ADMIN</span>
+        </div>
+
+        <div class="flex items-center gap-2.5">
+          <div class="w-64 relative">
+            <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-headline-sm text-secondary pointer-events-none">search</span>
+            <input id="global-search" type="search" oninput="renderTable()" placeholder="Cari..." class="w-full min-h-touch-target pl-9 pr-3 py-1.5 bg-light-surface-variant border border-light-outline rounded-md font-body text-body-md focus:outline-none focus:ring-2 focus:ring-primary">
+          </div>
+          <button type="button" onclick="resetFilters()" class="min-h-touch-target px-3.5 bg-light-surface border border-light-outline text-secondary rounded-md font-label text-label-md hover:bg-light-surface-variant shrink-0">
+            Reset Filters
+          </button>
+          <button type="button" onclick="renderTable()" aria-label="Refresh" class="w-touch-target h-touch-target bg-light-surface border border-light-outline text-secondary rounded-md flex items-center justify-center hover:bg-light-surface-variant shrink-0">
+            <span class="material-symbols-outlined text-headline-sm">refresh</span>
+          </button>
+          <button type="button" class="min-h-touch-target px-4 bg-primary text-on-primary rounded-md font-label text-label-lg flex items-center gap-2 hover:bg-accent shrink-0">
+            <span class="material-symbols-outlined text-headline-sm">table_view</span>
+            <span>Unduh Excel (.xlsx)</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Full-width Dense 10-Column Worksheet -->
+      <main class="flex-1 p-5 flex flex-col relative">
+        <div class="bg-light-surface border border-light-outline rounded-md overflow-hidden flex flex-col flex-1 relative">
+          <div class="overflow-x-auto flex-1">
+            <table class="w-full text-left border-collapse">
+              <thead class="sticky top-0 z-10 bg-light-surface-variant">
+                <tr id="dt-header-row" class="border-b border-light-outline bg-light-surface-variant">
+                  <!-- Rendered by JS with Excel AutoFilter triangles -->
+                </tr>
+              </thead>
+              <tbody id="dt-tbody" class="divide-y divide-light-outline-variant"></tbody>
+            </table>
+          </div>
+
+          <!-- Excel AutoFilter Popover (Shown when any column triangle icon is clicked) -->
+          <div id="autofilter-popover" class="hidden fixed z-50 w-64 bg-light-surface border border-light-outline rounded-md shadow-xl p-3 flex flex-col gap-2.5">
+            <div class="flex items-center justify-between pb-1.5 border-b border-light-outline-variant">
+              <span id="popover-col-title" class="font-label text-label-md text-light-on-surface uppercase">Filter Kolom</span>
+              <button type="button" onclick="closeFilterPopover()" aria-label="Tutup filter" class="text-secondary hover:text-light-on-surface">
+                <span class="material-symbols-outlined text-body-lg">close</span>
+              </button>
+            </div>
+
+            <div class="relative">
+              <span class="material-symbols-outlined absolute left-2.5 top-1/2 -translate-y-1/2 text-body-lg text-secondary pointer-events-none">search</span>
+              <input id="popover-search" type="text" oninput="renderPopoverValues()" placeholder="Cari nilai..." class="w-full pl-8 pr-2.5 py-1.5 bg-light-surface-variant border border-light-outline rounded text-body-sm focus:outline-none focus:ring-2 focus:ring-primary">
+            </div>
+
+            <div class="max-h-44 overflow-y-auto border border-light-outline-variant rounded p-1.5 flex flex-col gap-1 bg-light-surface-variant/40" id="popover-values">
+              <!-- Checkboxes rendered by JS -->
+            </div>
+
+            <div class="flex items-center justify-between gap-2 pt-1.5 border-t border-light-outline-variant">
+              <button type="button" onclick="clearColumnFilter()" class="px-2.5 py-1 rounded border border-light-outline text-secondary font-label text-label-sm hover:bg-light-surface-variant">
+                Hapus Filter
+              </button>
+              <button type="button" onclick="applyColumnFilter()" class="px-3 py-1 rounded bg-primary text-on-primary font-label text-label-sm hover:bg-accent">
+                Terapkan
+              </button>
+            </div>
+          </div>
+
+          <div class="px-4 py-2 bg-light-surface-variant border-t border-light-outline-variant flex items-center justify-between mt-auto">
+            <span id="dt-footer-count" class="font-body text-body-sm text-light-on-surface-variant tabular-nums">Menampilkan 7 / 7 baris</span>
+            <span id="dt-footer-qty" class="font-code text-code-sm text-primary tabular-nums">Total Qty: 3.500 pcs</span>
+          </div>
+        </div>
+      </main>
+
+    </div>
+  </div>
+
+  <script>
+    const columns = [
+      { key: 'part', label: 'PART', align: 'left' },
+      { key: 'qty', label: 'QTY', align: 'right' },
+      { key: 'unique', label: 'UNIQUE', align: 'left' },
+      { key: 'locator', label: 'LOCATOR', align: 'left' },
+      { key: 'time', label: 'TIME', align: 'left' },
+      { key: 'ket', label: 'KETERANGAN', align: 'left' },
+      { key: 'md', label: 'MD', align: 'left' },
+      { key: 'status', label: 'STATUS', align: 'left' },
+      { key: 'nik', label: 'NIK', align: 'left' },
+      { key: 'user', label: 'NAMA USER', align: 'left' }
+    ];
+
+    const tableData = [
+      { part: 'JJN62-4B10', qty: 400, unique: 'NER-WH26110300333705', locator: 'LOK-F14-L1', time: '2026-11-21 13:30', ket: 'Scan Handheld', md: '1103', status: 'Item sudah Expired', nik: 'MG057', user: 'Dani' },
+      { part: 'JPK57-4B10', qty: 200, unique: 'NER-WH26110912301059', locator: 'LOK-F14-L1', time: '2026-11-21 13:30', ket: 'Input Manual', md: '1215', status: 'Aktif', nik: 'MG057', user: 'Dani' },
+      { part: 'JBL33-4B31', qty: 250, unique: 'NER-WH26111804412154', locator: 'LOK-F14-L1', time: '2026-11-21 13:29', ket: 'Scan Handheld', md: '1110', status: 'Item sudah Expired', nik: 'MG057', user: 'Dani' },
+      { part: 'JRY61-MA10', qty: 500, unique: 'NER-WH26102300280084', locator: 'LOK-D1-L1', time: '2026-11-20 10:32', ket: 'Scan Handheld', md: '1105', status: 'Item sudah Expired', nik: 'MG042', user: 'Budi' },
+      { part: 'PCB-MOTHER-REV4', qty: 1200, unique: 'NER-WH26102300280083', locator: 'LOK-D1-L1', time: '2026-11-20 10:28', ket: 'Input Manual', md: '1228', status: 'Aktif', nik: 'MG042', user: 'Budi' },
+      { part: 'KRL88-XC02', qty: 350, unique: 'NER-WH26102300280061', locator: 'LOK-D1-L2', time: '2026-11-19 09:40', ket: 'Scan Handheld', md: '1218', status: 'Aktif', nik: 'MG019', user: 'Sari' },
+      { part: 'BTR-990-RAW', qty: 600, unique: 'NER-WH26102300280044', locator: 'LOK-E3-B04', time: '2026-11-18 08:45', ket: 'Scan Handheld', md: '1225', status: 'Aktif', nik: 'MG019', user: 'Sari' }
+    ];
+
+    // Map of columnKey -> Set of allowed string values (null means no filter)
+    let activeFilters = {};
+    let currentPopoverCol = null;
+    let tempSelected = new Set();
+
+    function renderHeaders() {
+      const row = document.getElementById('dt-header-row');
+      row.innerHTML = columns.map((col, idx) => {
+        const isFiltered = activeFilters[col.key] && activeFilters[col.key].size > 0;
+        const borderClass = idx < columns.length - 1 ? 'border-r border-light-outline-variant' : '';
+        return `
+          <th class="px-2.5 py-2 ${borderClass} font-label text-label-sm uppercase text-light-on-surface-variant whitespace-nowrap">
+            <div class="flex items-center ${col.align === 'right' ? 'justify-end' : 'justify-between'} gap-1.5">
+              <span>${col.label}</span>
+              <button
+                type="button"
+                onclick="openFilterPopover(event, '${col.key}')"
+                aria-label="Filter ${col.label}"
+                class="w-5 h-5 rounded border flex items-center justify-center transition-colors shrink-0 ${isFiltered ? 'bg-primary text-on-primary border-primary' : 'bg-light-surface border-light-outline text-secondary hover:border-primary hover:text-primary'}"
+              >
+                <span class="material-symbols-outlined text-body-md">arrow_drop_down</span>
+              </button>
+            </div>
+          </th>
+        `;
+      }).join('');
+    }
+
+    function openFilterPopover(event, colKey) {
+      event.stopPropagation();
+      currentPopoverCol = colKey;
+      const colObj = columns.find(c => c.key === colKey);
+      document.getElementById('popover-col-title').textContent = `Filter: ${colObj ? colObj.label : colKey}`;
+      document.getElementById('popover-search').value = '';
+
+      const allVals = [...new Set(tableData.map(r => String(r[colKey])))];
+      if (activeFilters[colKey]) {
+        tempSelected = new Set(activeFilters[colKey]);
+      } else {
+        tempSelected = new Set(allVals);
+      }
+
+      renderPopoverValues();
+
+      const popover = document.getElementById('autofilter-popover');
+      const rect = event.currentTarget.getBoundingClientRect();
+      const leftPos = Math.min(rect.left, window.innerWidth - 272);
+      popover.style.top = `${rect.bottom + 4}px`;
+      popover.style.left = `${Math.max(16, leftPos)}px`;
+      popover.classList.remove('hidden');
+    }
+
+    function renderPopoverValues() {
+      if (!currentPopoverCol) return;
+      const q = document.getElementById('popover-search').value.trim().toLowerCase();
+      const allVals = [...new Set(tableData.map(r => String(r[currentPopoverCol])))].filter(v => !q || v.toLowerCase().includes(q));
+
+      document.getElementById('popover-values').innerHTML = allVals.map(val => {
+        const checked = tempSelected.has(val);
+        return `
+          <label class="flex items-center gap-2 px-1.5 py-1 rounded hover:bg-light-surface cursor-pointer font-body text-body-sm text-light-on-surface">
+            <input
+              type="checkbox"
+              ${checked ? 'checked' : ''}
+              onchange="togglePopoverVal('${val.replace(/'/g, "\\'")}', this.checked)"
+              class="w-3.5 h-3.5 rounded border-light-outline text-primary"
+            >
+            <span class="truncate">${val}</span>
+          </label>
+        `;
+      }).join('') || '<p class="text-body-sm text-light-on-surface-variant p-2 text-center">Tidak ada nilai</p>';
+    }
+
+    function togglePopoverVal(val, isChecked) {
+      if (isChecked) tempSelected.add(val);
+      else tempSelected.delete(val);
+    }
+
+    function applyColumnFilter() {
+      if (!currentPopoverCol) return;
+      const allVals = [...new Set(tableData.map(r => String(r[currentPopoverCol])))];
+      if (tempSelected.size === allVals.length) {
+        delete activeFilters[currentPopoverCol];
+      } else {
+        activeFilters[currentPopoverCol] = new Set(tempSelected);
+      }
+      closeFilterPopover();
+      renderTable();
+    }
+
+    function clearColumnFilter() {
+      if (!currentPopoverCol) return;
+      delete activeFilters[currentPopoverCol];
+      closeFilterPopover();
+      renderTable();
+    }
+
+    function closeFilterPopover() {
+      currentPopoverCol = null;
+      document.getElementById('autofilter-popover').classList.add('hidden');
+    }
+
+    function resetFilters() {
+      document.getElementById('global-search').value = '';
+      activeFilters = {};
+      closeFilterPopover();
+      renderTable();
+    }
+
+    function renderTable() {
+      renderHeaders();
+      const gq = document.getElementById('global-search').value.trim().toLowerCase();
+
+      const filtered = tableData.filter(r => {
+        if (gq && !(r.part.toLowerCase().includes(gq) || r.unique.toLowerCase().includes(gq) || r.locator.toLowerCase().includes(gq) || r.user.toLowerCase().includes(gq) || r.status.toLowerCase().includes(gq))) return false;
+        for (const [key, allowedSet] of Object.entries(activeFilters)) {
+          if (allowedSet && !allowedSet.has(String(r[key]))) return false;
+        }
+        return true;
+      });
+
+      const totalQty = filtered.reduce((s, r) => s + r.qty, 0);
+      document.getElementById('dt-footer-count').textContent = `Menampilkan ${filtered.length} / ${tableData.length} baris`;
+      document.getElementById('dt-footer-qty').textContent = `Total Qty: ${totalQty.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.')} pcs`;
+
+      document.getElementById('dt-tbody').innerHTML = filtered.map(r => {
+        const isExp = r.status === 'Item sudah Expired';
+        return `
+          <tr class="h-8 ${isExp ? 'bg-error-container text-on-error-container' : 'bg-light-surface hover:bg-light-surface-variant'}">
+            <td class="px-2.5 py-1 border-r border-light-outline-variant font-code text-code-sm font-bold whitespace-nowrap">${r.part}</td>
+            <td class="px-2.5 py-1 border-r border-light-outline-variant font-code text-code-sm text-right tabular-nums whitespace-nowrap">${r.qty}</td>
+            <td class="px-2.5 py-1 border-r border-light-outline-variant font-code text-code-sm whitespace-nowrap">${r.unique}</td>
+            <td class="px-2.5 py-1 border-r border-light-outline-variant font-code text-code-sm whitespace-nowrap">${r.locator}</td>
+            <td class="px-2.5 py-1 border-r border-light-outline-variant font-code text-code-sm tabular-nums whitespace-nowrap">${r.time}</td>
+            <td class="px-2.5 py-1 border-r border-light-outline-variant font-body text-body-sm whitespace-nowrap">${r.ket}</td>
+            <td class="px-2.5 py-1 border-r border-light-outline-variant font-code text-code-sm whitespace-nowrap">${r.md}</td>
+            <td class="px-2.5 py-1 border-r border-light-outline-variant whitespace-nowrap">
+              <span class="px-2 py-0.5 rounded font-label text-label-sm ${isExp ? 'bg-error text-on-error' : 'bg-success-container text-on-success-container'}">${r.status}</span>
+            </td>
+            <td class="px-2.5 py-1 border-r border-light-outline-variant font-code text-code-sm whitespace-nowrap">${r.nik}</td>
+            <td class="px-2.5 py-1 font-body text-body-sm whitespace-nowrap">${r.user}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    renderTable();
+  </script>
 
 
-semua role
-- tambahakan function untuk move, kalau sebelumnya pokoknya setiap item yang sudah di scan tidak dapat di scan lagi (kecuali di out), maka sekarang uiten tersebut bisa di scan lagi kalau lokatornya beda, jadi di function ini (buat dengan cara paling efisien dan cepat) selain dia kaan mencaitem tersebut di db, dia juga akan mengganti lokatopornya saat di scan lagi namun beda lokator, dan akan memberikan keteranagan "MOVE dari [lokator sebelumnya] ke [lokator baru]" sebagai log untuk move tersebut. tombol untuk scan dan semuanay sama aja, soalnya ini system di backend aja 
-- untuk excelnya kayak gini formatnya "Part	Qty	Unique	Locator	Time	Keterangan MD	Status	NIK	Nama User"
-part ini adalah nama itemnnya
-- MD itu optional, ga semua item punya md, jadi ini bisa dikosongin, bahkan saat menambah item manual, hal ini bisa dikosongin, dan kalau kosong berarti anggap itu item aman aman aja 
-- ini adalah contoh data yang ada seblumnya "HXH20-4B12	150	NER-WH26091013113551	THROW	11:16:51 PM | 16-Nov-26	MOVE dari M7-L2-P1 ke THROW" buat kayal gitu aja, tapi tambahkan untuk MD	Status	NIK	Nama User
+</body></html>
 
-  
+<!-- ADMIN – Log & Output -->
+<!DOCTYPE html><html lang="id"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ADMIN – Log &amp; Output</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#1E3A8A',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#DBEAFE',
+        'on-primary-container': '#1E3A8A',
+        'secondary': '#475569',
+        'on-secondary': '#FFFFFF',
+        'accent': '#2563EB',
+        'on-accent': '#FFFFFF',
+        'success': '#059669',
+        'on-success': '#1C1C1C',
+        'success-container': '#D1FAE5',
+        'on-success-container': '#065F46',
+        'warning': '#D97706',
+        'on-warning': '#2A2A2A',
+        'warning-container': '#FEF3C7',
+        'on-warning-container': '#92400E',
+        'error': '#DC2626',
+        'on-error': '#FFFFFF',
+        'error-container': '#FEE2E2',
+        'on-error-container': '#991B1B',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#0F172A',
+        'light-surface-variant': '#F8FAFC',
+        'light-on-surface-variant': '#475569',
+        'light-outline': '#CBD5E1',
+        'light-outline-variant': '#E2E8F0',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'touch-target': '48px',
+        'section': '32px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'code': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['28px', { lineHeight: '34px', fontWeight: '700' }],
+        'headline-lg-mobile': ['22px', { lineHeight: '28px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '26px', fontWeight: '600' }],
+        'headline-sm': ['16px', { lineHeight: '22px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', fontWeight: '600' }],
+        'code-lg': ['18px', { lineHeight: '24px', fontWeight: '700' }],
+        'code-md': ['14px', { lineHeight: '20px', fontWeight: '600' }],
+        'code-sm': ['11px', { lineHeight: '15px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'scan-flash': '350ms',
+        'sheet-enter': '200ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'scan-flash': '0ms',
+        'sheet-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'scan-flash': 'cubic-bezier(0.16, 1, 0.3, 1)',
+        'sheet-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+  </style>
+</head>
+<body class="bg-light-surface-variant text-light-on-surface antialiased">
+  <div class="min-h-[1024px] flex" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Persistent 64-unit Left Sidebar (Identical Shell) -->
+    <aside class="w-64 shrink-0 bg-light-surface border-r border-light-outline-variant min-h-[1024px] flex flex-col justify-between sticky top-0 z-30" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div class="flex flex-col">
+        <div class="px-5 py-4 border-b border-light-outline-variant flex items-center gap-3">
+          <div class="w-9 h-9 rounded-md bg-primary text-on-primary flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-headline-sm">qr_code_scanner</span>
+          </div>
+          <div class="min-w-0">
+            <h1 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-light-on-surface truncate">Locator List</h1>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant truncate">Admin Console</p>
+          </div>
+        </div>
+
+        <nav aria-label="Navigasi Admin" class="p-3 flex flex-col gap-1">
+          <a href="#admin-database" onclick="event.preventDefault();" class="min-h-touch-target px-3.5 rounded-md flex items-center gap-3 font-label text-label-lg text-light-on-surface-variant hover:bg-light-surface-variant hover:text-light-on-surface transition-colors">
+            <span class="material-symbols-outlined text-headline-sm">database</span>
+            <span>Admin Database</span>
+          </a>
+          <a href="#data-table" onclick="event.preventDefault();" class="min-h-touch-target px-3.5 rounded-md flex items-center gap-3 font-label text-label-lg text-light-on-surface-variant hover:bg-light-surface-variant hover:text-light-on-surface transition-colors">
+            <span class="material-symbols-outlined text-headline-sm">table_chart</span>
+            <span>Data Table</span>
+          </a>
+          <a href="#inventory" onclick="event.preventDefault();" class="min-h-touch-target px-3.5 rounded-md flex items-center gap-3 font-label text-label-lg text-light-on-surface-variant hover:bg-light-surface-variant hover:text-light-on-surface transition-colors">
+            <span class="material-symbols-outlined text-headline-sm">inventory_2</span>
+            <span>Inventory</span>
+          </a>
+          <a href="#log-output" onclick="event.preventDefault();" aria-current="page" class="min-h-touch-target px-3.5 rounded-md flex items-center gap-3 font-label text-label-lg bg-primary-container text-on-primary-container transition-colors">
+            <span class="material-symbols-outlined text-headline-sm" style="font-variation-settings: &#39;FILL&#39; 1;">receipt_long</span>
+            <span>Log &amp; Output</span>
+          </a>
+          <a href="#buat-label" onclick="event.preventDefault();" class="min-h-touch-target px-3.5 rounded-md flex items-center gap-3 font-label text-label-lg text-light-on-surface-variant hover:bg-light-surface-variant hover:text-light-on-surface transition-colors">
+            <span class="material-symbols-outlined text-headline-sm">qr_code_2</span>
+            <span>Buat Label</span>
+          </a>
+          <a href="#daftar-md" onclick="event.preventDefault();" class="min-h-touch-target px-3.5 rounded-md flex items-center gap-3 font-label text-label-lg text-light-on-surface-variant hover:bg-light-surface-variant hover:text-light-on-surface transition-colors">
+            <span class="material-symbols-outlined text-headline-sm">event_busy</span>
+            <span>Daftar MD</span>
+          </a>
+          <a href="#kelola-pengguna" onclick="event.preventDefault();" class="min-h-touch-target px-3.5 rounded-md flex items-center gap-3 font-label text-label-lg text-light-on-surface-variant hover:bg-light-surface-variant hover:text-light-on-surface transition-colors">
+            <span class="material-symbols-outlined text-headline-sm">group</span>
+            <span>Kelola Pengguna</span>
+          </a>
+        </nav>
+      </div>
+
+      <div class="p-3 border-t border-light-outline-variant">
+        <div class="p-2.5 rounded-md bg-light-surface-variant border border-light-outline flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-8 h-8 rounded-full bg-primary text-on-primary flex items-center justify-center font-label text-label-md shrink-0">D</div>
+            <div class="min-w-0">
+              <p class="font-label text-label-md text-light-on-surface truncate">Dani</p>
+              <p class="font-code text-code-sm text-light-on-surface-variant truncate">MG057</p>
+            </div>
+          </div>
+          <span class="px-2 py-0.5 rounded bg-primary-container text-on-primary-container font-label text-label-sm">ADMIN</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <div class="flex-1 min-w-0 flex flex-col">
+
+      <!-- Sticky Top Bar -->
+      <header class="bg-light-surface border-b border-light-outline-variant sticky top-0 z-20 px-6 py-3 flex items-center justify-between gap-4">
+        <div class="flex items-center gap-3">
+          <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface">Log &amp; Output</h2>
+          <span class="px-2.5 py-0.5 rounded bg-primary-container text-on-primary-container font-label text-label-sm">ADMIN</span>
+        </div>
+
+        <div class="flex items-center gap-3">
+          <div class="w-72 relative">
+            <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-headline-sm text-secondary pointer-events-none">search</span>
+            <input id="global-search" type="search" oninput="renderLog()" placeholder="Cari Unique, Part, atau Status..." class="w-full min-h-touch-target pl-9 pr-3 py-1.5 bg-light-surface-variant border border-light-outline rounded-md font-body text-body-md text-light-on-surface focus:outline-none focus:ring-2 focus:ring-primary">
+          </div>
+          <button type="button" onclick="document.getElementById(&#39;log-toast&#39;).classList.remove(&#39;hidden&#39;)" class="min-h-touch-target px-4 bg-primary text-on-primary rounded-md font-label text-label-lg flex items-center gap-2 hover:bg-accent shrink-0">
+            <span class="material-symbols-outlined text-headline-sm">table_view</span>
+            <span>Unduh Excel (.xlsx)</span>
+          </button>
+        </div>
+      </header>
+
+      <main class="flex-1 p-5 flex flex-col gap-4">
+
+        <!-- Export Toast -->
+        <div id="log-toast" class="hidden p-3 bg-success-container text-on-success-container border border-success/30 rounded-md flex items-center justify-between">
+          <span class="font-label text-label-md">File Log-Output-filtered.xlsx siap diunduh.</span>
+          <button type="button" onclick="this.parentElement.classList.add(&#39;hidden&#39;)" class="text-on-success-container"><span class="material-symbols-outlined text-body-lg">close</span></button>
+        </div>
+
+        <!-- Tabs + Date Range Controls -->
+        <div class="bg-light-surface border border-light-outline rounded-md p-3 flex flex-wrap items-center justify-between gap-4">
+          <div class="inline-flex rounded-md border border-light-outline bg-light-surface-variant p-0.5">
+            <button type="button" id="tab-log" onclick="setTab(&#39;Log&#39;)" class="px-4 py-1.5 rounded font-label text-label-md bg-primary text-on-primary">Log</button>
+            <button type="button" id="tab-output" onclick="setTab(&#39;Output&#39;)" class="px-4 py-1.5 rounded font-label text-label-md text-light-on-surface-variant">Output</button>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-3">
+            <span class="font-label text-label-sm text-light-on-surface-variant">Week Ending (Sabtu):</span>
+            <label class="flex items-center gap-1.5 font-body text-body-sm">
+              <span>Dari</span>
+              <input type="date" value="2026-11-14" class="px-2 py-1 border border-light-outline rounded text-body-sm font-code">
+            </label>
+            <label class="flex items-center gap-1.5 font-body text-body-sm">
+              <span>Sampai</span>
+              <input type="date" value="2026-11-28" class="px-2 py-1 border border-light-outline rounded text-body-sm font-code">
+            </label>
+            <div class="flex items-center gap-1.5">
+              <button type="button" class="px-2.5 py-1 rounded border border-primary bg-primary-container text-on-primary-container font-label text-label-sm">Minggu ini</button>
+              <button type="button" class="px-2.5 py-1 rounded border border-light-outline bg-light-surface-variant text-secondary font-label text-label-sm">Minggu lalu</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Dense 7-Column Log Table (B:H) -->
+        <div class="bg-light-surface border border-light-outline rounded-md overflow-hidden flex flex-col flex-1">
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead class="sticky top-0 z-10 bg-light-surface-variant">
+                <tr class="border-b border-light-outline-variant">
+                  <th class="px-2.5 py-1.5 border-r border-light-outline-variant font-label text-label-sm uppercase text-light-on-surface-variant whitespace-nowrap">Part</th>
+                  <th class="px-2.5 py-1.5 border-r border-light-outline-variant font-label text-label-sm uppercase text-light-on-surface-variant text-right whitespace-nowrap">Qty</th>
+                  <th class="px-2.5 py-1.5 border-r border-light-outline-variant font-label text-label-sm uppercase text-light-on-surface-variant whitespace-nowrap">Unique</th>
+                  <th class="px-2.5 py-1.5 border-r border-light-outline-variant font-label text-label-sm uppercase text-light-on-surface-variant whitespace-nowrap">Locator</th>
+                  <th class="px-2.5 py-1.5 border-r border-light-outline-variant font-label text-label-sm uppercase text-light-on-surface-variant whitespace-nowrap">Time</th>
+                  <th class="px-2.5 py-1.5 border-r border-light-outline-variant font-label text-label-sm uppercase text-light-on-surface-variant whitespace-nowrap">Status</th>
+                  <th class="px-2.5 py-1.5 font-label text-label-sm uppercase text-light-on-surface-variant whitespace-nowrap">Week Ending</th>
+                </tr>
+                <tr class="border-b border-light-outline bg-light-surface">
+                  <th class="px-1.5 py-1 border-r border-light-outline-variant"><input type="text" data-col="part" oninput="renderLog()" placeholder="Filter..." class="w-full px-1.5 py-0.5 text-body-sm border border-light-outline-variant rounded bg-light-surface-variant font-code"></th>
+                  <th class="px-1.5 py-1 border-r border-light-outline-variant"><input type="text" data-col="qty" oninput="renderLog()" placeholder="Filter..." class="w-full px-1.5 py-0.5 text-body-sm border border-light-outline-variant rounded bg-light-surface-variant text-right font-code"></th>
+                  <th class="px-1.5 py-1 border-r border-light-outline-variant"><input type="text" data-col="unique" oninput="renderLog()" placeholder="Filter..." class="w-full px-1.5 py-0.5 text-body-sm border border-light-outline-variant rounded bg-light-surface-variant font-code"></th>
+                  <th class="px-1.5 py-1 border-r border-light-outline-variant"><input type="text" data-col="locator" oninput="renderLog()" placeholder="Filter..." class="w-full px-1.5 py-0.5 text-body-sm border border-light-outline-variant rounded bg-light-surface-variant font-code"></th>
+                  <th class="px-1.5 py-1 border-r border-light-outline-variant"><input type="text" data-col="time" oninput="renderLog()" placeholder="Filter..." class="w-full px-1.5 py-0.5 text-body-sm border border-light-outline-variant rounded bg-light-surface-variant font-code"></th>
+                  <th class="px-1.5 py-1 border-r border-light-outline-variant"><input type="text" data-col="status" oninput="renderLog()" placeholder="Filter..." class="w-full px-1.5 py-0.5 text-body-sm border border-light-outline-variant rounded bg-light-surface-variant"></th>
+                  <th class="px-1.5 py-1"><input type="text" data-col="week" oninput="renderLog()" placeholder="Filter..." class="w-full px-1.5 py-0.5 text-body-sm border border-light-outline-variant rounded bg-light-surface-variant font-code"></th>
+                </tr>
+              </thead>
+              <tbody id="log-tbody" class="divide-y divide-light-outline-variant"></tbody>
+            </table>
+          </div>
+
+          <div class="px-4 py-2 bg-light-surface-variant border-t border-light-outline-variant flex items-center justify-between mt-auto">
+            <span id="log-footer-count" class="font-body text-body-sm text-light-on-surface-variant tabular-nums">Menampilkan 7 baris</span>
+            <span id="log-footer-qty" class="font-code text-code-sm text-primary tabular-nums">Total Qty: 2.350 pcs</span>
+          </div>
+        </div>
+
+      </main>
+    </div>
+
+  </div>
+
+  <script>
+    let activeTab = 'Log';
+    const logRows = [
+      { part: 'JJN62-4B10', qty: 400, unique: 'NER-WH26110300333705', locator: 'LOK-F14-L1', time: '2026-11-21 13:30', status: 'OUT', week: '2026-11-21', band: false },
+      { part: 'JPK57-4B10', qty: 200, unique: 'NER-WH26110912301059', locator: 'LOK-F14-L1', time: '2026-11-21 11:15', status: 'OUT PREPARE', week: '2026-11-21', band: false },
+      { part: 'JBL33-4B31', qty: 250, unique: 'NER-WH26111804412154', locator: 'LOK-F14-L1', time: '2026-11-21 09:42', status: 'THROW', week: '2026-11-21', band: false },
+      { part: 'JRY61-MA10', qty: 500, unique: 'NER-WH26102300280084', locator: 'LOK-D1-L1', time: '2026-11-20 15:20', status: 'RETURN', week: '2026-11-21', band: false },
+      { part: 'PCB-MOTHER-REV4', qty: 100, unique: 'NER-WH26102300280083', locator: 'LOK-D1-L1', time: '2026-11-14 14:10', status: 'RE', week: '2026-11-14', band: true },
+      { part: 'KRL88-XC02', qty: 350, unique: 'NER-WH26102300280061', locator: 'LOK-D1-L2', time: '2026-11-14 10:05', status: 'KURASAN-IN', week: '2026-11-14', band: true },
+      { part: 'BTR-990-RAW', qty: 550, unique: 'NER-WH26102300280044', locator: 'LOK-E3-B04', time: '2026-11-07 16:40', status: 'Diarsipkan', week: '2026-11-07', band: false }
+    ];
+
+    function setTab(t) {
+      activeTab = t;
+      document.getElementById('tab-log').className = t === 'Log' ? 'px-4 py-1.5 rounded font-label text-label-md bg-primary text-on-primary' : 'px-4 py-1.5 rounded font-label text-label-md text-light-on-surface-variant';
+      document.getElementById('tab-output').className = t === 'Output' ? 'px-4 py-1.5 rounded font-label text-label-md bg-primary text-on-primary' : 'px-4 py-1.5 rounded font-label text-label-md text-light-on-surface-variant';
+      renderLog();
+    }
+
+    function statusClass(s) {
+      if (s === 'OUT' || s === 'KURASAN-IN') return 'bg-primary-container text-on-primary-container';
+      if (s === 'OUT PREPARE' || s === 'RE') return 'bg-warning-container text-on-warning-container';
+      if (s === 'RETURN') return 'bg-success-container text-on-success-container';
+      if (s === 'THROW') return 'bg-error text-on-error';
+      return 'bg-light-surface-variant border border-light-outline text-light-on-surface-variant';
+    }
+
+    function renderLog() {
+      const gq = document.getElementById('global-search').value.trim().toLowerCase();
+      const filters = {};
+      document.querySelectorAll('input[data-col]').forEach(el => filters[el.dataset.col] = el.value.trim().toLowerCase());
+
+      const filtered = logRows.filter(r => {
+        if (activeTab === 'Output' && !(r.status === 'OUT' || r.status === 'OUT PREPARE')) return false;
+        if (gq && !(r.part.toLowerCase().includes(gq) || r.unique.toLowerCase().includes(gq) || r.status.toLowerCase().includes(gq))) return false;
+        if (filters.part && !r.part.toLowerCase().includes(filters.part)) return false;
+        if (filters.qty && !String(r.qty).includes(filters.qty)) return false;
+        if (filters.unique && !r.unique.toLowerCase().includes(filters.unique)) return false;
+        if (filters.locator && !r.locator.toLowerCase().includes(filters.locator)) return false;
+        if (filters.time && !r.time.toLowerCase().includes(filters.time)) return false;
+        if (filters.status && !r.status.toLowerCase().includes(filters.status)) return false;
+        if (filters.week && !r.week.toLowerCase().includes(filters.week)) return false;
+        return true;
+      });
+
+      const totalQty = filtered.reduce((s, r) => s + r.qty, 0);
+      document.getElementById('log-footer-count').textContent = `Menampilkan ${filtered.length} baris`;
+      document.getElementById('log-footer-qty').textContent = `Total Qty: ${totalQty.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.')} pcs`;
+
+      document.getElementById('log-tbody').innerHTML = filtered.map(r => `
+        <tr class="h-8 ${r.band ? 'bg-light-surface-variant/70' : 'bg-light-surface'} hover:bg-primary-container/20">
+          <td class="px-2.5 py-1 border-r border-light-outline-variant font-code text-code-sm font-bold whitespace-nowrap">${r.part}</td>
+          <td class="px-2.5 py-1 border-r border-light-outline-variant font-code text-code-sm text-right tabular-nums whitespace-nowrap">${r.qty}</td>
+          <td class="px-2.5 py-1 border-r border-light-outline-variant font-code text-code-sm whitespace-nowrap">${r.unique}</td>
+          <td class="px-2.5 py-1 border-r border-light-outline-variant font-code text-code-sm whitespace-nowrap">${r.locator}</td>
+          <td class="px-2.5 py-1 border-r border-light-outline-variant font-code text-code-sm tabular-nums whitespace-nowrap">${r.time}</td>
+          <td class="px-2.5 py-1 border-r border-light-outline-variant whitespace-nowrap">
+            <span class="px-2 py-0.5 rounded font-label text-label-sm ${statusClass(r.status)}">${r.status}</span>
+          </td>
+          <td class="px-2.5 py-1 font-code text-code-sm tabular-nums whitespace-nowrap">${r.week}</td>
+        </tr>
+      `).join('');
+    }
+
+    renderLog();
+  </script>
+
+
+</body></html>
+
+<!-- ADMIN – Inventory (INV) & THROW -->
+<!DOCTYPE html><html lang="id"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ADMIN – Inventory (INV) &amp; THROW</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#1E3A8A',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#DBEAFE',
+        'on-primary-container': '#1E3A8A',
+        'secondary': '#475569',
+        'on-secondary': '#FFFFFF',
+        'accent': '#2563EB',
+        'on-accent': '#FFFFFF',
+        'success': '#059669',
+        'on-success': '#1C1C1C',
+        'success-container': '#D1FAE5',
+        'on-success-container': '#065F46',
+        'warning': '#D97706',
+        'on-warning': '#2A2A2A',
+        'warning-container': '#FEF3C7',
+        'on-warning-container': '#92400E',
+        'error': '#DC2626',
+        'on-error': '#FFFFFF',
+        'error-container': '#FEE2E2',
+        'on-error-container': '#991B1B',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#0F172A',
+        'light-surface-variant': '#F8FAFC',
+        'light-on-surface-variant': '#475569',
+        'light-outline': '#CBD5E1',
+        'light-outline-variant': '#E2E8F0',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'touch-target': '48px',
+        'section': '32px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'code': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['28px', { lineHeight: '34px', fontWeight: '700' }],
+        'headline-lg-mobile': ['22px', { lineHeight: '28px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '26px', fontWeight: '600' }],
+        'headline-sm': ['16px', { lineHeight: '22px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', fontWeight: '600' }],
+        'code-lg': ['18px', { lineHeight: '24px', fontWeight: '700' }],
+        'code-md': ['14px', { lineHeight: '20px', fontWeight: '600' }],
+        'code-sm': ['11px', { lineHeight: '15px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'scan-flash': '350ms',
+        'sheet-enter': '200ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'scan-flash': '0ms',
+        'sheet-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'scan-flash': 'cubic-bezier(0.16, 1, 0.3, 1)',
+        'sheet-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+  </style>
+</head>
+<body class="bg-light-surface-variant text-light-on-surface antialiased">
+  <div class="min-h-[1024px] flex" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Persistent 64-unit Left Sidebar -->
+    <aside class="w-64 shrink-0 bg-light-surface border-r border-light-outline-variant min-h-[1024px] flex flex-col justify-between sticky top-0 z-30" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div class="flex flex-col">
+        <div class="px-5 py-4 border-b border-light-outline-variant flex items-center gap-3">
+          <div class="w-9 h-9 rounded-md bg-primary text-on-primary flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-headline-sm">qr_code_scanner</span>
+          </div>
+          <div class="min-w-0">
+            <h1 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-light-on-surface truncate">Locator List</h1>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant truncate">Admin Console</p>
+          </div>
+        </div>
+
+        <nav aria-label="Navigasi Admin" class="p-3 flex flex-col gap-1">
+          <a href="#admin-database" onclick="event.preventDefault();" class="min-h-touch-target px-3.5 rounded-md flex items-center gap-3 font-label text-label-lg text-light-on-surface-variant hover:bg-light-surface-variant hover:text-light-on-surface transition-colors">
+            <span class="material-symbols-outlined text-headline-sm">database</span>
+            <span>Admin Database</span>
+          </a>
+          <a href="#data-table" onclick="event.preventDefault();" class="min-h-touch-target px-3.5 rounded-md flex items-center gap-3 font-label text-label-lg text-light-on-surface-variant hover:bg-light-surface-variant hover:text-light-on-surface transition-colors">
+            <span class="material-symbols-outlined text-headline-sm">table_chart</span>
+            <span>Data Table</span>
+          </a>
+          <a href="#inventory" onclick="event.preventDefault();" aria-current="page" class="min-h-touch-target px-3.5 rounded-md flex items-center gap-3 font-label text-label-lg bg-primary-container text-on-primary-container transition-colors">
+            <span class="material-symbols-outlined text-headline-sm" style="font-variation-settings: &#39;FILL&#39; 1;">inventory_2</span>
+            <span>Inventory</span>
+          </a>
+          <a href="#log-output" onclick="event.preventDefault();" class="min-h-touch-target px-3.5 rounded-md flex items-center gap-3 font-label text-label-lg text-light-on-surface-variant hover:bg-light-surface-variant hover:text-light-on-surface transition-colors">
+            <span class="material-symbols-outlined text-headline-sm">receipt_long</span>
+            <span>Log &amp; Output</span>
+          </a>
+          <a href="#buat-label" onclick="event.preventDefault();" class="min-h-touch-target px-3.5 rounded-md flex items-center gap-3 font-label text-label-lg text-light-on-surface-variant hover:bg-light-surface-variant hover:text-light-on-surface transition-colors">
+            <span class="material-symbols-outlined text-headline-sm">qr_code_2</span>
+            <span>Buat Label</span>
+          </a>
+          <a href="#daftar-md" onclick="event.preventDefault();" class="min-h-touch-target px-3.5 rounded-md flex items-center gap-3 font-label text-label-lg text-light-on-surface-variant hover:bg-light-surface-variant hover:text-light-on-surface transition-colors">
+            <span class="material-symbols-outlined text-headline-sm">event_busy</span>
+            <span>Daftar MD</span>
+          </a>
+          <a href="#kelola-pengguna" onclick="event.preventDefault();" class="min-h-touch-target px-3.5 rounded-md flex items-center gap-3 font-label text-label-lg text-light-on-surface-variant hover:bg-light-surface-variant hover:text-light-on-surface transition-colors">
+            <span class="material-symbols-outlined text-headline-sm">group</span>
+            <span>Kelola Pengguna</span>
+          </a>
+        </nav>
+      </div>
+
+      <div class="p-3 border-t border-light-outline-variant">
+        <div class="p-2.5 rounded-md bg-light-surface-variant border border-light-outline flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-8 h-8 rounded-full bg-primary text-on-primary flex items-center justify-center font-label text-label-md shrink-0">D</div>
+            <div class="min-w-0">
+              <p class="font-label text-label-md text-light-on-surface truncate">Dani</p>
+              <p class="font-code text-code-sm text-light-on-surface-variant truncate">MG057</p>
+            </div>
+          </div>
+          <span class="px-2 py-0.5 rounded bg-primary-container text-on-primary-container font-label text-label-sm">ADMIN</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <div class="flex-1 min-w-0 flex flex-col">
+
+      <!-- Sticky Top Bar -->
+      <header class="bg-light-surface border-b border-light-outline-variant sticky top-0 z-20 px-6 py-3 flex items-center justify-between gap-4">
+        <div class="flex items-center gap-3">
+          <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface">Inventory (INV)</h2>
+          <span class="px-2.5 py-0.5 rounded bg-primary-container text-on-primary-container font-label text-label-sm">ADMIN</span>
+        </div>
+
+        <div class="flex items-center gap-3">
+          <div class="w-72 relative">
+            <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-headline-sm text-secondary pointer-events-none">search</span>
+            <input id="global-search" type="search" oninput="renderGrid()" placeholder="Cari Part atau Lokator..." class="w-full min-h-touch-target pl-9 pr-3 py-1.5 bg-light-surface-variant border border-light-outline rounded-md font-body text-body-md text-light-on-surface focus:outline-none focus:ring-2 focus:ring-primary">
+          </div>
+          <button type="button" onclick="showToast(&#39;Ekspor Excel Selesai&#39;, &#39;File INV-export.xlsx siap diunduh.&#39;)" class="min-h-touch-target px-4 bg-primary text-on-primary rounded-md font-label text-label-lg flex items-center gap-2 hover:bg-accent shrink-0">
+            <span class="material-symbols-outlined text-headline-sm">table_view</span>
+            <span>Unduh Excel (.xlsx)</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Workspace Body -->
+      <main class="flex-1 p-5 flex flex-col gap-4 relative">
+
+        <!-- Toast -->
+        <div id="inv-toast" class="hidden p-3 bg-success-container text-on-success-container border border-success/30 rounded-md flex items-center justify-between gap-3">
+          <div class="flex items-center gap-2">
+            <span class="material-symbols-outlined text-headline-sm text-success">check_circle</span>
+            <span id="toast-msg" class="font-label text-label-md">Berhasil</span>
+          </div>
+          <button type="button" onclick="document.getElementById(&#39;inv-toast&#39;).classList.add(&#39;hidden&#39;)" class="text-on-success-container">
+            <span class="material-symbols-outlined text-body-lg">close</span>
+          </button>
+        </div>
+
+        <!-- Top Controls: Segmented Toggle + Keyword + SUM(Qty) Card -->
+        <div class="flex items-center justify-between gap-4 bg-light-surface border border-light-outline rounded-md p-3">
+          <div class="flex items-center gap-3 flex-wrap">
+            <div class="inline-flex rounded-md border border-light-outline bg-light-surface-variant p-0.5">
+              <button type="button" id="mode-part" onclick="setSearchMode(&#39;part&#39;)" class="px-3 py-1.5 rounded font-label text-label-md bg-primary text-on-primary">Cari Part</button>
+              <button type="button" id="mode-loc" onclick="setSearchMode(&#39;locator&#39;)" class="px-3 py-1.5 rounded font-label text-label-md text-light-on-surface-variant hover:text-light-on-surface">Cari Lokator</button>
+            </div>
+            <input id="inv-keyword" type="text" oninput="renderGrid()" placeholder="Kata kunci..." class="w-64 px-3 py-1.5 bg-light-surface border border-light-outline rounded-md font-body text-body-md focus:outline-none focus:ring-2 focus:ring-primary">
+            <button type="button" onclick="resetInvFilters()" class="px-3 py-1.5 border border-light-outline rounded-md font-label text-label-md text-secondary hover:bg-light-surface-variant">
+              Reset Filters
+            </button>
+          </div>
+
+          <!-- SUM(Qty) Card (inv_total) -->
+          <div class="px-4 py-2 bg-primary-container/50 border border-primary/30 rounded-md flex items-center gap-4 shrink-0">
+            <div>
+              <p class="font-code text-code-sm text-primary">SUM(Qty)</p>
+              <p id="inv-total-qty" class="font-headline text-headline-md text-primary tabular-nums">3.800</p>
+            </div>
+            <span class="material-symbols-outlined text-headline-md text-primary">functions</span>
+          </div>
+        </div>
+
+        <!-- Floating THROW (N) Button (appears when rows checked) -->
+        <div id="floating-throw-bar" class="hidden flex items-center justify-between bg-error-container border border-error/40 rounded-md px-4 py-2">
+          <span id="selected-count-label" class="font-label text-label-lg text-on-error-container">0 baris dipilih</span>
+          <button type="button" onclick="openThrowModal()" class="px-4 py-1.5 bg-error text-on-error rounded-md font-label text-label-lg flex items-center gap-1.5 hover:opacity-90">
+            <span class="material-symbols-outlined text-body-lg">delete_forever</span>
+            <span id="throw-btn-label">THROW (0)</span>
+          </button>
+        </div>
+
+        <!-- Dense Excel-Parity INV Sheet -->
+        <div class="bg-light-surface border border-light-outline rounded-md overflow-hidden flex flex-col flex-1">
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead class="sticky top-0 z-10 bg-light-surface-variant">
+                <tr class="border-b border-light-outline-variant">
+                  <th class="w-9 px-2 py-1.5 border-r border-light-outline-variant text-center">
+                    <input type="checkbox" id="select-all" onchange="toggleSelectAll(this.checked)" aria-label="Pilih semua" class="w-3.5 h-3.5 rounded border-light-outline text-primary">
+                  </th>
+                  <th class="px-2.5 py-1.5 border-r border-light-outline-variant font-label text-label-sm uppercase text-light-on-surface-variant whitespace-nowrap">Lokator</th>
+                  <th class="px-2.5 py-1.5 border-r border-light-outline-variant font-label text-label-sm uppercase text-light-on-surface-variant whitespace-nowrap">Part</th>
+                  <th class="px-2.5 py-1.5 border-r border-light-outline-variant font-label text-label-sm uppercase text-light-on-surface-variant whitespace-nowrap">Deskripsi</th>
+                  <th class="px-2.5 py-1.5 border-r border-light-outline-variant font-label text-label-sm uppercase text-light-on-surface-variant text-right whitespace-nowrap">Qty</th>
+                  <th class="px-2.5 py-1.5 border-r border-light-outline-variant font-label text-label-sm uppercase text-light-on-surface-variant whitespace-nowrap">MD</th>
+                  <th class="px-2.5 py-1.5 font-label text-label-sm uppercase text-light-on-surface-variant whitespace-nowrap">Status</th>
+                </tr>
+                <!-- Inline Filter Row -->
+                <tr class="border-b border-light-outline bg-light-surface">
+                  <th class="px-2 py-1 border-r border-light-outline-variant"></th>
+                  <th class="px-1.5 py-1 border-r border-light-outline-variant"><input type="text" data-col="locator" oninput="renderGrid()" placeholder="Filter..." class="w-full px-1.5 py-0.5 text-body-sm border border-light-outline-variant rounded bg-light-surface-variant font-code"></th>
+                  <th class="px-1.5 py-1 border-r border-light-outline-variant"><input type="text" data-col="part" oninput="renderGrid()" placeholder="Filter..." class="w-full px-1.5 py-0.5 text-body-sm border border-light-outline-variant rounded bg-light-surface-variant font-code"></th>
+                  <th class="px-1.5 py-1 border-r border-light-outline-variant"><input type="text" data-col="desc" oninput="renderGrid()" placeholder="Filter..." class="w-full px-1.5 py-0.5 text-body-sm border border-light-outline-variant rounded bg-light-surface-variant"></th>
+                  <th class="px-1.5 py-1 border-r border-light-outline-variant"><input type="text" data-col="qty" oninput="renderGrid()" placeholder="Filter..." class="w-full px-1.5 py-0.5 text-body-sm border border-light-outline-variant rounded bg-light-surface-variant text-right font-code"></th>
+                  <th class="px-1.5 py-1 border-r border-light-outline-variant"><input type="text" data-col="md" oninput="renderGrid()" placeholder="Filter..." class="w-full px-1.5 py-0.5 text-body-sm border border-light-outline-variant rounded bg-light-surface-variant font-code"></th>
+                  <th class="px-1.5 py-1"><input type="text" data-col="status" oninput="renderGrid()" placeholder="Filter..." class="w-full px-1.5 py-0.5 text-body-sm border border-light-outline-variant rounded bg-light-surface-variant"></th>
+                </tr>
+              </thead>
+              <tbody id="inv-tbody" class="divide-y divide-light-outline-variant">
+                <!-- Rendered by JS -->
+              </tbody>
+            </table>
+          </div>
+
+          <!-- Sticky Footer -->
+          <div class="px-4 py-2 bg-light-surface-variant border-t border-light-outline-variant flex items-center justify-between mt-auto">
+            <span id="footer-rows" class="font-body text-body-sm text-light-on-surface-variant tabular-nums">Menampilkan 8 / 8 baris</span>
+            <span id="footer-qty" class="font-code text-code-sm text-primary tabular-nums">Total Qty: 3.800 pcs</span>
+          </div>
+        </div>
+
+      </main>
+    </div>
+
+    <!-- Page 5: THROW Confirmation + Lot Breakdown Modal -->
+    <div id="throw-modal" class="hidden fixed inset-0 z-50 bg-light-on-surface/50 flex items-center justify-center p-6">
+      <div class="bg-light-surface border border-light-outline rounded-lg max-w-4xl w-full p-6 shadow-xl flex flex-col gap-4">
+        <div class="flex items-start justify-between gap-4 pb-3 border-b border-light-outline-variant">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-full bg-error-container text-error flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-headline-md">warning</span>
+            </div>
+            <div>
+              <h3 class="font-headline text-headline-md text-light-on-surface">Confirm THROW these items?</h3>
+              <p class="font-body text-body-sm text-light-on-surface-variant">Alokasi lot berhenti tepat saat kumulatif mencapai total yang diminta.</p>
+            </div>
+          </div>
+          <span id="throw-progress-pill" class="px-3 py-1 rounded-full bg-primary-container text-on-primary-container font-code text-code-sm tabular-nums">Kumulatif 650 / 650</span>
+        </div>
+
+        <!-- Table 1: Selected Aggregate Rows -->
+        <div>
+          <h4 class="font-label text-label-md text-light-on-surface-variant mb-1.5">1. Ringkasan Item Dipilih</h4>
+          <div class="border border-light-outline-variant rounded overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead class="bg-light-surface-variant border-b border-light-outline-variant">
+                <tr>
+                  <th class="px-3 py-1.5 font-label text-label-sm">Lokator</th>
+                  <th class="px-3 py-1.5 font-label text-label-sm">Part</th>
+                  <th class="px-3 py-1.5 font-label text-label-sm text-right">Qty Diminta</th>
+                </tr>
+              </thead>
+              <tbody id="throw-agg-body" class="divide-y divide-light-outline-variant"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Table 2: Lot Allocation -->
+        <div>
+          <h4 class="font-label text-label-md text-light-on-surface-variant mb-1.5">2. Alokasi Lot (FIFO / MD)</h4>
+          <div class="border border-light-outline-variant rounded overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead class="bg-light-surface-variant border-b border-light-outline-variant">
+                <tr>
+                  <th class="px-3 py-1.5 font-label text-label-sm border-r border-light-outline-variant">Lot / Unique</th>
+                  <th class="px-3 py-1.5 font-label text-label-sm border-r border-light-outline-variant">Lokator</th>
+                  <th class="px-3 py-1.5 font-label text-label-sm border-r border-light-outline-variant">Part</th>
+                  <th class="px-3 py-1.5 font-label text-label-sm border-r border-light-outline-variant text-right">Qty Tersedia</th>
+                  <th class="px-3 py-1.5 font-label text-label-sm border-r border-light-outline-variant text-right">Qty Diambil</th>
+                  <th class="px-3 py-1.5 font-label text-label-sm text-right">Kumulatif</th>
+                </tr>
+              </thead>
+              <tbody id="throw-lot-body" class="divide-y divide-light-outline-variant"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Footer: Safe 'Batal' is primary/default, 'Konfirmasi THROW' is red secondary -->
+        <div class="flex items-center justify-end gap-3 pt-2 border-t border-light-outline-variant">
+          <button type="button" autofocus onclick="closeThrowModal()" class="min-h-touch-target px-5 bg-primary text-on-primary rounded-md font-label text-label-lg hover:bg-accent">
+            Batal
+          </button>
+          <button type="button" onclick="confirmThrow()" id="confirm-throw-btn" class="min-h-touch-target px-5 bg-light-surface border border-error text-error hover:bg-error hover:text-on-error rounded-md font-label text-label-lg transition-colors">
+            THROW (2 lot)
+          </button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    let searchMode = 'part';
+    let selectedIds = new Set(['inv-1', 'inv-3']);
+
+    let rows = [
+      { id: 'inv-1', locator: 'LOK-F14-L1', part: 'JJN62-4B10', desc: 'Connector Housing 4P', qty: 400, md: '1103', expired: true, manual: false, unique: 'NER-WH26110300333705' },
+      { id: 'inv-2', locator: 'LOK-F14-L1', part: 'JPK57-4B10', desc: 'Terminal Pin Gold', qty: 200, md: '1215', expired: false, manual: true, unique: 'NER-WH26110912301059' },
+      { id: 'inv-3', locator: 'LOK-F14-L1', part: 'JBL33-4B31', desc: 'Wire Harness 24AWG', qty: 250, md: '1110', expired: true, manual: false, unique: 'NER-WH26111804412154' },
+      { id: 'inv-4', locator: 'LOK-D1-L1', part: 'JRY61-MA10', desc: 'PCB Assembly Main', qty: 500, md: '1105', expired: true, manual: false, unique: 'NER-WH26102300280084' },
+      { id: 'inv-5', locator: 'LOK-D1-L1', part: 'PCB-MOTHER-REV4', desc: 'Control Board Rev4', qty: 1200, md: '1228', expired: false, manual: true, unique: 'NER-WH26102300280083' },
+      { id: 'inv-6', locator: 'LOK-D1-L2', part: 'KRL88-XC02', desc: 'Cooling Fan 24V DC', qty: 350, md: '1218', expired: false, manual: false, unique: 'NER-WH26102300280061' },
+      { id: 'inv-7', locator: 'LOK-E3-B04', part: 'BTR-990-RAW', desc: 'Raw Copper Sheet', qty: 600, md: '1225', expired: false, manual: false, unique: 'NER-WH26102300280044' },
+      { id: 'inv-8', locator: 'LOK-A0-STG', part: 'BOX-PKG-MEDIUM', desc: 'Carton Box 40x30', qty: 300, md: '1219', expired: false, manual: true, unique: 'NER-WH26102300280012' }
+    ];
+
+    function fmt(n) {
+      return n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    }
+
+    function setSearchMode(mode) {
+      searchMode = mode;
+      document.getElementById('mode-part').className = mode === 'part' ? 'px-3 py-1.5 rounded font-label text-label-md bg-primary text-on-primary' : 'px-3 py-1.5 rounded font-label text-label-md text-light-on-surface-variant';
+      document.getElementById('mode-loc').className = mode === 'locator' ? 'px-3 py-1.5 rounded font-label text-label-md bg-primary text-on-primary' : 'px-3 py-1.5 rounded font-label text-label-md text-light-on-surface-variant';
+      renderGrid();
+    }
+
+    function resetInvFilters() {
+      document.getElementById('global-search').value = '';
+      document.getElementById('inv-keyword').value = '';
+      document.querySelectorAll('input[data-col]').forEach(el => el.value = '');
+      renderGrid();
+    }
+
+    function getFiltered() {
+      const globalQ = document.getElementById('global-search').value.trim().toLowerCase();
+      const kw = document.getElementById('inv-keyword').value.trim().toLowerCase();
+      const colFilters = {};
+      document.querySelectorAll('input[data-col]').forEach(el => {
+        colFilters[el.dataset.col] = el.value.trim().toLowerCase();
+      });
+
+      return rows.filter(r => {
+        const statusStr = r.expired ? 'Item sudah Expired' : (r.manual ? 'Manual' : 'Aktif');
+        if (globalQ && !(r.part.toLowerCase().includes(globalQ) || r.locator.toLowerCase().includes(globalQ) || r.desc.toLowerCase().includes(globalQ))) return false;
+        if (kw) {
+          if (searchMode === 'part' && !r.part.toLowerCase().includes(kw)) return false;
+          if (searchMode === 'locator' && !r.locator.toLowerCase().includes(kw)) return false;
+        }
+        if (colFilters.locator && !r.locator.toLowerCase().includes(colFilters.locator)) return false;
+        if (colFilters.part && !r.part.toLowerCase().includes(colFilters.part)) return false;
+        if (colFilters.desc && !r.desc.toLowerCase().includes(colFilters.desc)) return false;
+        if (colFilters.qty && !String(r.qty).includes(colFilters.qty)) return false;
+        if (colFilters.md && !r.md.toLowerCase().includes(colFilters.md)) return false;
+        if (colFilters.status && !statusStr.toLowerCase().includes(colFilters.status)) return false;
+        return true;
+      });
+    }
+
+    function renderGrid() {
+      const filtered = getFiltered();
+      const tbody = document.getElementById('inv-tbody');
+      const totalQty = filtered.reduce((s, r) => s + r.qty, 0);
+
+      document.getElementById('inv-total-qty').textContent = fmt(totalQty);
+      document.getElementById('footer-rows').textContent = `Menampilkan ${filtered.length} / ${rows.length} baris`;
+      document.getElementById('footer-qty').textContent = `Total Qty: ${fmt(totalQty)} pcs`;
+
+      const bar = document.getElementById('floating-throw-bar');
+      if (selectedIds.size > 0) {
+        bar.classList.remove('hidden');
+        document.getElementById('selected-count-label').textContent = `${selectedIds.size} baris dipilih`;
+        document.getElementById('throw-btn-label').textContent = `THROW (${selectedIds.size})`;
+      } else {
+        bar.classList.add('hidden');
+      }
+
+      tbody.innerHTML = filtered.map(r => {
+        const isSel = selectedIds.has(r.id);
+        const rowClass = r.expired
+          ? 'bg-error-container text-on-error-container'
+          : (isSel ? 'bg-primary-container/30' : 'bg-light-surface hover:bg-light-surface-variant');
+        return `
+          <tr class="h-8 ${rowClass}">
+            <td class="px-2 py-1 border-r border-light-outline-variant text-center">
+              <input type="checkbox" ${isSel ? 'checked' : ''} onchange="toggleRow('${r.id}', this.checked)" class="w-3.5 h-3.5 rounded border-light-outline text-primary">
+            </td>
+            <td class="px-2.5 py-1 border-r border-light-outline-variant font-code text-code-sm whitespace-nowrap">${r.locator}</td>
+            <td class="px-2.5 py-1 border-r border-light-outline-variant font-code text-code-sm font-bold whitespace-nowrap">${r.part}</td>
+            <td class="px-2.5 py-1 border-r border-light-outline-variant font-body text-body-sm whitespace-nowrap">${r.desc}</td>
+            <td class="px-2.5 py-1 border-r border-light-outline-variant font-code text-code-sm text-right tabular-nums whitespace-nowrap">${fmt(r.qty)}</td>
+            <td class="px-2.5 py-1 border-r border-light-outline-variant font-code text-code-sm whitespace-nowrap">${r.md}</td>
+            <td class="px-2.5 py-1 whitespace-nowrap">
+              <div class="flex items-center gap-1.5">
+                ${r.expired ? `<span class="px-2 py-0.5 rounded bg-error text-on-error font-label text-label-sm">Item sudah Expired</span>` : `<span class="px-2 py-0.5 rounded bg-success-container text-on-success-container font-label text-label-sm">Aktif</span>`}
+                ${r.manual ? `<span class="px-2 py-0.5 rounded bg-light-surface-variant border border-light-outline text-light-on-surface-variant font-label text-label-sm">Manual</span>` : ''}
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function toggleRow(id, checked) {
+      if (checked) selectedIds.add(id);
+      else selectedIds.delete(id);
+      renderGrid();
+    }
+
+    function toggleSelectAll(checked) {
+      const filtered = getFiltered();
+      if (checked) filtered.forEach(r => selectedIds.add(r.id));
+      else filtered.forEach(r => selectedIds.delete(r.id));
+      renderGrid();
+    }
+
+    function openThrowModal() {
+      const selected = rows.filter(r => selectedIds.has(r.id));
+      const totalReq = selected.reduce((s, r) => s + r.qty, 0);
+      document.getElementById('throw-progress-pill').textContent = `Kumulatif ${fmt(totalReq)} / ${fmt(totalReq)}`;
+      document.getElementById('confirm-throw-btn').textContent = `THROW (${selected.length} lot)`;
+
+      document.getElementById('throw-agg-body').innerHTML = selected.map(r => `
+        <tr class="h-8">
+          <td class="px-3 py-1 font-code text-code-sm">${r.locator}</td>
+          <td class="px-3 py-1 font-code text-code-sm font-bold">${r.part}</td>
+          <td class="px-3 py-1 font-code text-code-sm text-right tabular-nums">${fmt(r.qty)}</td>
+        </tr>
+      `).join('');
+
+      let cum = 0;
+      document.getElementById('throw-lot-body').innerHTML = selected.map(r => {
+        cum += r.qty;
+        return `
+          <tr class="h-8">
+            <td class="px-3 py-1 border-r border-light-outline-variant font-code text-code-sm">${r.unique}</td>
+            <td class="px-3 py-1 border-r border-light-outline-variant font-code text-code-sm">${r.locator}</td>
+            <td class="px-3 py-1 border-r border-light-outline-variant font-code text-code-sm">${r.part}</td>
+            <td class="px-3 py-1 border-r border-light-outline-variant font-code text-code-sm text-right tabular-nums">${fmt(r.qty)}</td>
+            <td class="px-3 py-1 border-r border-light-outline-variant font-code text-code-sm text-right tabular-nums text-error">${fmt(r.qty)}</td>
+            <td class="px-3 py-1 font-code text-code-sm text-right tabular-nums font-bold">${fmt(cum)}</td>
+          </tr>
+        `;
+      }).join('');
+
+      document.getElementById('throw-modal').classList.remove('hidden');
+    }
+
+    function closeThrowModal() {
+      document.getElementById('throw-modal').classList.add('hidden');
+    }
+
+    function confirmThrow() {
+      const count = selectedIds.size;
+      rows = rows.filter(r => !selectedIds.has(r.id));
+      selectedIds.clear();
+      closeThrowModal();
+      renderGrid();
+      showToast('THROW Berhasil', `${count} lot dipindahkan ke Log dengan status THROW.`);
+    }
+
+    function showToast(title, msg) {
+      document.getElementById('toast-msg').textContent = `${title}: ${msg}`;
+      document.getElementById('inv-toast').classList.remove('hidden');
+    }
+
+    renderGrid();
+  </script>
+
+
+</body></html>
+
+<!-- ADMIN – Buat Label (Thermal / A4) -->
+<!DOCTYPE html><html lang="id"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ADMIN – Buat Label (Thermal / A4)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#1E3A8A',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#DBEAFE',
+        'on-primary-container': '#1E3A8A',
+        'secondary': '#475569',
+        'on-secondary': '#FFFFFF',
+        'accent': '#2563EB',
+        'on-accent': '#FFFFFF',
+        'success': '#059669',
+        'on-success': '#1C1C1C',
+        'success-container': '#D1FAE5',
+        'on-success-container': '#065F46',
+        'warning': '#D97706',
+        'on-warning': '#2A2A2A',
+        'warning-container': '#FEF3C7',
+        'on-warning-container': '#92400E',
+        'error': '#DC2626',
+        'on-error': '#FFFFFF',
+        'error-container': '#FEE2E2',
+        'on-error-container': '#991B1B',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#0F172A',
+        'light-surface-variant': '#F8FAFC',
+        'light-on-surface-variant': '#475569',
+        'light-outline': '#CBD5E1',
+        'light-outline-variant': '#E2E8F0',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'touch-target': '48px',
+        'section': '32px',
+        'page-margin': '16px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'code': ['"JetBrains Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['28px', { lineHeight: '34px', fontWeight: '700' }],
+        'headline-lg-mobile': ['22px', { lineHeight: '28px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '26px', fontWeight: '600' }],
+        'headline-sm': ['16px', { lineHeight: '22px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', fontWeight: '600' }],
+        'code-lg': ['18px', { lineHeight: '24px', fontWeight: '700' }],
+        'code-md': ['14px', { lineHeight: '20px', fontWeight: '600' }],
+        'code-sm': ['11px', { lineHeight: '15px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'scan-flash': '350ms',
+        'sheet-enter': '200ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'scan-flash': '0ms',
+        'sheet-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'scan-flash': 'cubic-bezier(0.16, 1, 0.3, 1)',
+        'sheet-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+  </style>
+</head>
+<body class="bg-light-surface-variant text-light-on-surface antialiased">
+  <div class="min-h-[1024px] flex" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Persistent 64-unit Left Sidebar (Identical Shell) -->
+    <aside class="w-64 shrink-0 bg-light-surface border-r border-light-outline-variant min-h-[1024px] flex flex-col justify-between sticky top-0 z-30" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div class="flex flex-col">
+        <div class="px-5 py-4 border-b border-light-outline-variant flex items-center gap-3">
+          <div class="w-9 h-9 rounded-md bg-primary text-on-primary flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-headline-sm">qr_code_scanner</span>
+          </div>
+          <div class="min-w-0">
+            <h1 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-light-on-surface truncate">Locator List</h1>
+            <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant truncate">Admin Console</p>
+          </div>
+        </div>
+
+        <nav aria-label="Navigasi Admin" class="p-3 flex flex-col gap-1">
+          <a href="#admin-database" onclick="event.preventDefault();" class="min-h-touch-target px-3.5 rounded-md flex items-center gap-3 font-label text-label-lg text-light-on-surface-variant hover:bg-light-surface-variant hover:text-light-on-surface transition-colors">
+            <span class="material-symbols-outlined text-headline-sm">database</span>
+            <span>Admin Database</span>
+          </a>
+          <a href="#data-table" onclick="event.preventDefault();" class="min-h-touch-target px-3.5 rounded-md flex items-center gap-3 font-label text-label-lg text-light-on-surface-variant hover:bg-light-surface-variant hover:text-light-on-surface transition-colors">
+            <span class="material-symbols-outlined text-headline-sm">table_chart</span>
+            <span>Data Table</span>
+          </a>
+          <a href="#inventory" onclick="event.preventDefault();" class="min-h-touch-target px-3.5 rounded-md flex items-center gap-3 font-label text-label-lg text-light-on-surface-variant hover:bg-light-surface-variant hover:text-light-on-surface transition-colors">
+            <span class="material-symbols-outlined text-headline-sm">inventory_2</span>
+            <span>Inventory</span>
+          </a>
+          <a href="#log-output" onclick="event.preventDefault();" class="min-h-touch-target px-3.5 rounded-md flex items-center gap-3 font-label text-label-lg text-light-on-surface-variant hover:bg-light-surface-variant hover:text-light-on-surface transition-colors">
+            <span class="material-symbols-outlined text-headline-sm">receipt_long</span>
+            <span>Log &amp; Output</span>
+          </a>
+          <a href="#buat-label" onclick="event.preventDefault();" aria-current="page" class="min-h-touch-target px-3.5 rounded-md flex items-center gap-3 font-label text-label-lg bg-primary-container text-on-primary-container transition-colors">
+            <span class="material-symbols-outlined text-headline-sm" style="font-variation-settings: &#39;FILL&#39; 1;">qr_code_2</span>
+            <span>Buat Label</span>
+          </a>
+          <a href="#daftar-md" onclick="event.preventDefault();" class="min-h-touch-target px-3.5 rounded-md flex items-center gap-3 font-label text-label-lg text-light-on-surface-variant hover:bg-light-surface-variant hover:text-light-on-surface transition-colors">
+            <span class="material-symbols-outlined text-headline-sm">event_busy</span>
+            <span>Daftar MD</span>
+          </a>
+          <a href="#kelola-pengguna" onclick="event.preventDefault();" class="min-h-touch-target px-3.5 rounded-md flex items-center gap-3 font-label text-label-lg text-light-on-surface-variant hover:bg-light-surface-variant hover:text-light-on-surface transition-colors">
+            <span class="material-symbols-outlined text-headline-sm">group</span>
+            <span>Kelola Pengguna</span>
+          </a>
+        </nav>
+      </div>
+
+      <div class="p-3 border-t border-light-outline-variant">
+        <div class="p-2.5 rounded-md bg-light-surface-variant border border-light-outline flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-8 h-8 rounded-full bg-primary text-on-primary flex items-center justify-center font-label text-label-md shrink-0">D</div>
+            <div class="min-w-0">
+              <p class="font-label text-label-md text-light-on-surface truncate">Dani</p>
+              <p class="font-code text-code-sm text-light-on-surface-variant truncate">MG057</p>
+            </div>
+          </div>
+          <span class="px-2 py-0.5 rounded bg-primary-container text-on-primary-container font-label text-label-sm">ADMIN</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <div class="flex-1 min-w-0 flex flex-col">
+
+      <!-- Sticky Top Bar -->
+      <header class="bg-light-surface border-b border-light-outline-variant sticky top-0 z-20 px-6 py-3 flex items-center justify-between gap-4">
+        <div class="flex items-center gap-3">
+          <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface">Buat Label</h2>
+          <span class="px-2.5 py-0.5 rounded bg-primary-container text-on-primary-container font-label text-label-sm">ADMIN</span>
+        </div>
+
+        <div class="flex items-center gap-3">
+          <div class="w-72 relative">
+            <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-headline-sm text-secondary pointer-events-none">search</span>
+            <input type="search" placeholder="Cari Part Master..." class="w-full min-h-touch-target pl-9 pr-3 py-1.5 bg-light-surface-variant border border-light-outline rounded-md font-body text-body-md text-light-on-surface focus:outline-none focus:ring-2 focus:ring-primary">
+          </div>
+          <button type="button" class="min-h-touch-target px-4 bg-primary text-on-primary rounded-md font-label text-label-lg flex items-center gap-2 hover:bg-accent shrink-0">
+            <span class="material-symbols-outlined text-headline-sm">table_view</span>
+            <span>Unduh Excel (.xlsx)</span>
+          </button>
+        </div>
+      </header>
+
+      <main class="flex-1 p-5 grid grid-cols-12 gap-5 items-start pb-24">
+
+        <!-- Left Form: Parts Master -->
+        <section class="col-span-5 bg-light-surface border border-light-outline rounded-md p-5 flex flex-col gap-4">
+          <h3 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-light-on-surface">Parameter Label</h3>
+
+          <label class="flex flex-col gap-1">
+            <span class="font-label text-label-md text-light-on-surface-variant">Part (Parts Master)</span>
+            <select id="part-select" onchange="updatePreview()" class="w-full px-3 py-2 border border-light-outline rounded-md font-code text-code-sm bg-light-surface">
+              <option value="JJN62-4B10">JJN62-4B10 — Connector Housing 4P</option>
+              <option value="JPK57-4B10">JPK57-4B10 — Terminal Pin Gold</option>
+              <option value="JBL33-4B31">JBL33-4B31 — Wire Harness 24AWG</option>
+            </select>
+          </label>
+
+          <!-- Parts Master Specs -->
+          <div class="bg-light-surface-variant border border-light-outline-variant rounded-md p-3 grid grid-cols-2 gap-2 text-body-sm">
+            <div><span class="text-light-on-surface-variant">Color:</span> <strong class="font-label">Natural White</strong></div>
+            <div><span class="text-light-on-surface-variant">Packing:</span> <strong class="font-label">Reel / Box</strong></div>
+            <div><span class="text-light-on-surface-variant">From-To:</span> <strong class="font-label">WH-IN → LINE-A</strong></div>
+            <div><span class="text-light-on-surface-variant">Workcentre:</span> <strong class="font-code text-code-sm">WC-04</strong></div>
+            <div><span class="text-light-on-surface-variant">Countpoint:</span> <strong class="font-code text-code-sm">CP-12</strong></div>
+            <div><span class="text-light-on-surface-variant">Include:</span> <strong class="font-label">Ya</strong></div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <label class="flex flex-col gap-1">
+              <span class="font-label text-label-md text-light-on-surface-variant">Qty</span>
+              <input id="qty-input" type="number" value="400" oninput="updatePreview()" class="px-3 py-2 border border-light-outline rounded-md font-code text-code-md">
+            </label>
+            <label class="flex flex-col gap-1">
+              <span class="font-label text-label-md text-light-on-surface-variant">Jumlah Copy</span>
+              <input type="number" value="1" class="px-3 py-2 border border-light-outline rounded-md font-code text-code-md">
+            </label>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div class="flex flex-col gap-1.5">
+              <span class="font-label text-label-md text-light-on-surface-variant">Mode</span>
+              <div class="flex items-center gap-3">
+                <label class="flex items-center gap-1.5 font-body text-body-md"><input type="radio" name="mode" value="Normal" checked onchange="setMode(&#39;Normal&#39;)" class="text-primary"> Normal</label>
+                <label class="flex items-center gap-1.5 font-body text-body-md"><input type="radio" name="mode" value="RE" onchange="setMode(&#39;RE&#39;)" class="text-primary"> Recreate (RE)</label>
+              </div>
+            </div>
+
+            <div class="flex flex-col gap-1.5">
+              <span class="font-label text-label-md text-light-on-surface-variant">Tipe Cetak</span>
+              <div class="inline-flex rounded-md border border-light-outline bg-light-surface-variant p-0.5">
+                <button type="button" id="btn-thermal" onclick="setPrintType(&#39;Thermal&#39;)" class="flex-1 px-2.5 py-1 rounded font-label text-label-sm bg-primary text-on-primary">Thermal</button>
+                <button type="button" id="btn-a4" onclick="setPrintType(&#39;A4&#39;)" class="flex-1 px-2.5 py-1 rounded font-label text-label-sm text-light-on-surface-variant">A4 12-up</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="re-activity" class="hidden p-3 bg-warning-container text-on-warning-container rounded-md border border-warning/30 flex items-center gap-2">
+            <span class="px-2 py-0.5 rounded bg-warning text-on-primary font-label text-label-sm">RE</span>
+            <span class="font-body text-body-sm">Cetak ulang tercatat ke Log dengan Unique tetap.</span>
+          </div>
+        </section>
+
+        <!-- Right Live Preview -->
+        <section class="col-span-7 bg-light-surface border border-light-outline rounded-md p-5 flex flex-col gap-4">
+          <div class="flex items-center justify-between border-b border-light-outline-variant pb-3">
+            <h3 data-design-text-token="headline-sm" class="font-headline text-headline-sm text-light-on-surface">Live Label Preview</h3>
+            <span id="payload-preview" class="px-2.5 py-1 rounded bg-light-surface-variant border border-light-outline font-code text-code-sm text-primary">JJN62-4B10.400.NER-WH261125010622</span>
+          </div>
+
+          <!-- Thermal 1-per-page Preview -->
+          <div id="preview-thermal" class="flex justify-center py-4">
+            <div class="w-80 border-2 border-light-on-surface rounded-md p-4 bg-light-surface flex flex-col gap-3">
+              <div class="flex items-center justify-between border-b border-light-outline-variant pb-2">
+                <span id="lbl-part" class="font-code text-code-lg text-light-on-surface">JJN62-4B10</span>
+                <span id="lbl-qty" class="font-code text-code-md text-primary">400 pcs</span>
+              </div>
+              <div class="flex items-center gap-4">
+                <div class="p-2 border border-light-outline-variant rounded bg-light-surface shrink-0">
+                  <svg class="w-20 h-20 text-light-on-surface" viewBox="0 0 80 80" fill="currentColor">
+                    <path d="M4 4h22v22H4V4zm4 4v14h14V8H8zm4 4h6v6h-6v-6zM54 4h22v22H54V4zm4 4v14h14V8H58zm4 4h6v6h-6v-6zM4 54h22v22H4V54zm4 4v14h14V58H8zm4 4h6v6h-6v-6z"></path>
+                    <rect x="32" y="8" width="6" height="6"></rect><rect x="42" y="14" width="6" height="6"></rect><rect x="32" y="24" width="12" height="6"></rect>
+                    <rect x="8" y="34" width="12" height="6"></rect><rect x="28" y="34" width="18" height="6"></rect><rect x="54" y="34" width="18" height="6"></rect>
+                    <rect x="34" y="48" width="12" height="6"></rect><rect x="54" y="48" width="12" height="12"></rect><rect x="34" y="62" width="12" height="14"></rect>
+                    <rect x="56" y="66" width="18" height="10"></rect>
+                  </svg>
+                </div>
+                <div class="min-w-0 flex flex-col gap-1 text-body-sm">
+                  <p class="font-headline text-label-md text-light-on-surface truncate">Connector Housing 4P</p>
+                  <p class="text-light-on-surface-variant">Color: Natural White</p>
+                  <p class="text-light-on-surface-variant">Packing: Reel / Box</p>
+                  <p class="text-light-on-surface-variant">WH-IN to LINE-A</p>
+                </div>
+              </div>
+              <p class="font-code text-code-sm text-light-on-surface-variant border-t border-light-outline-variant pt-1.5 text-center">NER-WH261125010622</p>
+            </div>
+          </div>
+
+          <!-- A4 12-up Grid Preview (Hidden by default) -->
+          <div id="preview-a4" class="hidden grid grid-cols-3 gap-2.5 p-3 bg-light-surface-variant border border-light-outline-variant rounded-md">
+            <!-- Rendered by JS: N4, AJ4, BF4, N14, AJ14, BF14, N24, AJ24, BF24, N34, AJ34, BF34 -->
+          </div>
+        </section>
+
+      </main>
+
+      <!-- Bottom Sticky Print Bar -->
+      <div class="fixed bottom-0 left-64 right-0 bg-light-surface border-t border-light-outline-variant px-6 py-3 flex items-center justify-between gap-4 z-20">
+        <label class="flex items-center gap-2 font-label text-label-md text-secondary cursor-pointer">
+          <input type="checkbox" class="rounded border-light-outline text-primary">
+          <span>ESC-POS Thermal</span>
+        </label>
+        <button type="button" onclick="handlePrint()" class="min-h-touch-target px-6 bg-primary text-on-primary rounded-md font-label text-label-lg flex items-center gap-2 hover:bg-accent">
+          <span class="material-symbols-outlined text-headline-sm">print</span>
+          <span>Cetak Label</span>
+        </button>
+      </div>
+
+    </div>
+  </div>
+
+  <script>
+    let currentMode = 'Normal';
+    const uniqueCode = 'NER-WH261125010622';
+    const slots = ['N4', 'AJ4', 'BF4', 'N14', 'AJ14', 'BF14', 'N24', 'AJ24', 'BF24', 'N34', 'AJ34', 'BF34'];
+
+    function updatePreview() {
+      const part = document.getElementById('part-select').value;
+      const qty = document.getElementById('qty-input').value || '0';
+      document.getElementById('lbl-part').textContent = part;
+      document.getElementById('lbl-qty').textContent = `${qty} pcs`;
+      document.getElementById('payload-preview').textContent = `${part}.${qty}.${uniqueCode}`;
+    }
+
+    function setMode(m) {
+      currentMode = m;
+    }
+
+    function setPrintType(type) {
+      const isA4 = type === 'A4';
+      document.getElementById('preview-thermal').classList.toggle('hidden', isA4);
+      document.getElementById('preview-a4').classList.toggle('hidden', !isA4);
+      document.getElementById('btn-thermal').className = !isA4 ? 'flex-1 px-2.5 py-1 rounded font-label text-label-sm bg-primary text-on-primary' : 'flex-1 px-2.5 py-1 rounded font-label text-label-sm text-light-on-surface-variant';
+      document.getElementById('btn-a4').className = isA4 ? 'flex-1 px-2.5 py-1 rounded font-label text-label-sm bg-primary text-on-primary' : 'flex-1 px-2.5 py-1 rounded font-label text-label-sm text-light-on-surface-variant';
+    }
+
+    function handlePrint() {
+      if (currentMode === 'RE') {
+        document.getElementById('re-activity').classList.remove('hidden');
+      }
+    }
+
+    document.getElementById('preview-a4').innerHTML = slots.map(slot => `
+      <div class="bg-light-surface border border-light-outline rounded p-2 flex flex-col gap-1">
+        <div class="flex items-center justify-between">
+          <span class="font-code text-code-sm text-primary">${slot}</span>
+          <span class="font-code text-code-sm text-light-on-surface-variant">400</span>
+        </div>
+        <p class="font-code text-code-sm text-light-on-surface truncate">JJN62-4B10</p>
+        <p class="font-code text-code-sm text-light-on-surface-variant truncate">NER-WH261125010622</p>
+      </div>
+    `).join('');
+  </script>
+
+
+</body></html>

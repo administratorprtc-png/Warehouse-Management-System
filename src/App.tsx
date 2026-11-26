@@ -12,6 +12,9 @@ import { AdminPage } from './pages/AdminPage'
 import { DaftarMdPage } from './pages/DaftarMdPage'
 import { ManageUsersPage } from './pages/ManageUsersPage'
 import { TableDataPage } from './pages/TableDataPage'
+import { InventoryPage } from './pages/InventoryPage'
+import { LogOutputPage } from './pages/LogOutputPage'
+import { BuatLabelPage } from './pages/BuatLabelPage'
 import { QrTestPage } from './pages/QrTestPage'
 import { SignUpPage } from './pages/SignUpPage'
 import { ConfigNoticePage } from './pages/ConfigNoticePage'
@@ -80,9 +83,12 @@ export default function App() {
               }
             >
               <Route path="/admin" element={<AdminPage />} />
+              <Route path="/admin/table-data" element={<TableDataPage />} />
+              <Route path="/admin/inventory" element={<InventoryPage />} />
+              <Route path="/admin/log-output" element={<LogOutputPage />} />
+              <Route path="/admin/buat-label" element={<BuatLabelPage />} />
               <Route path="/admin/md" element={<DaftarMdPage />} />
               <Route path="/admin/pengguna" element={<ManageUsersPage />} />
-              <Route path="/admin/table-data" element={<TableDataPage />} />
             </Route>
 
             {/* Fallback */}

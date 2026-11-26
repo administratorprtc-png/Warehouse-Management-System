@@ -76,14 +76,7 @@ export async function adminDeleteUser(userId: string): Promise<void> {
   const { error } = await (supabase as any).rpc('admin_delete_user', {
     target_user_id: userId,
   })
-  if (error) {
-    // If RPC fails (e.g. not yet applied in Supabase), fallback to direct delete from profiles
-    const { error: deleteErr } = await (supabase as any)
-      .from('profiles')
-      .delete()
-      .eq('id', userId)
-    if (deleteErr) throw error
-  }
+  if (error) throw error
 }
 
 export async function adminDeleteLocator(locatorId: string): Promise<void> {
@@ -330,24 +323,25 @@ export interface ExportRow {
   'Nama User': string
 }
 
-const EXPORT_MONTHS = [
-  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
-]
+const EXPORT_DATE_FORMAT = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'Asia/Jakarta',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hour12: true,
+  day: '2-digit',
+  month: 'short',
+  year: '2-digit',
+})
 
 export function formatExportTime(value: string | Date): string {
   const date = value instanceof Date ? value : new Date(value)
   if (Number.isNaN(date.getTime())) return ''
-  const hours24 = date.getHours()
-  const ampm = hours24 >= 12 ? 'PM' : 'AM'
-  const hours12 = hours24 % 12 === 0 ? 12 : hours24 % 12
-  const hh = String(hours12).padStart(2, '0')
-  const mm = String(date.getMinutes()).padStart(2, '0')
-  const ss = String(date.getSeconds()).padStart(2, '0')
-  const dd = String(date.getDate()).padStart(2, '0')
-  const mon = EXPORT_MONTHS[date.getMonth()]
-  const yy = String(date.getFullYear()).slice(-2)
-  return `${hh}:${mm}:${ss} ${ampm} | ${dd}-${mon}-${yy}`
+  const parts: Record<string, string> = {}
+  for (const part of EXPORT_DATE_FORMAT.formatToParts(date)) {
+    parts[part.type] = part.value
+  }
+  return `${parts.hour}:${parts.minute}:${parts.second} ${parts.dayPeriod} | ${parts.day}-${parts.month}-${parts.year}`
 }
 
 export function mapExportRow(
@@ -387,49 +381,7 @@ export async function dispatchItem(params: {
     p_destination: params.destination || null,
     p_note: params.note || null,
   })
-  if (error) {
-    // Fallback jika RPC belum diaplikasikan di remote DB: lakukan update manual
-    const { data: item, error: fetchErr } = await fromTable('items')
-      .select('*')
-      .eq('id', params.itemId)
-      .single()
-    if (fetchErr) throw fetchErr
-
-    const newQty = item.qty - params.qty
-    if (newQty < 0) throw new Error('Kuantitas pengeluaran melebihi stok yang ada')
-
-    const updatePayload: Record<string, unknown> = {
-      qty: newQty,
-      keterangan: 'OUT',
-      updated_at: new Date().toISOString(),
-    }
-    if (newQty === 0) {
-      updatePayload.status = 'dispatched'
-      updatePayload.dispatched_at = new Date().toISOString()
-      updatePayload.dispatch_note = params.note || null
-    }
-
-    const { error: updateErr } = await fromTable('items')
-      .update(updatePayload)
-      .eq('id', params.itemId)
-    if (updateErr) throw updateErr
-
-    // Catat log outbound
-    await fromTable('outbound_transactions').insert({
-      item_id: item.id,
-      locator_id: item.locator_id,
-      item_name: item.item_name,
-      qty: params.qty,
-      unique_id: item.unique_id,
-      md_date: item.md_date,
-      is_expired: isExpired(item, new Date()),
-      order_number: params.orderNumber || null,
-      destination: params.destination || null,
-      note: params.note || null,
-      user_nik: item.user_nik || 'STAFF',
-      user_name: item.user_name || 'Staff Operator',
-    })
-  }
+  if (error) throw error
 }
 
 export async function relocateItem(params: {
@@ -444,62 +396,7 @@ export async function relocateItem(params: {
     p_qty: params.qty,
     p_note: params.note || null,
   })
-  if (error) {
-    // Fallback jika RPC belum ada
-    const { data: item, error: fetchErr } = await fromTable('items')
-      .select('*')
-      .eq('id', params.itemId)
-      .single()
-    if (fetchErr) throw fetchErr
-
-    if (item.locator_id === params.toLocatorId) {
-      throw new Error('Lokator tujuan sama dengan lokator asal')
-    }
-
-    if (params.qty === item.qty) {
-      const { error: updateErr } = await fromTable('items')
-        .update({
-          locator_id: params.toLocatorId,
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', item.id)
-      if (updateErr) throw updateErr
-    } else {
-      const { error: updateErr } = await fromTable('items')
-        .update({
-          qty: item.qty - params.qty,
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', item.id)
-      if (updateErr) throw updateErr
-
-      const { error: insertErr } = await fromTable('items').insert({
-        locator_id: params.toLocatorId,
-        item_name: item.item_name,
-        qty: params.qty,
-        unique_id: null,
-        is_manual: true,
-        md_date: item.md_date,
-        user_nik: item.user_nik,
-        user_name: item.user_name,
-        status: 'in_storage',
-      })
-      if (insertErr) throw insertErr
-    }
-
-    // Catat log relokasi
-    await fromTable('item_relocations').insert({
-      item_id: item.id,
-      from_locator_id: item.locator_id,
-      to_locator_id: params.toLocatorId,
-      item_name: item.item_name,
-      unique_id: item.unique_id,
-      qty: params.qty,
-      user_nik: item.user_nik || 'STAFF',
-      user_name: item.user_name || 'Staff Operator',
-      note: params.note || null,
-    })
-  }
+  if (error) throw error
 }
 
 export async function getOutboundHistory(): Promise<OutboundTransaction[]> {
@@ -537,4 +434,171 @@ export async function getExportData(locatorId?: string): Promise<ExportRow[]> {
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   return (data ?? []).map((row: any) => mapExportRow(row, today))
+}
+
+export interface InventoryRow {
+  id: string
+  locator: string
+  part: string
+  description: string | null
+  qty: number
+  md: string | null
+  unique_code: string | null
+  is_manual: boolean
+  status: string
+}
+
+export async function getInventoryRows(params?: {
+  locator?: string
+  part?: string
+}): Promise<InventoryRow[]> {
+  const { data, error } = await (supabase as any).rpc('get_inventory_lots', {
+    p_locator: params?.locator ?? null,
+    p_part: params?.part ?? null,
+  })
+  if (error) throw error
+  const rows = (data ?? []) as Database['public']['Functions']['get_inventory_lots']['Returns']
+  return rows.map((row) => ({
+    id: row.id,
+    locator: row.locator,
+    part: row.part ?? '',
+    description: row.description,
+    qty: row.qty,
+    md: row.md,
+    unique_code: row.unique_code,
+    is_manual: row.is_manual,
+    status: row.status,
+  }))
+}
+
+export async function throwLot(params: {
+  part: string
+  qty: number
+  uniqueCode?: string | null
+}): Promise<void> {
+  const { error } = await (supabase as any).rpc('throw_lot', {
+    p_part: params.part,
+    p_total_qty: params.qty,
+    p_unique_code: params.uniqueCode ?? null,
+  })
+  if (error) throw error
+}
+
+export interface LogRow {
+  id: string
+  part: string
+  qty: number
+  unique: string
+  locator: string
+  time: string
+  status: string
+  week: string
+}
+
+export async function getLogRows(params?: {
+  from?: string
+  to?: string
+}): Promise<LogRow[]> {
+  const { data, error } = await (supabase as any).rpc('get_log_rows', {
+    p_from: params?.from ?? null,
+    p_to: params?.to ?? null,
+  })
+  if (error) throw error
+  const rows = (data ?? []) as Database['public']['Functions']['get_log_rows']['Returns']
+  return rows.map((row) => ({
+    id: row.id,
+    part: row.part ?? '',
+    qty: row.qty ?? 0,
+    unique: row.unique ?? '',
+    locator: row.locator ?? '',
+    time: row.time ?? '',
+    status: row.status,
+    week: row.week,
+  }))
+}
+
+export async function archiveWeek(weekEnding: string): Promise<void> {
+  const { error } = await (supabase as any).rpc('archive_week', {
+    p_week_ending: weekEnding,
+  })
+  if (error) throw error
+}
+
+export interface PartMaster {
+  part: string
+  description: string | null
+  color: string | null
+  qty: number
+  from_loc: string | null
+  to_loc: string | null
+  packing: string | null
+  workcentre: string | null
+  countpoint: boolean
+  include: boolean
+}
+
+export async function getPartsMaster(): Promise<PartMaster[]> {
+  const { data, error } = await fromTable('parts_master')
+    .select('part, description, color, qty, from_loc, to_loc, packing, workcentre, countpoint, include')
+    .order('part', { ascending: true })
+  if (error) throw error
+  return (data ?? []) as PartMaster[]
+}
+
+export async function recordLabelPrint(params: {
+  part: string
+  qty: number
+  printType: 'thermal' | 'a4'
+  mode: 'Normal' | 'RE'
+}): Promise<void> {
+  const { error } = await (supabase as any).rpc('record_label', {
+    p_part: params.part,
+    p_qty: params.qty,
+    p_print_type: params.printType,
+    p_mode: params.mode,
+  })
+  if (error) throw error
+}
+
+export interface PendingScanInput {
+  locator: string
+  locatorId?: string | null
+  part: string
+  description?: string | null
+  qty: number
+  uniqueCode: string
+  mode?: string | null
+  parseVersion?: 'macro' | 'legacy'
+  labelId?: string | null
+}
+
+export async function createPendingScan(params: PendingScanInput): Promise<string> {
+  const { data, error } = await (supabase as any).rpc('create_scan_pending', {
+    p_locator: params.locator,
+    p_locator_id: params.locatorId ?? null,
+    p_part: params.part,
+    p_description: params.description ?? null,
+    p_qty: params.qty,
+    p_unique_code: params.uniqueCode,
+    p_mode: params.mode ?? null,
+    p_parse_version: params.parseVersion ?? 'macro',
+    p_label_id: params.labelId ?? null,
+  })
+  if (error) throw error
+  return data as string
+}
+
+export async function submitPendingScan(pendingId: string): Promise<string | null> {
+  const { data, error } = await (supabase as any).rpc('submit_scan', {
+    p_pending_id: pendingId,
+  })
+  if (error) throw error
+  return (data as string | null) ?? null
+}
+
+export async function returnByUnique(uniqueCode: string): Promise<void> {
+  const { error } = await (supabase as any).rpc('return_by_unique', {
+    p_unique_code: uniqueCode,
+  })
+  if (error) throw error
 }

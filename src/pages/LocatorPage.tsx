@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef, useCallback, useMemo } from 'react'
-import { useParams, useNavigate } from 'react-router-dom'
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { Html5Qrcode } from 'html5-qrcode'
 import {
   getLocatorById,
@@ -10,7 +10,12 @@ import {
   type Locator,
   type Item,
 } from '../lib/api'
-import { formatScan, parseScan, type ParsedScan } from '../lib/parser'
+import {
+  formatScan,
+  parseDirective,
+  parseScan,
+  type ParsedScan,
+} from '../lib/parser'
 import {
   EXPIRED_LABEL,
   formatMdDate,
@@ -48,6 +53,9 @@ type PendingEntry =
 export function LocatorPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const mode = searchParams.get('mode') === 'move' ? 'move' : 'in'
+  const modeLabel = mode.toUpperCase()
   const isOnline = useOnlineStatus()
   const today = useToday()
 
@@ -59,7 +67,7 @@ export function LocatorPage() {
   // Scanner state
   const [scanError, setScanError] = useState<{ raw: string; message: string } | null>(null)
   const [scanToast, setScanToast] = useState<{
-    kind: 'success' | 'duplicate'
+    kind: 'success' | 'duplicate' | 'info'
     text: string
   } | null>(null)
   const toastTimerRef = useRef<NodeJS.Timeout | null>(null)
@@ -155,7 +163,7 @@ export function LocatorPage() {
     }
   }, [isCameraActive, items])
 
-  const showScanToast = (kind: 'success' | 'duplicate', text: string) => {
+  const showScanToast = (kind: 'success' | 'duplicate' | 'info', text: string) => {
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current)
     setScanToast({ kind, text })
     toastTimerRef.current = setTimeout(() => setScanToast(null), 3500)
@@ -180,8 +188,20 @@ export function LocatorPage() {
     setScanError(null)
     setDuplicateBanner(null)
 
-    // Parse scan string
-    const result = parseScan(trimmed)
+    const directive = parseDirective(trimmed)
+    if (directive.kind === 'locator' || directive.kind === 'command') {
+      const text =
+        directive.kind === 'command'
+          ? `Command ${trimmed} recognized — mode ${directive.mode || '-'}, locator ${directive.locator ?? '-'} (${modeLabel})`
+          : `Locator ${directive.locator} recognized (${modeLabel} mode)`
+      showScanToast('info', text)
+      scanInputRef.current?.focus()
+      return
+    }
+
+    const result = directive.item
+      ? ({ ok: true as const, value: directive.item } as const)
+      : parseScan(trimmed)
     if (!result.ok) {
       playErrorTone()
       setScanError({
@@ -209,7 +229,7 @@ export function LocatorPage() {
       const toastText = newItem.keterangan
         ? `${formatScan(result.value)} (${newItem.keterangan})`
         : `Item ${formatScan(result.value)} Added`
-      showScanToast('success', toastText)
+      showScanToast('success', `${toastText} [${modeLabel}]`)
       scanInputRef.current?.focus()
     } catch (err: any) { // eslint-disable-line @typescript-eslint/no-explicit-any
       if (err?.code === '23505') {
@@ -536,12 +556,18 @@ export function LocatorPage() {
           className={`fixed inset-x-4 top-[70px] z-50 mx-auto max-w-sm animate-fade-in rounded-2xl border p-3.5 text-xs font-semibold shadow-lg ${
             scanToast.kind === 'success'
               ? 'border-success/30 bg-success-light text-success'
-              : 'border-danger/30 bg-danger-light text-danger'
+              : scanToast.kind === 'duplicate'
+              ? 'border-danger/30 bg-danger-light text-danger'
+              : 'border-primary/30 bg-primary-50 text-primary-700'
           }`}
         >
           <div className="flex items-start gap-2">
             <span className="material-symbols-rounded text-lg">
-              {scanToast.kind === 'success' ? 'check_circle' : 'error'}
+              {scanToast.kind === 'success'
+                ? 'check_circle'
+                : scanToast.kind === 'duplicate'
+                ? 'error'
+                : 'info'}
             </span>
             <span className="font-mono break-all">{scanToast.text}</span>
           </div>

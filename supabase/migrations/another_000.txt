@@ -1,0 +1,322 @@
+// =====================================================
+// Schema: Warehouse Locator / Scan (Supabase)
+// Paste ke https://dbdiagram.io  (Import > DBML / editor)
+// =====================================================
+
+// ---------- Stub tabel Supabase Auth ----------
+Table auth.users {
+  id uuid [pk]
+  Note: 'Tabel bawaan Supabase Auth (stub untuk relasi)'
+}
+
+// ---------- profiles ----------
+Table profiles {
+  id uuid [pk]
+  nik text [not null, unique]
+  name text [not null]
+  role text [not null, default: 'staff', note: "CHECK role IN ('staff','admin')"]
+  approved boolean [not null, default: false]
+  created_at timestamptz [not null, default: `now()`]
+}
+
+// ---------- parts_master ----------
+Table parts_master {
+  part text [pk]
+  description text
+  color text
+  qty integer [not null, default: 0, note: 'CHECK qty >= 0']
+  from_loc text
+  to_loc text
+  packing text
+  workcentre text
+  countpoint boolean [not null, default: false]
+  include boolean [not null, default: false]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+}
+
+// ---------- locators ----------
+Table locators {
+  id uuid [pk, default: `gen_random_uuid()`]
+  code text [not null]
+  description text
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+  deleted_at timestamptz
+
+  indexes {
+    code [unique, name: 'uq_locators_code_active', note: 'Partial: WHERE deleted_at IS NULL']
+  }
+}
+
+// ---------- inventory_lot ----------
+Table inventory_lot {
+  id uuid [pk, default: `gen_random_uuid()`]
+  locator_id uuid [not null]
+  part text
+  item_name text [not null]
+  qty integer [not null, note: 'CHECK qty >= 0']
+  unique_code text
+  is_manual boolean [not null, default: false]
+  md_date date
+  status text [not null, default: 'in_storage', note: "CHECK status IN ('in_storage','dispatched','transferred','returned','thrown','archived')"]
+  keterangan text
+  user_nik text
+  user_name text
+  created_by uuid
+  occurred_at timestamptz [not null, default: `now()`]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+  deleted_at timestamptz
+
+  indexes {
+    unique_code [unique, name: 'uq_inventory_lot_unique_active', note: 'Partial: WHERE deleted_at IS NULL AND unique_code IS NOT NULL']
+    locator_id [name: 'idx_inventory_lot_locator']
+    part [name: 'idx_inventory_lot_part']
+    md_date [name: 'idx_inventory_lot_md_date']
+    status [name: 'idx_inventory_lot_status']
+  }
+
+  Note: 'CHECK: NOT is_manual OR unique_code IS NULL. Semua index non-unique bersifat partial WHERE deleted_at IS NULL'
+}
+
+// ---------- labels ----------
+Table labels {
+  id uuid [pk, default: `gen_random_uuid()`]
+  unique_code text [not null, unique]
+  part text [not null]
+  qty integer [not null, note: 'CHECK qty > 0']
+  md_date date
+  print_type text [not null, default: 'thermal', note: "CHECK print_type IN ('thermal','a4')"]
+  recreated_from uuid
+  created_by uuid
+  created_at timestamptz [not null, default: `now()`]
+}
+
+// ---------- scan_pending ----------
+Table scan_pending {
+  id uuid [pk, default: `gen_random_uuid()`]
+  locator_code text
+  locator_id uuid
+  part text
+  description text
+  qty integer [not null, note: 'CHECK qty > 0']
+  unique_code text [not null]
+  mode text
+  parse_version text [not null, default: 'macro', note: "CHECK parse_version IN ('macro','legacy')"]
+  label_id uuid
+  status text [not null, default: 'pending', note: "CHECK status IN ('pending','committed','failed')"]
+  error text
+  created_by uuid
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    (status, created_at) [name: 'idx_scan_pending_status']
+    unique_code [unique, name: 'uq_scan_pending_pending_unique', note: "Partial: WHERE status = 'pending'"]
+  }
+}
+
+// ---------- trx_current ----------
+Table trx_current {
+  id uuid [pk, default: `gen_random_uuid()`]
+  part text
+  qty integer [not null, note: 'CHECK qty > 0']
+  unique_code text [not null]
+  locator text [not null]
+  mode text
+  label_id uuid
+  lot_id uuid
+  occurred_at timestamptz [not null, default: `now()`]
+  created_by uuid
+  created_at timestamptz [not null, default: `now()`]
+  archived_at timestamptz
+
+  indexes {
+    unique_code [name: 'idx_trx_unique_code']
+    locator [name: 'idx_trx_locator']
+    occurred_at [name: 'idx_trx_occurred_at', note: 'DESC']
+    archived_at [name: 'idx_trx_archived', note: 'Partial: WHERE archived_at IS NULL']
+  }
+}
+
+// ---------- out_prepare ----------
+Table out_prepare {
+  id uuid [pk, default: `gen_random_uuid()`]
+  trx_id uuid [not null, unique]
+  part text
+  qty integer [not null, note: 'CHECK qty > 0']
+  unique_code text [not null]
+  locator text [not null, default: 'OUT PREPARE']
+  occurred_at timestamptz [not null, default: `now()`]
+}
+
+// ---------- outbound_transactions ----------
+Table outbound_transactions {
+  id uuid [pk, default: `gen_random_uuid()`]
+  trx_id uuid
+  lot_id uuid
+  locator_id uuid [not null]
+  part text [not null]
+  item_name text [not null]
+  qty integer [not null, note: 'CHECK qty > 0']
+  unique_code text
+  md_date date
+  is_expired boolean [not null, default: false]
+  order_number text
+  destination text
+  note text
+  user_nik text
+  user_name text
+  created_by uuid
+  created_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    locator_id [name: 'idx_outbound_locator']
+    unique_code [name: 'idx_outbound_unique']
+    created_at [name: 'idx_outbound_created_at', note: 'DESC']
+  }
+}
+
+// ---------- item_relocations ----------
+Table item_relocations {
+  id uuid [pk, default: `gen_random_uuid()`]
+  trx_id uuid
+  lot_id uuid
+  from_locator_id uuid [not null]
+  to_locator_id uuid [not null]
+  part text [not null]
+  item_name text [not null]
+  qty integer [not null, note: 'CHECK qty > 0']
+  unique_code text
+  note text
+  user_nik text
+  user_name text
+  created_by uuid
+  created_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    from_locator_id [name: 'idx_relocation_from']
+    to_locator_id [name: 'idx_relocation_to']
+    unique_code [name: 'idx_relocation_unique']
+    created_at [name: 'idx_relocation_created_at', note: 'DESC']
+  }
+}
+
+// ---------- throw_allocation ----------
+Table throw_allocation {
+  id uuid [pk, default: `gen_random_uuid()`]
+  trx_id uuid [not null]
+  lot_id uuid [not null]
+  qty integer [not null, note: 'CHECK qty > 0']
+  cumulative_qty integer [not null, note: 'CHECK cumulative_qty > 0']
+  created_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    trx_id [name: 'idx_throw_trx']
+  }
+}
+
+// ---------- log_entry ----------
+Table log_entry {
+  id uuid [pk, default: `gen_random_uuid()`]
+  event_type text [not null, note: "CHECK IN ('IN','MOVE','OUT','OUT PREPARE','RETURN','RE','THROW','ARCHIVE')"]
+  ref_trx_id uuid
+  ref_outbound_id uuid
+  ref_relocation_id uuid
+  week_ending date [not null]
+  payload jsonb [not null, default: `'{}'::jsonb`]
+  occurred_at timestamptz [not null, default: `now()`]
+  created_by uuid
+  archived_at timestamptz
+
+  indexes {
+    week_ending [name: 'idx_log_week_ending']
+    event_type [name: 'idx_log_event_type']
+    occurred_at [name: 'idx_log_occurred_at', note: 'DESC']
+    archived_at [name: 'idx_log_archived', note: 'Partial: WHERE archived_at IS NULL']
+  }
+}
+
+// ---------- log_archive ----------
+Table log_archive {
+  id uuid [pk, default: `gen_random_uuid()`]
+  week_ending date [not null]
+  log_entry_id uuid [not null]
+  archived_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    (week_ending, log_entry_id) [unique]
+  }
+}
+
+// ---------- output_archive ----------
+Table output_archive {
+  id uuid [pk, default: `gen_random_uuid()`]
+  week_ending date [not null]
+  trx_id uuid [not null]
+  archived_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    (week_ending, trx_id) [unique]
+  }
+}
+
+// =====================================================
+// RELATIONSHIPS
+// =====================================================
+
+// profiles
+Ref: profiles.id - auth.users.id [delete: cascade]
+
+// inventory_lot
+Ref: inventory_lot.locator_id > locators.id [delete: restrict]
+Ref: inventory_lot.part > parts_master.part [delete: set null]
+Ref: inventory_lot.created_by > profiles.id [delete: set null]
+
+// labels
+Ref: labels.part > parts_master.part [delete: restrict]
+Ref: labels.recreated_from > labels.id [delete: set null]
+Ref: labels.created_by > profiles.id [delete: set null]
+
+// scan_pending
+Ref: scan_pending.locator_id > locators.id [delete: set null]
+Ref: scan_pending.part > parts_master.part [delete: set null]
+Ref: scan_pending.label_id > labels.id [delete: set null]
+Ref: scan_pending.created_by > profiles.id [delete: set null]
+
+// trx_current
+Ref: trx_current.part > parts_master.part [delete: set null]
+Ref: trx_current.label_id > labels.id [delete: set null]
+Ref: trx_current.lot_id > inventory_lot.id [delete: set null]
+Ref: trx_current.created_by > profiles.id [delete: set null]
+
+// out_prepare
+Ref: out_prepare.trx_id - trx_current.id [delete: cascade]
+
+// outbound_transactions
+Ref: outbound_transactions.trx_id > trx_current.id [delete: set null]
+Ref: outbound_transactions.lot_id > inventory_lot.id [delete: set null]
+Ref: outbound_transactions.locator_id > locators.id [delete: restrict]
+Ref: outbound_transactions.created_by > profiles.id [delete: set null]
+
+// item_relocations
+Ref: item_relocations.trx_id > trx_current.id [delete: set null]
+Ref: item_relocations.lot_id > inventory_lot.id [delete: set null]
+Ref: item_relocations.from_locator_id > locators.id [delete: restrict]
+Ref: item_relocations.to_locator_id > locators.id [delete: restrict]
+Ref: item_relocations.created_by > profiles.id [delete: set null]
+
+// throw_allocation
+Ref: throw_allocation.trx_id > trx_current.id [delete: cascade]
+Ref: throw_allocation.lot_id > inventory_lot.id [delete: restrict]
+
+// log_entry
+Ref: log_entry.ref_trx_id > trx_current.id [delete: set null]
+Ref: log_entry.ref_outbound_id > outbound_transactions.id [delete: set null]
+Ref: log_entry.ref_relocation_id > item_relocations.id [delete: set null]
+Ref: log_entry.created_by > profiles.id [delete: set null]
+
+// archives
+Ref: log_archive.log_entry_id > log_entry.id [delete: cascade]
+Ref: output_archive.trx_id > trx_current.id [delete: cascade]

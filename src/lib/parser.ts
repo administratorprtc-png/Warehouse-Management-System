@@ -5,7 +5,10 @@
  * Example: JRY61-MA10.500.NER-WH26102300280084
  *
  * Rules:
- * - Parse from the right so item_name may contain dots.
+ * - Macro: Part is the segment before the first dot when the next segment is
+ *   numeric; qty is that segment and Unique is the rest (dots included).
+ *   Otherwise the last numeric segment is qty so dotted item names still parse.
+ * - Legacy backfill: parse from the right so item_name may contain dots.
  * - Trim whitespace, strip CR/LF the scanner may append.
  * - qty must be a non-negative integer.
  */
@@ -14,6 +17,7 @@ export interface ParsedScan {
   item_name: string
   qty: number
   unique_id: string
+  parse_version?: 'macro' | 'legacy'
 }
 
 export interface ParseError {
@@ -26,59 +30,140 @@ export type ParseResult =
   | { ok: true; value: ParsedScan }
   | { ok: false; error: ParseError }
 
+export interface ScanDirective {
+  kind: 'item' | 'locator' | 'command'
+  raw: string
+  locator?: string
+  mode?: '' | 'K'
+  item?: ParsedScan
+}
+
 /** Regex: captures everything up to the last two dot-separated segments. */
 const SCAN_RE = /^(.+)\.(\d+)\.([^.]+)$/
 
-/**
- * Parses a raw scan string.
- *
- * @param raw - The raw string received from the scanner.
- * @returns ParseResult
- */
-export function parseScan(raw: string): ParseResult {
-  // Strip surrounding whitespace and common scanner appendages (CR, LF, NUL)
-  const cleaned = raw.replace(/[\r\n\0]+/g, '').trim()
+const cleanRaw = (raw: string): string => raw.replace(/[\r\n\0]+/g, '').trim()
 
-  if (!cleaned) {
-    return {
-      ok: false,
-      error: {
-        kind: 'format',
-        raw,
-        message: 'Format scan tidak dikenali: input kosong',
-      },
+const formatError = (raw: string, cleaned: string): ParseResult => ({
+  ok: false,
+  error: {
+    kind: 'format',
+    raw,
+    message: cleaned
+      ? `Format scan tidak dikenali: "${cleaned}"`
+      : 'Format scan tidak dikenali: input kosong',
+  },
+})
+
+const qtyError = (raw: string, qtyStr: string): ParseResult => ({
+  ok: false,
+  error: {
+    kind: 'qty',
+    raw,
+    message: `Qty tidak valid: "${qtyStr}"`,
+  },
+})
+
+const parsed = (
+  item_name: string,
+  qty: number,
+  unique_id: string,
+  parse_version: 'macro' | 'legacy'
+): ParsedScan => ({ item_name, qty, unique_id, parse_version })
+
+export function parseScan(raw: string): ParseResult {
+  const cleaned = cleanRaw(raw)
+
+  if (!cleaned) return formatError(raw, cleaned)
+
+  const segments = cleaned.split('.')
+  if (segments.length < 3 || !segments[0]) return formatError(raw, cleaned)
+
+  let qtyIndex = -1
+
+  if (/^\d+$/.test(segments[1])) {
+    qtyIndex = 1
+  } else {
+    for (let i = segments.length - 2; i >= 1; i -= 1) {
+      if (/^\d+$/.test(segments[i])) {
+        qtyIndex = i
+        break
+      }
     }
   }
+
+  if (qtyIndex === -1) return formatError(raw, cleaned)
+
+  const item_name =
+    qtyIndex === 1 ? segments[0] : segments.slice(0, qtyIndex).join('.')
+  const qtyStr = segments[qtyIndex]
+  const qty = parseInt(qtyStr, 10)
+  if (Number.isNaN(qty) || qty < 0) return qtyError(raw, qtyStr)
+
+  const unique_id = segments.slice(qtyIndex + 1).join('.')
+  if (!unique_id) return formatError(raw, cleaned)
+
+  return { ok: true, value: parsed(item_name, qty, unique_id, 'macro') }
+}
+
+export function parseScanLegacy(raw: string): ParseResult {
+  const cleaned = cleanRaw(raw)
+
+  if (!cleaned) return formatError(raw, cleaned)
 
   const match = SCAN_RE.exec(cleaned)
-  if (!match) {
-    return {
-      ok: false,
-      error: {
-        kind: 'format',
-        raw,
-        message: `Format scan tidak dikenali: "${cleaned}"`,
-      },
-    }
-  }
+  if (!match) return formatError(raw, cleaned)
 
   const [, item_name, qtyStr, unique_id] = match
   const qty = parseInt(qtyStr, 10)
 
-  // The regex already ensures qtyStr is \d+ so parseInt never produces NaN here,
-  // but we guard against future changes.
-  if (Number.isNaN(qty) || qty < 0) {
-    return {
-      ok: false,
-      error: {
-        kind: 'qty',
-        raw,
-        message: `Qty tidak valid: "${qtyStr}"`,
-      },
+  if (Number.isNaN(qty) || qty < 0) return qtyError(raw, qtyStr)
+
+  return {
+    ok: true,
+    value: parsed(item_name, qty, unique_id, 'legacy'),
+  }
+}
+
+export function parseDirective(raw: string): ScanDirective {
+  const cleaned = cleanRaw(raw)
+  const upper = cleaned.toUpperCase()
+  const compact = upper.replace(/\s+/g, ' ').trim()
+  const squashed = upper.replace(/\s+/g, '')
+
+  if (upper === 'KURASAN-IN') {
+    return { kind: 'command', raw: cleaned, locator: 'RETURN', mode: 'K' }
+  }
+
+  if (/^OUT[\s_-]+PREPARE\.?$/.test(compact)) {
+    return { kind: 'locator', raw: cleaned, locator: 'OUT PREPARE', mode: '' }
+  }
+
+  if (
+    upper === 'N-OUT' ||
+    upper === 'NA' ||
+    upper === 'OUT' ||
+    compact === 'NA -> OUT' ||
+    squashed === 'NA->OUT'
+  ) {
+    return { kind: 'locator', raw: cleaned, locator: 'OUT', mode: '' }
+  }
+
+  if (upper.startsWith('#')) {
+    const locator = upper.slice(1).replace(/^\.+|\.+$/g, '').trim()
+    if (locator) {
+      return { kind: 'locator', raw: cleaned, locator, mode: '' }
     }
   }
 
-  return { ok: true, value: { item_name, qty, unique_id } }
+  if (/^[A-Z0-9]+(?:[-_][A-Z0-9]+)+$/.test(upper)) {
+    return { kind: 'locator', raw: cleaned, locator: upper, mode: '' }
+  }
+
+  const result = parseScan(cleaned)
+  if (!result.ok) {
+    return { kind: 'item', raw: cleaned, mode: '' }
+  }
+  return { kind: 'item', raw: cleaned, mode: '', item: result.value }
 }
 
 /**

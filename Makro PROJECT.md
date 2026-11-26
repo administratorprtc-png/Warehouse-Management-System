@@ -40,10 +40,11 @@
 | Jumlah komponen VBA | 21 (`_INDEX.txt:4-20`) |
 | Komposisi | 9 sheet object + 7 standard module + 1 UserForm + 2 artefak teks (`_INDEX.txt`, `_PROCEDURES.txt`) |
 | Lokasi dokumentasi | `PROJECT.md` (file ini) |
-| Sumber data eksternal | `\\192.168.1.2\mis\qr_logistic\East-QR-Dump.accdb` (`Modules/Variables.bas:3`) |
-| Provider database | `Microsoft.ACE.OLEDB.12.0` (`Modules/Query.bas:13,49`) |
+| Sumber data eksternal (VBA) | `\\192.168.1.2\mis\qr_logistic\East-QR-Dump.accdb` (`Modules/Variables.bas:3`) |
+| Sumber data eksternal (QueryTable) | `\\192.168.1.2\mis\QR_LOGISTIC\BOM.accdb` (`xl/connections.xml`, sheet `DATABASE`) |
+| Provider database | `Microsoft.ACE.OLEDB.12.0` (`Modules/Query.bas:13,49`) & ODBC MS Access (`xl/connections.xml`) |
 | Printer thermal | `EPSON TM-T88V Receipt` (hard-coded, `Modules/Printing.bas:85`) |
-| Pembuat dokumen | Rangkuman statis dari source VBA; tidak ada eksekusi workbook |
+| Pembuat dokumen | Rangkuman statis dari source VBA + inspeksi XML `Copy of QRCode rev2.2 Printec Racking System 2025 FIX Last.xlsm`; tidak ada eksekusi workbook |
 
 ### 1.1 Cara membaca nomor baris
 
@@ -51,18 +52,19 @@
 - File `.bas` hasil ekspor memiliki baris header tambahan. Untuk `Modules/QRCode.bas`, **nomor baris file = angka VBE + 2** (header `Attribute VB_Name` + `Rem ***** BASIC *****`).
 - Dokumen ini memakai **nomor baris file hasil ekspor**, kecuali disebutkan lain.
 
-### 1.2 Batasan yang tidak ikut terekspor
+### 1.2 Cakupan & batasan analisis
 
-Karena yang tersedia hanya teks VBA, hal-hal berikut **tidak bisa dibaca langsung** dan keberadaannya hanya disimpulkan dari pola pemakaian:
+Sebagian metadata workbook yang tidak ikut terekspor ke file VBA kini **sudah diverifikasi** langsung dari arsip XML `Copy of QRCode rev2.2 Printec Racking System 2025 FIX Last.xlsm` (`xl/workbook.xml`, `xl/connections.xml`, `xl/tables/table1.xml`, `xl/worksheets/*.xml`, `xl/drawings/drawing*.xml`):
 
-| Hal yang hilang | Dampak | Dasar inferensi |
+| Item | Status | Keterangan |
 |---|---|---|
-| Definisi **named range** (`scan_upload`, `raw_inv`, `inv_formulas`, `log_from`, …) | Alamat sel pasti tidak diketahui; hanya pola `Offset`/`Cells` yang terlihat | Pemakaian `Range("…")` di seluruh modul |
-| **QueryTable / ListObject connection string** sheet `DATABASE` | Tidak diketahui query SQL asal tabel `database` | `ThisWorkbook.cls:21` |
-| **PageSetup / PrintArea / ukuran kertas** | Ukuran label thermal & A4 hanya tersimpan di workbook | `Printing.bas:118,247` tidak mengatur `PaperSize` |
-| **Shape / tombol & macro assignment** | Tidak terlihat shape mana yang memanggil `submit()`, `Click_*`, `Print_*`, dll. | Tidak ada caller eksplisit di kode |
-| Design-time property UserForm (`DatePicker.frx`) | Isi `cmbMonth` / `cmbYear` tidak diketahui pasti | `Forms/DatePicker.frm:8` |
-| Proteksi sheet, format sel, warna template | Tidak ikut ekspor | Banyak `Protect`/`Unprotect` di kode |
+| Definisi **named range** (`scan_upload`, `raw_inv`, `inv_formulas`, `log_from`, …) | **Terverifikasi** | Alamat sel lengkap tercatat di [13.2](#132-named-range-yang-dipakai) |
+| **QueryTable / ListObject connection string** sheet `DATABASE` | **Terverifikasi** | Mengarah ke `BOM.accdb` tabel `Barcode` (lihat [8.1](#81-koneksi)) |
+| **Rumus sheet** (`SCAN`, `INV`, `LOG`, `PRINT`, `raw`, `paper`, `paperA4`) | **Terverifikasi** | Lookup `database[...]` dan `OFFSET` tercatat di [13.4](#134-rumus-kunci-per-sheet) |
+| **Shape / tombol & macro assignment** | **Terverifikasi** | Mapping `drawing1.xml`–`drawing4.xml` tercatat di [13.5](#135-mapping-tombol-shape--macro) |
+| **PageSetup / PrintArea / ukuran kertas** | Belum dianalisis | Ukuran label thermal & A4 di pengaturan cetak XML sheet belum diekstrak |
+| Design-time property UserForm (`DatePicker.frx`) | Belum dianalisis | Isi `cmbMonth` / `cmbYear` ada di file biner `Forms/DatePicker.frx` |
+| Format visual sel & warna template | Belum dianalisis | Styling sel/proteksi detail ada di `xl/styles.xml` |
 
 ---
 
@@ -168,9 +170,15 @@ flowchart TB
     end
 
     DB[("Access East-QR-Dump.accdb<br/>\\\\192.168.1.2\\mis\\qr_logistic")]
+    BOM[("Access BOM.accdb<br/>\\\\192.168.1.2\\mis\\QR_LOGISTIC")]
+    DATABASE["Sheet DATABASE<br/>ListObject database"]
     PRN["Printer EPSON TM-T88V / ActivePrinter"]
 
-    WB -->|refresh ListObject database| DB
+    WB -->|refresh ListObject database| DATABASE
+    DATABASE <-->|ODBC QueryTable| BOM
+    DATABASE -->|INDEX/MATCH & VLOOKUP| SCAN
+    DATABASE -->|INDEX/MATCH & VLOOKUP| INV
+    DATABASE -->|INDEX/MATCH & VLOOKUP| PRINT
     WB -->|AddFromFile msado15/msador15| QUERY
     NAV --> SCAN
     NAV --> INV
@@ -230,7 +238,7 @@ stateDiagram-v2
 | `INV` | `Inv` | Ya (4 prosedur) | Pencarian stok, seleksi baris, THROW | `Microsoft Excel Objects/Inv.cls:10-113` |
 | `LOG` | `Log` | Tidak | Tampilan log; diisi `Get_LOG` / `Get_Output`; AutoFilter diizinkan | `Modules/Main.bas:99-180` |
 | `PRINT` | `Imprint` | Tidak | Panel toggle `print_mode`, `print_custom`, tombol cetak | `Modules/Printing.bas:3-277` |
-| `DATABASE` | `Database` | Tidak | `ListObject` bernama `database`, di-refresh saat open | `Microsoft Excel Objects/ThisWorkbook.cls:21` |
+| `DATABASE` | `Database` | Tidak (QueryTable + ListObject) | `ListObject` `database` (`B5:K6114`), menarik master `Barcode` dari `BOM.accdb` saat open | `ThisWorkbook.cls:21`, `xl/connections.xml`, `xl/tables/table1.xml` |
 | `template` | `Sheet2` | Tidak | Template kosong | `_INDEX.txt:10` |
 | `paper` | `Paper` | Tidak | Layout label thermal; QR di `N6` | `Modules/Printing.bas:116` |
 | `paperA4` | `PaperA4` | Tidak | Layout 12 label/halaman; QR sementara di `A1` | `Modules/Printing.bas:229-238` |
@@ -324,6 +332,10 @@ Application.ScreenUpdating = True
 
 ### 8.1 Koneksi
 
+Sistem memakai **dua file Access** di network share yang berbeda fungsi:
+
+1. **Database transaksi & stok (`East-QR-Dump.accdb`) — via ADODB VBA:**
+
 ```vb
 ' Modules/Variables.bas:3
 Public Const LogPath = "\\192.168.1.2\mis\qr_logistic\East-QR-Dump.accdb"
@@ -336,26 +348,42 @@ strConn = "Provider=Microsoft.ACE.OLEDB.12.0;Data Source=" & LogPath
 - `ThisWorkbook.cls:23-24` mendaftarkan `msado15.dll` dan `msador15.dll` untuk *early binding* `ADODB.Connection` / `ADODB.Recordset`.
 - Path lama (nonaktif) ada di komentar `Modules/Query.bas:48`: `\\apckrmflpt001p\Man_Ops\EastProd\Automation Project\Inventory System\West-QR-Transaction.accdb`.
 
+2. **Database master part/BOM (`BOM.accdb`) — via Excel QueryTable (`xl/connections.xml`):**
+
+```text
+Connection : DSN=MS Access Database;DBQ=\\192.168.1.2\mis\QR_LOGISTIC\BOM.accdb;
+             DefaultDir=\\192.168.1.14\InjectionMolding\QR IC database;DriverId=25;
+             FIL=MS Access;MaxBufferSize=2048;PageTimeout=5;
+SQL        : SELECT Barcode.Part, Barcode.Description, Barcode.Color, Barcode.Qty,
+                    Barcode.`From`, Barcode.To, Barcode.Packing, Barcode.Workcentre,
+                    Barcode.Countpoint, Barcode.Include
+             FROM `\\192.168.1.2\mis\QR_LOGISTIC\BOM.accdb`.Barcode Barcode
+             ORDER BY Barcode.`From`, Barcode.Part
+```
+
+- Di-refresh ke sheet `DATABASE` (`ListObject` `database`, `DATABASE!$B$5:$K$6114`) saat `Workbook_Open` (`ThisWorkbook.cls:21`).
+- **Catatan terkait BAAN ERP:** Workbook ini **tidak** terhubung langsung ke BAAN ERP (tidak ada koneksi ODBC/API/RFC ke BAAN). Kolom `Workcentre` dan `Countpoint` pada tabel `Barcode` di `BOM.accdb` merupakan terminologi manufaktur/ERP; bila data tersebut berasal dari BAAN, proses *dump*-nya terjadi di luar workbook ini.
+
 ### 8.2 Tabel & query yang direferensikan
 
-| Objek | Operasi | Lokasi |
-|---|---|---|
-| `Trx_Current` | `INSERT` (scan, THROW, RE), `UPDATE → RETURN`, `SELECT MIN(Time)`, `DELETE`, `UPDATE Time=1` | `Main.bas:17,28,188,204-217`; `Printing.bas:123,207`; `Inv.cls:94` |
-| `Out_Prepare` | `INSERT` dengan locator `'OUT PREPARE'` | `Main.bas:45` |
-| `Inventory` | `SELECT Locator, Part, SUM(qty) … GROUP BY` | `Main.bas:58-60` |
-| `Inventory_Throw` | `SELECT *` | `Main.bas:91` |
-| `Lognew` | `SELECT * … ORDER BY Time Desc` | `Main.bas:123` |
-| `Log` | `SELECT *`; sumber `SELECT INTO` arsip | `Main.bas:164,205` |
-| `Log_YYMMDD` | Dinamis: `"Log_" & Format(i,"yymmdd")`; sumber & target arsip | `Main.bas:120,161,200,205` |
-| `Output1` | Sumber `SELECT INTO` | `Main.bas:204` |
-| `Output_YYMMDD` | Target `SELECT INTO` | `Main.bas:199,204` |
-| `OUT` | Subquery `Unique IN (SELECT OUT.Unique FROM OUT …)` | `Main.bas:209` |
-| `MINX` | Subquery alternatif (SQL4, dikomentari) | `Main.bas:210-212` |
-| `database` | `ListObject`/QueryTable di sheet `DATABASE`, di-refresh saat open | `ThisWorkbook.cls:21` |
+| Objek | Sumber DB | Operasi | Lokasi |
+|---|---|---|---|
+| `Trx_Current` | `East-QR-Dump.accdb` | `INSERT` (scan, THROW, RE), `UPDATE → RETURN`, `SELECT MIN(Time)`, `DELETE`, `UPDATE Time=1` | `Main.bas:17,28,188,204-217`; `Printing.bas:123,207`; `Inv.cls:94` |
+| `Out_Prepare` | `East-QR-Dump.accdb` | `INSERT` dengan locator `'OUT PREPARE'` | `Main.bas:45` |
+| `Inventory` | `East-QR-Dump.accdb` | `SELECT Locator, Part, SUM(qty) … GROUP BY` | `Main.bas:58-60` |
+| `Inventory_Throw` | `East-QR-Dump.accdb` | `SELECT *` | `Main.bas:91` |
+| `Lognew` | `East-QR-Dump.accdb` | `SELECT * … ORDER BY Time Desc` | `Main.bas:123` |
+| `Log` | `East-QR-Dump.accdb` | `SELECT *`; sumber `SELECT INTO` arsip | `Main.bas:164,205` |
+| `Log_YYMMDD` | `East-QR-Dump.accdb` | Dinamis: `"Log_" & Format(i,"yymmdd")`; sumber & target arsip | `Main.bas:120,161,200,205` |
+| `Output1` | `East-QR-Dump.accdb` | Sumber `SELECT INTO` | `Main.bas:204` |
+| `Output_YYMMDD` | `East-QR-Dump.accdb` | Target `SELECT INTO` | `Main.bas:199,204` |
+| `OUT` | `East-QR-Dump.accdb` | Subquery `Unique IN (SELECT OUT.Unique FROM OUT …)` | `Main.bas:209` |
+| `MINX` | `East-QR-Dump.accdb` | Subquery alternatif (SQL4, dikomentari) | `Main.bas:210-212` |
+| `Barcode` (`database`) | `BOM.accdb` | `SELECT` 10 kolom master ke `DATABASE!$B$5:$K$6114` | `ThisWorkbook.cls:21`, `xl/connections.xml` |
 
 ### 8.3 Struktur kolom yang dapat disimpulkan
 
-| Tabel | Kolom (inferensi dari SQL) |
+| Tabel | Kolom (inferensi dari SQL & `table1.xml`) |
 |---|---|
 | `Trx_Current` | `Part` (text), `qty` (number), `Unique` (text), `Locator` (text), `Time` (number/double) |
 | `Out_Prepare` | `Part`, `qty`, `Unique`, `Locator`, `Time` — urutan ini sesuai `VALUES(...)` di `Main.bas:45` |
@@ -363,6 +391,7 @@ strConn = "Provider=Microsoft.ACE.OLEDB.12.0;Data Source=" & LogPath
 | `Inventory_Throw` | minimal 4 kolom: `A=Locator`, `B=Part`, `C=qty`, `D=Unique` (dibaca `Inv.cls:89-92`) |
 | `Log` / `Lognew` / `Log_YYMMDD` | `Time` + kolom lain (tidak terlihat di SQL) |
 | `Output1` / `Output_YYMMDD` | `Time` + kolom lain |
+| `Barcode` (`BOM.accdb`) | `Part`, `Description`, `Color`, `Qty`, `From`, `To`, `Packing`, `Workcentre`, `Countpoint`, `Include` |
 
 ### 8.4 Contoh SQL penting
 
@@ -957,17 +986,48 @@ Hal yang sama terjadi di `EncodeBarcode` (`Modules/QRCode.bas:46-48`) untuk `pgr
 | `A11`, `B11`, `C11`, `D11` | `Inv.cls:89-92` | Awal data lot di sheet `raw` |
 | `yymmdd`, `yymmddhhmmss` | `Main.bas:120,199-200`; `Printing.bas:114,202` | Format nama tabel & `Unique` |
 
-### 13.2 Named range yang dipakai
+### 13.2 Named range yang dipakai (terverifikasi dari `xl/workbook.xml`)
 
-| Prefix | Named range | Dipakai di | Fungsi |
-|---|---|---|---|
-| scan | `scan_locator`, `scan_mode`, `scan_desc`, `scan_pending`, `scan_records`, `scan_upload`, `scan_delete`, `scan_log` | `Scan.cls`, `Main.bas:7-35`, `Variables.bas:13` | State scan + staging pending |
-| inv | `inv_mode`, `inv_search`, `inv_clear`, `inv_formulas`, `inv_results`, `inv_total` | `Inv.cls:17-33`, `Main.bas:66-77` | Pencarian & tampilan stok |
-| log | `log_header`, `log_from`, `log_to`, `log_clear`, `log_formulas`, `log_results` | `Main.bas:107-176` | Filter & tampilan log |
-| print | `print_mode`, `print_custom`, `print_custom_area`, `print_count`, `print_post`, `print_copy_area` | `Printing.bas` | Kontrol cetak |
-| paper | `paper_part`, `paper_qty`, `paper_unique` | `Printing.bas:106-117,193-197` | Isian label |
-| raw | `raw_clear`, `raw_inv`, `raw_inv_records`, `raw_log`, `raw_mintime`, `raw_print` | `Main.bas`, `Inv.cls`, `Printing.bas:170,199` | Staging SQL |
-| database | `database` | `ThisWorkbook.cls:21` | ListObject master |
+| Prefix | Named range | Definisi di workbook | Dipakai di | Fungsi |
+|---|---|---|---|---|
+| scan | `scan_log` | `SCAN!$A$4` | `Variables.bas:13`, `Scan.cls` | Sel input scanner |
+| scan | `scan_desc` | `SCAN!$A$5` | `Scan.cls:43` | Deskripsi part hasil lookup `database` |
+| scan | `scan_locator` | `SCAN!$C$5` | `Scan.cls` | Locator aktif |
+| scan | `scan_mode` | `SCAN!$A$6` | `Scan.cls` | Mode aktif (`K` / kosong) |
+| scan | `scan_records` | `SCAN!$D$8` | `Main.bas:7` | Jumlah baris pending (`=COUNTA(C:C)-4`) |
+| scan | `scan_pending` | `OFFSET(SCAN!$C$8,scan_records+2,0)` | `Scan.cls:45-50` | Baris tulis pending berikutnya |
+| scan | `scan_upload` | `OFFSET(SCAN!$C$8,2,0,1,1)` | `Main.bas:11-15` | Baris teratas pending yang akan disubmit |
+| scan | `scan_delete` | `OFFSET(SCAN!$B$8,2,0,1,6)` | `Main.bas:34` | Baris pending (6 kolom) yang dihapus setelah commit |
+| inv | `inv_total` | `INV!$A$3` | `Main.bas:77` | Total stok (`=SUM(E:E)`) |
+| inv | `inv_mode` | `INV!$A$4` | `Inv.cls:17,31` | Mode cari (`P` / `L`) |
+| inv | `inv_search` | `INV!$B$5` | `Inv.cls:18,33` | Kata kunci pencarian |
+| inv | `inv_formulas` | `INV!$B$7:$E$7` | `Main.bas:68` | Template rumus hasil INV |
+| inv | `inv_header` / `inv_clear` | `inv_clear = OFFSET(INV!$B$9,1,0,1000000,4)` | `Main.bas:66` | Area bersih hasil INV |
+| inv | `inv_results` | `OFFSET(INV!$B$9,1,0,raw!$B$8,4)` | `Main.bas:70` | Area hasil INV dinamis |
+| log | `log_from` | `LOG!$B$5` | `Main.bas:107` | Tanggal awal filter log |
+| log | `log_to` | `LOG!$F$5` | `Main.bas:108` | Tanggal akhir filter log (`=TODAY()`) |
+| log | `log_formulas` | `LOG!$B$7:$H$7` | `Main.bas:132` | Template rumus hasil LOG |
+| log | `log_header` | `LOG!$B$9:$H$9` | `Main.bas:138` | Header tabel LOG (`_FilterDatabase`) |
+| log | `log_clear` | `OFFSET(LOG!$B$9,1,0,1000000,7)` | `Main.bas:129` | Area bersih hasil LOG |
+| log | `log_results` | `OFFSET(LOG!$B$9,1,0,raw!$G$8,7)` | `Main.bas:134` | Area hasil LOG dinamis |
+| print | `print_count` | `PRINT!$A$3` | `Printing.bas` | Total label dicetak (`=SUMIFS(print_copy_area,D10:D34,"><")`) |
+| print | `print_post` | `PRINT!$A$4` | `Printing.bas` | Index/posisi baris atau halaman cetak |
+| print | `print_month` | `PRINT!$B$5` | `paperA4` | Timestamp cetak (`=NOW()+9/24`) |
+| print | `print_mode` | `PRINT!$C$5` | `Printing.bas` | Toggle `normal` / `recreate` |
+| print | `print_custom` | `PRINT!$C$6` | `Printing.bas` | Toggle `off` / `on` |
+| print | `print_copy_area` | `PRINT!$B$10:$B$34` | `Printing.bas` | Kolom jumlah copy per part |
+| print | `print_custom_area` | `PRINT!$K$10:$K$34` | `Printing.bas` | Kolom qty kustom |
+| paper | `paper_part` | `paper!$C$4` | `Printing.bas:106` | Part pada label thermal |
+| paper | `paper_qty` | `paper!$L$11` | `Printing.bas:112` | Qty pada label thermal |
+| paper | `paper_unique` | `paper!$U$4` | `Printing.bas:117` | Unique pada label thermal |
+| paper | `paper_serial` | `paper!#REF!` | — | Referensi rusak (*broken ref*), tidak dipakai VBA |
+| raw | `raw_mintime` | `raw!$B$2` | `Main.bas:184` | Hasil `MIN(Time)` untuk arsip |
+| raw | `raw_inv_records` | `raw!$B$8` | `Main.bas`, `Inv.cls` | Jumlah baris `raw_inv` (`=COUNTA(A:A)-3`) |
+| raw | `raw_inv` | `raw!$A$11` | `Main.bas:55,93` | Awal staging SQL INV / THROW |
+| raw | `raw_log` | `OFFSET(raw!$F$10,1+raw!$G$8,0)` | `Main.bas:126` | Awal staging SQL LOG (`raw!$G$8 = COUNTA(F:F)-2`) |
+| raw | `raw_print` | `raw!$K$11` | `Printing.bas:170,199` | Audit daftar Part & Qty cetak A4 |
+| raw | `raw_clear` | `raw!$A$11:$L$100000` | `Main.bas`, `Printing.bas` | Area bersih sheet `raw` |
+| database | `database` / `Query_from_MS_Access_Database` | `DATABASE!$B$5:$K$6114` | `ThisWorkbook.cls:21`, rumus | Tabel master `Barcode` dari `BOM.accdb` |
 
 ### 13.3 Konvensi penamaan shape
 
@@ -979,6 +1039,36 @@ Hal yang sama terjadi di `EncodeBarcode` (`Modules/QRCode.bas:46-48`) untuk `pgr
 | `<GR>_Label` | `BC$N$6#GR_Label` | `RenderQRCode` (`QRCode.bas:2494`) |
 | `A4_<n>` | `A4_1` | `Print_A4` (`Printing.bas:236`) |
 | `shape_mode`, `shape_custom`, `shape_part`, `shape_locator`, `shape_border`, `shape_throw`, `shape_total` | — | Template sheet (diakses dari kode) |
+
+### 13.4 Rumus kunci per sheet
+
+Ringkasan rumus penting dari XML sheet (`xl/worksheets/sheet*.xml`) yang menghubungkan staging `raw` dan master `database` (`BOM.accdb`) ke UI:
+
+| Sheet | Sel | Rumus | Peran |
+|---|---|---|---|
+| `SCAN` | `A5` (`scan_desc`) | `=IFERROR(INDEX(database[Description],MATCH(LEFT(scan_log,FIND(".",scan_log)-1),database[Part],0)),"na")` | Lookup deskripsi part dari `BOM.accdb` |
+| `INV` | `B7:E7` (`inv_formulas`) | `B7=raw!A8`, `C7=raw!B8`, `D7=INDEX(database[Description],MATCH(C7,database[Part],0))`, `E7=raw!C8` | Gabung `Locator/Part/Qty` (`East-QR-Dump`) + `Description` (`BOM.accdb`) |
+| `LOG` | `B7:H7` (`log_formulas`) | `B7=raw!F8`, `C7=raw!G8`, `D7=INDEX(database[Description],MATCH(C7,database[Part],0))`, `E7:H7=raw!H8:K8` | Gabung log (`East-QR-Dump`) + `Description` (`BOM.accdb`) |
+| `PRINT` | `D10:I10` (dst.) | `D=Description`, `E=(Countpoint=1)`, `F=(Include=1)`, `G=From`, `H=To`, `I=IF(K>0,"",Qty)` via `INDEX(database[...],MATCH(C10,database[Part],0))` | Auto-fill atribut part dari `BOM.accdb` |
+| `paper` | `C5,C6,E10,B11,L11` | Lookup `Description`, `Color`, `Packing` (`VLOOKUP` kol 7), `From & " to " & To` dari `database`; `L11` pilih `K` (custom) atau `I` (default) | Data label thermal |
+| `paperA4` | `C2,E4,C5,C8,B9,L9` (×12 slot) | `OFFSET(raw_print,...)` untuk Part/Qty + `INDEX`/`VLOOKUP` ke `database` untuk deskripsi, warna, packing, `From to To` | Data 12 label per halaman A4 |
+
+### 13.5 Mapping tombol (Shape → Macro)
+
+Terverifikasi dari `xl/drawings/drawing1.xml`–`drawing4.xml`:
+
+| Sheet | Shape | Makro yang dipanggil |
+|---|---|---|
+| Semua (`SCAN`, `INV`, `LOG`, `PRINT`) | `Rectangle: Rounded Corners 1..4` | `Click_Scan`, `Click_Inv`, `Click_Log`, `Click_Print` |
+| `SCAN` | `shape_mode` | `submit` |
+| `INV` | `shape_part`, `Rectangle 11` | `Inv.Search_Part` |
+| `INV` | `shape_locator`, `Rectangle 12` | `Inv.Search_Loc` |
+| `INV` | `shape_throw` | `Inv.Throw_INV` |
+| `LOG` | `Rectangle: Rounded Corners 10` | `Get_LOG` |
+| `PRINT` | `shape_mode` | `Printing.Print_Mode` |
+| `PRINT` | `shape_custom` | `Print_CustomQty` |
+| `PRINT` | `shape_thermal` | `Print_Thermal` |
+| `PRINT` | `shape_a4` | `Print_A4` |
 
 ---
 
@@ -1073,6 +1163,7 @@ Berdasarkan informasi Anda: web app **sudah terhubung ke Supabase**, namun **bar
 
 | Access object | Supabase/Postgres (usulan) | Kolom kunci | Catatan |
 |---|---|---|---|
+| `Barcode` (`BOM.accdb`) | `public.parts_master` (atau `bom_barcode`) | `part text primary key`, `description text`, `color text`, `qty numeric`, `from_loc text`, `to_loc text`, `packing text`, `workcentre text`, `countpoint boolean`, `include boolean` | Master part & rute (`From`/`To`, `Workcentre`, `Countpoint`) untuk lookup `SCAN`, `INV`, `LOG`, dan `PRINT` |
 | `Trx_Current` | `public.trx_current` | `id uuid default gen_random_uuid()`, `part text`, `qty numeric`, `unique_code text`, `locator text`, `occurred_at timestamptz`, `created_by uuid`, `created_at timestamptz` | `unique_code` menggantikan `Unique` (kata cadangan); indeks pada `unique_code`, `locator`, `occurred_at` |
 | `Out_Prepare` | `public.out_prepare` | `id`, `part`, `qty`, `unique_code`, `locator text default 'OUT PREPARE'`, `occurred_at`, `trx_id uuid references trx_current(id)` | Hubungkan ke transaksi agar dual-write tidak bisa setengah jadi |
 | `Inventory` (view/agregat) | view `public.inventory` atau tabel `inventory_lot` + view agregat | `locator`, `part`, `sum(qty)` | Bisa dihitung dari `trx_current` bila cocok |
@@ -1152,16 +1243,16 @@ flowchart LR
 
 ### 16.7 Checklist verifikasi paritas
 
-- [ ] 21 komponen Excel sudah dipetakan ke fitur web (atau dinyatakan tidak relevan).
-- [ ] 17 skenario di [16.4](#164-perilaku-yang-wajib-dipertahankan-acceptance-criteria) lulus.
-- [ ] Parser menerima `Unique` dengan titik.
-- [ ] `OUT PREPARE` menghasilkan dua baris dengan timestamp identik.
-- [ ] `KURASAN-IN` hanya mengubah baris `OUT` dengan `Unique` yang sama.
-- [ ] Pending tidak terhapus bila commit gagal.
-- [ ] Tidak ada SQL konkatenasi.
-- [ ] Tidak ada sentinel `Time = 1`.
-- [ ] QR web masih bisa discan oleh workflow Excel lama (kompatibilitas payload).
-- [ ] Ada audit `created_by` + `created_at`.
+- [x] 21 komponen Excel sudah dipetakan ke fitur web (atau dinyatakan tidak relevan). Lihat `PROJECT.md` bagian 13.
+- [ ] 17 skenario di [16.4](#164-perilaku-yang-wajib-dipertahankan-acceptance-criteria) lulus. 74 test lulus; skenario 8-11 sudah tercakup oleh `src/__tests__/scanFlow.test.ts` dan alur `submit_scan`, tetapi skenario 14 dan kompatibilitas decoder Excel lama masih belum terverifikasi.
+- [x] Parser menerima `Unique` dengan titik.
+- [x] `OUT PREPARE` menghasilkan dua baris dengan timestamp identik. SQL memakai satu `v_occurred`; UI `DashboardPage` kini memanggil `createPendingScan`/`submitPendingScan` dan `scanFlow.test.ts` menguji routing locator `OUT PREPARE`.
+- [x] `KURASAN-IN` hanya mengubah baris `OUT` dengan `Unique` yang sama.
+- [x] Pending tidak terhapus bila commit gagal.
+- [x] Tidak ada SQL konkatenasi.
+- [x] Tidak ada sentinel `Time = 1`.
+- [ ] QR web masih bisa discan oleh workflow Excel lama (kompatibilitas payload). Payload `Part.qty.Unique` sudah di-test, tetapi decoder Excel/VBA tidak tersedia di repo.
+- [x] Ada audit `created_by` + `created_at`.
 
 ---
 
@@ -1206,7 +1297,8 @@ flowchart LR
 
 ```
 WORKBOOK  : QRCode rev2.2 Printec Racking System 2025 FIX Last.xlsm
-DB        : \\192.168.1.2\mis\qr_logistic\East-QR-Dump.accdb (ACE OLEDB 12)
+DB TRX    : \\192.168.1.2\mis\qr_logistic\East-QR-Dump.accdb (ACE OLEDB 12)
+DB MASTER : \\192.168.1.2\mis\QR_LOGISTIC\BOM.accdb (tabel Barcode → sheet DATABASE)
 USER EDIT : diancahw | rianput1 | personal (sisanya read-only)
 
 SHEET     : SCAN → INV → LOG → PRINT (+ DATABASE, raw, paper, paperA4, template)

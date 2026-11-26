@@ -2,6 +2,16 @@ import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 
+const ADMIN_NAV_ITEMS = [
+  { to: '/admin', label: 'Admin Database', icon: 'database', end: true, iconClass: 'text-[#1E3A8A]' },
+  { to: '/admin/table-data', label: 'Data Table', icon: 'table_chart', end: false, iconClass: 'text-[#1E3A8A]' },
+  { to: '/admin/inventory', label: 'Inventory', icon: 'inventory_2', end: false, iconClass: 'text-[#1E3A8A]' },
+  { to: '/admin/log-output', label: 'Log & Output', icon: 'receipt_long', end: false, iconClass: 'text-[#1E3A8A]' },
+  { to: '/admin/buat-label', label: 'Buat Label', icon: 'qr_code_2', end: false, iconClass: 'text-[#1E3A8A]' },
+  { to: '/admin/md', label: 'Daftar MD', icon: 'event_busy', end: false, iconClass: 'text-red-600' },
+  { to: '/admin/pengguna', label: 'Kelola Pengguna', icon: 'group', end: false, iconClass: 'text-[#1E3A8A]' },
+]
+
 export function AdminLayout() {
   const { user, signOut } = useAuth()
   const navigate = useNavigate()
@@ -64,115 +74,39 @@ export function AdminLayout() {
 
           {/* Navigation Links */}
           <nav aria-label="Admin Navigation" className="p-3 flex flex-col gap-1.5">
-            <NavLink
-              to="/admin"
-              end
-              title="Admin Database"
-              className={({ isActive }) =>
-                `min-h-[44px] ${
-                  sidebarCollapsed ? 'justify-center px-0' : 'px-3.5'
-                } rounded-xl flex items-center gap-3 text-sm font-semibold transition-colors text-left ${
-                  isActive
-                    ? 'bg-[#DBEAFE] text-[#1E3A8A]'
-                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                }`
-              }
-            >
-              {({ isActive }) => (
-                <>
-                  <span
-                    className={`material-symbols-outlined text-xl shrink-0 ${
-                      isActive ? 'text-[#1E3A8A]' : 'text-slate-500'
-                    }`}
-                    style={isActive ? { fontVariationSettings: "'FILL' 1" } : undefined}
-                  >
-                    database
-                  </span>
-                  <span className={sidebarCollapsed ? 'sr-only' : ''}>Admin Database</span>
-                </>
-              )}
-            </NavLink>
-
-            <NavLink
-              to="/admin/md"
-              title="MD List"
-              className={({ isActive }) =>
-                `min-h-[44px] ${
-                  sidebarCollapsed ? 'justify-center px-0' : 'px-3.5'
-                } rounded-xl flex items-center gap-3 text-sm font-semibold transition-colors text-left ${
-                  isActive
-                    ? 'bg-[#DBEAFE] text-[#1E3A8A]'
-                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                }`
-              }
-            >
-              {({ isActive }) => (
-                <>
-                  <span
-                    className={`material-symbols-outlined text-xl shrink-0 ${
-                      isActive ? 'text-red-600' : 'text-red-600'
-                    }`}
-                  >
-                    event_busy
-                  </span>
-                  <span className={sidebarCollapsed ? 'sr-only' : ''}>MD List</span>
-                </>
-              )}
-            </NavLink>
-
-            <NavLink
-              to="/admin/pengguna"
-              title="Manage Users"
-              className={({ isActive }) =>
-                `min-h-[44px] ${
-                  sidebarCollapsed ? 'justify-center px-0' : 'px-3.5'
-                } rounded-xl flex items-center gap-3 text-sm font-semibold transition-colors ${
-                  isActive
-                    ? 'bg-[#DBEAFE] text-[#1E3A8A]'
-                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                }`
-              }
-            >
-              {({ isActive }) => (
-                <>
-                  <span
-                    className={`material-symbols-outlined text-xl shrink-0 ${
-                      isActive ? 'text-[#1E3A8A]' : 'text-slate-500'
-                    }`}
-                  >
-                    group
-                  </span>
-                  <span className={sidebarCollapsed ? 'sr-only' : ''}>Manage Users</span>
-                </>
-              )}
-            </NavLink>
-
-            <NavLink
-              to="/admin/table-data"
-              title="Data Table"
-              className={({ isActive }) =>
-                `min-h-[44px] ${
-                  sidebarCollapsed ? 'justify-center px-0' : 'px-3.5'
-                } rounded-xl flex items-center gap-3 text-sm font-semibold transition-colors ${
-                  isActive
-                    ? 'bg-[#DBEAFE] text-[#1E3A8A]'
-                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                }`
-              }
-            >
-              {({ isActive }) => (
-                <>
-                  <span
-                    className={`material-symbols-outlined text-xl shrink-0 ${
-                      isActive ? 'text-[#1E3A8A]' : 'text-slate-500'
-                    }`}
-                  >
-                    table_view
-                  </span>
-                  <span className={sidebarCollapsed ? 'sr-only' : ''}>Data Table</span>
-                </>
-              )}
-            </NavLink>
+            {ADMIN_NAV_ITEMS.map((item) => (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                end={item.end}
+                title={item.label}
+                className={({ isActive }) =>
+                  `min-h-[44px] ${
+                    sidebarCollapsed ? 'justify-center px-0' : 'px-3.5'
+                  } rounded-xl flex items-center gap-3 text-sm font-semibold transition-colors text-left ${
+                    isActive
+                      ? 'bg-[#DBEAFE] text-[#1E3A8A]'
+                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                  }`
+                }
+              >
+                {({ isActive }) => (
+                  <>
+                    <span
+                      className={`material-symbols-outlined text-xl shrink-0 ${
+                        isActive || item.iconClass !== 'text-[#1E3A8A]'
+                          ? item.iconClass
+                          : 'text-slate-500'
+                      }`}
+                      style={isActive ? { fontVariationSettings: "'FILL' 1" } : undefined}
+                    >
+                      {item.icon}
+                    </span>
+                    <span className={sidebarCollapsed ? 'sr-only' : ''}>{item.label}</span>
+                  </>
+                )}
+              </NavLink>
+            ))}
           </nav>
         </div>
 

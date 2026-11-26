@@ -80,3 +80,41 @@ Dokumen ini berisi spesifikasi desain & prompt siap pakai untuk platform generat
 | **Status Expired (MD)** | Harus sangat kontras (`bg-rose-600 text-white`) agar operator gudang langsung sadar jika ada item yang melewati tanggal kadaluarsa. |
 | **Micro-Interactions** | Tambahkan animasi scan bar bergerak pada viewfinder kamera, pulse effect pada live camera dot, dan ripple effect pada tombol submit. |
 
+---
+
+## Admin Console: Excel-Parity Screens (Desktop / Tablet)
+
+Prompt di bawah ini untuk halaman **admin-only** yang dijelaskan di `next.txt`
+BAGIAN 4-5 dan `Makro PROJECT.md`. Prinsipnya: operator tidak perlu "kaget"
+saat pindah dari workbook Excel ke web app — tabel tetap terlihat seperti
+sheet Excel (grid padat, header + filter per kolom), bukan kartu-kartu modern.
+Target viewport utama: desktop 1440x900, fallback tablet landscape 1024x768.
+
+### Global constraints (berlaku untuk semua layar di bawah)
+
+> *"Design an admin-only web console for a warehouse management system. Desktop-first viewport 1440x900 with a 1024x768 tablet fallback. Keep the existing industrial design language: deep navy `#1E3A8A` primary, blue `#2563EB`, amber `#D97706`, danger red `#DC2626`, slate `#F8FAFC` background, Inter for UI text and JetBrains Mono for Part codes, Unique IDs, Time and NIK. Use a persistent 64-unit left sidebar containing these links in order: 'Admin Database', 'Data Table', 'Inventory', 'Log & Output', 'Buat Label', 'Daftar MD', 'Kelola Pengguna'. Sticky top bar with a global search field, optional date-range control, operator ADMIN badge and an 'Unduh Excel (.xlsx)' button. Data screens must look like a dense enterprise spreadsheet: thin 1px gridlines, compact 28-32px rows, sticky header, inline filter input directly under every column header, horizontal scrolling instead of responsive card stacking. Avoid marketing-dashboard cards for tabular data."*
+
+### Page 4: Inventory (INV)
+
+> *"Create the Inventory screen (admin) that mirrors Excel sheet INV. Above the grid: two segmented toggles 'Cari Part' and 'Cari Lokator' plus a keyword field and a large total card showing 'SUM(Qty)' exactly like `inv_total`. The grid columns are: Lokator | Part | Deskripsi | Qty | MD | Status, with a filter input under each header. Rows are compact and white with subtle hover; expired items get a strong red background and the exact badge 'Item sudah Expired'; manual items get a small 'Manual' badge. Clicking a row highlights it; multi-select with checkboxes reveals a floating danger button 'THROW (N)' beside the selection, similar to the old floating `shape_throw` button. Include a sticky footer showing filtered row count and total Qty. Show empty, loading and error states."*
+
+### Page 5: THROW confirmation + lot breakdown
+
+> *"When 'THROW' is clicked, open a centered confirmation modal. Focus and visual emphasis must be on the safe option: 'Batal' is the default button, 'Konfirmasi THROW' is a red secondary action. Title: 'Confirm THROW these items?'. The modal body has two tables: (1) selected aggregate rows with requested Qty; (2) lot allocation with columns Lot / Unique | Lokator | Part | Qty tersedia | Qty diambil | Kumulatif. The allocation stops exactly when cumulative quantity equals the requested total — never exceed it. Show a small progress indicator 'Kumulatif 150 / 150'. The final button is 'THROW (n lot)'. On success, close the modal, show a toast and refresh the Inventory grid; the affected rows appear in Log with status THROW."*
+
+### Page 6: Log & Output
+
+> *"Create the Log & Output screen (admin) with two tabs: 'Log' and 'Output'. Both use the same dense Excel-style grid with a filter row under every column header. The Log grid has 7 columns mapping to Excel sheet LOG columns B:H; use the workbook's header names, monospaced Unique and Time, and colored status pills: OUT, OUT PREPARE, RETURN, RE, THROW, and a muted 'Diarsipkan' state. Above the grid place two date inputs 'Dari' and 'Sampai' with a helper label 'Week Ending (Sabtu)' and quick presets 'Minggu ini', 'Minggu lalu'. Group or band rows by week_ending. Do not display dynamic table names like Log_YYMMDD; present one continuous table. Include 'Unduh Excel (.xlsx)' for the filtered view."*
+
+### Page 7: Buat Label (label baru / cetak ulang)
+
+> *"Create an admin-only 'Buat Label' screen. Left side is a form: Part combobox sourced from the parts master (show Part, Deskripsi, Color, Packing, From-To, Qty, Workcentre, Countpoint, Include), Qty, Jumlah Copy, Mode radio 'Normal' / 'Recreate (RE)', and Print type 'Thermal' / 'A4 12-up'. Right side is a live label preview: high-contrast QR with payload exactly `Part.qty.Unique`, a generated Unique in monospaced text, and label lines for Deskripsi, Color, Packing and 'From to To'. Thermal preview is one label per page with QR about 55x55 points and a generous quiet zone; A4 preview is a 12-slot grid ordered N4, AJ4, BF4, N14, AJ14, BF14, N24, AJ24, BF24, N34, AJ34, BF34, with a 6-character prefix and 14-digit timestamp suffix on each label. Bottom sticky action: 'Cetak Label' using browser print/PDF, plus a clearly secondary 'ESC-POS Thermal' toggle. When Mode = Recreate, show an activity panel entry 'RE' after printing. Never generate a new payload format and never change an existing Unique — it is created once and reused for reprints."*
+
+### Page 8: Data Table persis seperti Excel
+
+> *"Recreate /admin/table-data so it looks like the original Excel worksheet, not a redesigned dashboard. Full-width dense table with exactly these 10 columns in this order: Part | Qty | Unique | Locator | Time | Keterangan | MD | Status | NIK | Nama User. Header row has the column name in uppercase plus one text filter input immediately beneath it. Use 1px `#E2E8F0` gridlines, sticky header, 28-32px row height, right-aligned numeric Qty, monospaced Unique / Time / NIK, and a red row background when Status shows Expired with the exact text 'Item sudah Expired'. Show a footer with 'Menampilkan X / Y baris' and total Qty. Top-right actions: 'Reset Filters', refresh icon, and 'Unduh Excel (.xlsx)'. Do not hide columns, do not convert the table into cards on smaller screens, and do not replace the Excel-style filter row with a separate advanced-filter panel."*
+
+### Negative constraints untuk semua prompt admin
+
+> *"Do not invent a new QR payload format; keep `Part.qty.Unique`. Do not display or request any Access / ADO / OLEDB / BOM.accdb / East-QR-Dump.accdb connection. Do not show `raw_password` or a 'lihat kredensial' control. Do not auto-confirm THROW or destructive deletes. Do not rename the exact labels 'Item sudah Expired', 'OUT PREPARE', 'KURASAN-IN', 'RETURN', 'RE' and 'THROW'. Do not turn the Excel-parity tables into card grids or hide columns behind responsive breakpoints."*
+

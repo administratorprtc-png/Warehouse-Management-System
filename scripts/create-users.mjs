@@ -118,7 +118,7 @@ async function run() {
   let updated = 0
 
   for (const user of prepared) {
-    const metadata = { name: user.name, nik: user.nik, role: user.role, raw_password: password }
+    const metadata = { name: user.name, nik: user.nik, role: user.role }
     const existing = existingByEmail.get(user.email)
 
     if (existing) {
@@ -127,20 +127,16 @@ async function run() {
         user_metadata: metadata,
       })
       if (error) throw new Error(`Gagal mengupdate ${user.nik}: ${error.message}`)
-      await supabaseAdmin.from('profiles').update({ raw_password: password }).eq('id', existing.id)
       updated += 1
       console.log(`♻️  ${user.name} (${user.nik}) diperbarui`)
     } else {
-      const { data: newUser, error } = await supabaseAdmin.auth.admin.createUser({
+      const { error } = await supabaseAdmin.auth.admin.createUser({
         email: user.email,
         password,
         email_confirm: true,
         user_metadata: metadata,
       })
       if (error) throw new Error(`Gagal membuat ${user.nik}: ${error.message}`)
-      if (newUser?.user?.id) {
-        await supabaseAdmin.from('profiles').update({ raw_password: password }).eq('id', newUser.user.id)
-      }
       created += 1
       console.log(`✅ ${user.name} (${user.nik}) dibuat`)
     }

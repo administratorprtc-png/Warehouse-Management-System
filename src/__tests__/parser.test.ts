@@ -1,5 +1,10 @@
 import { describe, it, expect } from 'vitest'
-import { parseScan, formatScan, normaliseLocatorCode } from '../lib/parser'
+import {
+  parseScan,
+  parseScanLegacy,
+  formatScan,
+  normaliseLocatorCode,
+} from '../lib/parser'
 
 // ─── parseScan ────────────────────────────────────────────────────────────────
 
@@ -12,16 +17,8 @@ describe('parseScan', () => {
       item_name: 'JRY61-MA10',
       qty: 500,
       unique_id: 'NER-WH26102300280084',
+      parse_version: 'macro',
     })
-  })
-
-  it('handles item_name that contains dots', () => {
-    const result = parseScan('ITEM.WITH.DOTS.123.SOME-UNIQUE-ID')
-    expect(result.ok).toBe(true)
-    if (!result.ok) return
-    expect(result.value.item_name).toBe('ITEM.WITH.DOTS')
-    expect(result.value.qty).toBe(123)
-    expect(result.value.unique_id).toBe('SOME-UNIQUE-ID')
   })
 
   it('strips trailing newline from hardware scanner', () => {
@@ -90,6 +87,20 @@ describe('parseScan', () => {
     const result = parseScan(raw)
     if (!result.ok) throw new Error('expected ok')
     expect(formatScan(result.value)).toBe(raw)
+  })
+})
+
+// ─── parseScanLegacy ──────────────────────────────────────────────────────────
+
+describe('parseScanLegacy', () => {
+  it('handles item_name that contains dots', () => {
+    const result = parseScanLegacy('ITEM.WITH.DOTS.123.SOME-UNIQUE-ID')
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.value.item_name).toBe('ITEM.WITH.DOTS')
+    expect(result.value.qty).toBe(123)
+    expect(result.value.unique_id).toBe('SOME-UNIQUE-ID')
+    expect(result.value.parse_version).toBe('legacy')
   })
 })
 

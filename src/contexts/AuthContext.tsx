@@ -164,7 +164,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         email: authEmailForNik(cleanNik),
         password,
         options: {
-          data: { name: cleanName, nik: cleanNik, raw_password: password },
+          data: { name: cleanName, nik: cleanNik },
         },
       })
 
@@ -175,16 +175,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         throw new Error(error.message)
       }
       if (!data.user) throw new Error('Failed to create account. Please try again.')
-
-      // Ensure raw_password is saved in profile
-      try {
-        await (supabase as any)
-          .from('profiles')
-          .update({ raw_password: password })
-          .eq('id', data.user.id)
-      } catch {
-        // Ignore if trigger already populated or network latency
-      }
 
       if (!data.session) {
         return { user: null, needsConfirmation: true }

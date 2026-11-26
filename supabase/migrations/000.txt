@@ -1,718 +1,576 @@
--- ============================================================
--- 000_main_query.sql
--- Warehouse Management System — Complete Database Schema
--- Gabungan dari 001_init.sql hingga 005_admin_delete_and_view_passwords.sql
--- Plain PostgreSQL version (tanpa Supabase-specific features)
--- Jalankan sekali pada database kosong (fresh install).
---
--- Perubahan dari versi Supabase:
---   - auth.users  → public.users  (tabel auth buatan sendiri)
---   - auth.uid()  → public.current_user_id()  (baca session variable)
---   - Role anon/authenticated dibuat manual
---   - Trigger on_auth_user_created dihapus (register lewat fungsi login)
---   - Login function: public.login(email, password) → set session var
--- ============================================================
+create extension if not exists pgcrypto;
 
+create table public.profiles (
+  id uuid primary key references auth.users (id) on delete cascade,
+  nik text not null unique,
+  name text not null,
+  role text not null default 'staff' check (role in ('staff', 'admin')),
+  approved boolean not null default false,
+  created_at timestamptz not null default now()
+);
 
--- ─── Extensions ──────────────────────────────────────────────
+create table public.parts_master (
+  part text primary key,
+  description text,
+  color text,
+  qty integer not null default 0 check (qty >= 0),
+  from_loc text,
+  to_loc text,
+  packing text,
+  workcentre text,
+  countpoint boolean not null default false,
+  include boolean not null default false,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
 
-create extension if not exists "pgcrypto";
+create table public.locators (
+  id uuid primary key default gen_random_uuid(),
+  code text not null,
+  description text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  deleted_at timestamptz
+);
 
+create unique index uq_locators_code_active on public.locators (code) where deleted_at is null;
 
--- ============================================================
--- ROLES
--- ============================================================
+create table public.inventory_lot (
+  id uuid primary key default gen_random_uuid(),
+  locator_id uuid not null references public.locators (id) on delete restrict,
+  part text references public.parts_master (part) on delete set null,
+  item_name text not null,
+  qty integer not null check (qty >= 0),
+  unique_code text,
+  is_manual boolean not null default false,
+  md_date date,
+  status text not null default 'in_storage' check (status in ('in_storage', 'dispatched', 'transferred', 'returned', 'thrown', 'archived')),
+  keterangan text,
+  user_nik text,
+  user_name text,
+  created_by uuid references public.profiles (id) on delete set null,
+  occurred_at timestamptz not null default now(),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  deleted_at timestamptz,
+  constraint inventory_lot_manual_has_no_unique check (not is_manual or unique_code is null)
+);
 
-do $$
-begin
-  if not exists (select 1 from pg_roles where rolname = 'anon') then
-    create role anon nologin;
-  end if;
-  if not exists (select 1 from pg_roles where rolname = 'authenticated') then
-    create role authenticated nologin;
-  end if;
-end
+create unique index uq_inventory_lot_unique_active on public.inventory_lot (unique_code) where deleted_at is null and unique_code is not null;
+create index idx_inventory_lot_locator on public.inventory_lot (locator_id) where deleted_at is null;
+create index idx_inventory_lot_part on public.inventory_lot (part) where deleted_at is null;
+create index idx_inventory_lot_md_date on public.inventory_lot (md_date) where deleted_at is null;
+create index idx_inventory_lot_status on public.inventory_lot (status) where deleted_at is null;
+
+create table public.labels (
+  id uuid primary key default gen_random_uuid(),
+  unique_code text not null unique,
+  part text not null references public.parts_master (part) on delete restrict,
+  qty integer not null check (qty > 0),
+  md_date date,
+  print_type text not null default 'thermal' check (print_type in ('thermal', 'a4')),
+  recreated_from uuid references public.labels (id) on delete set null,
+  created_by uuid references public.profiles (id) on delete set null,
+  created_at timestamptz not null default now()
+);
+
+create table public.scan_pending (
+  id uuid primary key default gen_random_uuid(),
+  locator_code text,
+  locator_id uuid references public.locators (id) on delete set null,
+  part text references public.parts_master (part) on delete set null,
+  description text,
+  qty integer not null check (qty > 0),
+  unique_code text not null,
+  mode text,
+  parse_version text not null default 'macro' check (parse_version in ('macro', 'legacy')),
+  label_id uuid references public.labels (id) on delete set null,
+  status text not null default 'pending' check (status in ('pending', 'committed', 'failed')),
+  error text,
+  created_by uuid references public.profiles (id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index idx_scan_pending_status on public.scan_pending (status, created_at);
+create unique index uq_scan_pending_pending_unique on public.scan_pending (unique_code) where status = 'pending';
+
+create table public.trx_current (
+  id uuid primary key default gen_random_uuid(),
+  part text references public.parts_master (part) on delete set null,
+  qty integer not null check (qty > 0),
+  unique_code text not null,
+  locator text not null,
+  mode text,
+  label_id uuid references public.labels (id) on delete set null,
+  lot_id uuid references public.inventory_lot (id) on delete set null,
+  occurred_at timestamptz not null default now(),
+  created_by uuid references public.profiles (id) on delete set null,
+  created_at timestamptz not null default now(),
+  archived_at timestamptz
+);
+
+create index idx_trx_unique_code on public.trx_current (unique_code);
+create index idx_trx_locator on public.trx_current (locator);
+create index idx_trx_occurred_at on public.trx_current (occurred_at desc);
+create index idx_trx_archived on public.trx_current (archived_at) where archived_at is null;
+
+create table public.out_prepare (
+  id uuid primary key default gen_random_uuid(),
+  trx_id uuid not null unique references public.trx_current (id) on delete cascade,
+  part text,
+  qty integer not null check (qty > 0),
+  unique_code text not null,
+  locator text not null default 'OUT PREPARE',
+  occurred_at timestamptz not null default now()
+);
+
+create table public.outbound_transactions (
+  id uuid primary key default gen_random_uuid(),
+  trx_id uuid references public.trx_current (id) on delete set null,
+  lot_id uuid references public.inventory_lot (id) on delete set null,
+  locator_id uuid not null references public.locators (id) on delete restrict,
+  part text not null,
+  item_name text not null,
+  qty integer not null check (qty > 0),
+  unique_code text,
+  md_date date,
+  is_expired boolean not null default false,
+  order_number text,
+  destination text,
+  note text,
+  user_nik text,
+  user_name text,
+  created_by uuid references public.profiles (id) on delete set null,
+  created_at timestamptz not null default now()
+);
+
+create index idx_outbound_locator on public.outbound_transactions (locator_id);
+create index idx_outbound_unique on public.outbound_transactions (unique_code);
+create index idx_outbound_created_at on public.outbound_transactions (created_at desc);
+
+create table public.item_relocations (
+  id uuid primary key default gen_random_uuid(),
+  trx_id uuid references public.trx_current (id) on delete set null,
+  lot_id uuid references public.inventory_lot (id) on delete set null,
+  from_locator_id uuid not null references public.locators (id) on delete restrict,
+  to_locator_id uuid not null references public.locators (id) on delete restrict,
+  part text not null,
+  item_name text not null,
+  qty integer not null check (qty > 0),
+  unique_code text,
+  note text,
+  user_nik text,
+  user_name text,
+  created_by uuid references public.profiles (id) on delete set null,
+  created_at timestamptz not null default now()
+);
+
+create index idx_relocation_from on public.item_relocations (from_locator_id);
+create index idx_relocation_to on public.item_relocations (to_locator_id);
+create index idx_relocation_unique on public.item_relocations (unique_code);
+create index idx_relocation_created_at on public.item_relocations (created_at desc);
+
+create table public.throw_allocation (
+  id uuid primary key default gen_random_uuid(),
+  trx_id uuid not null references public.trx_current (id) on delete cascade,
+  lot_id uuid not null references public.inventory_lot (id) on delete restrict,
+  qty integer not null check (qty > 0),
+  cumulative_qty integer not null check (cumulative_qty > 0),
+  created_at timestamptz not null default now()
+);
+
+create index idx_throw_trx on public.throw_allocation (trx_id);
+
+create table public.log_entry (
+  id uuid primary key default gen_random_uuid(),
+  event_type text not null check (event_type in ('IN', 'MOVE', 'OUT', 'OUT PREPARE', 'RETURN', 'RE', 'THROW', 'ARCHIVE')),
+  ref_trx_id uuid references public.trx_current (id) on delete set null,
+  ref_outbound_id uuid references public.outbound_transactions (id) on delete set null,
+  ref_relocation_id uuid references public.item_relocations (id) on delete set null,
+  week_ending date not null,
+  payload jsonb not null default '{}'::jsonb,
+  occurred_at timestamptz not null default now(),
+  created_by uuid references public.profiles (id) on delete set null,
+  archived_at timestamptz
+);
+
+create index idx_log_week_ending on public.log_entry (week_ending);
+create index idx_log_event_type on public.log_entry (event_type);
+create index idx_log_occurred_at on public.log_entry (occurred_at desc);
+create index idx_log_archived on public.log_entry (archived_at) where archived_at is null;
+
+create table public.log_archive (
+  id uuid primary key default gen_random_uuid(),
+  week_ending date not null,
+  log_entry_id uuid not null references public.log_entry (id) on delete cascade,
+  archived_at timestamptz not null default now(),
+  unique (week_ending, log_entry_id)
+);
+
+create table public.output_archive (
+  id uuid primary key default gen_random_uuid(),
+  week_ending date not null,
+  trx_id uuid not null references public.trx_current (id) on delete cascade,
+  archived_at timestamptz not null default now(),
+  unique (week_ending, trx_id)
+);
+
+create view public.inventory as
+select
+  l.code as locator,
+  i.part as part,
+  sum(i.qty) as qty,
+  count(*) as lot_count,
+  min(i.md_date) as earliest_md_date
+from public.inventory_lot i
+join public.locators l on l.id = i.locator_id
+where i.deleted_at is null and i.status = 'in_storage'
+group by l.code, i.part;
+
+create view public.log_new as
+select le.*
+from public.log_entry le
+where le.week_ending = (date_trunc('week', current_date)::date + 5);
+
+create view public.items as
+select
+  i.id,
+  i.locator_id,
+  i.item_name,
+  i.qty,
+  i.unique_code as unique_id,
+  i.is_manual,
+  i.md_date,
+  i.status,
+  i.keterangan,
+  i.user_nik,
+  i.user_name,
+  i.created_at,
+  i.updated_at,
+  i.deleted_at
+from public.inventory_lot i;
+
+create or replace function public.is_approved()
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.profiles p where p.id = auth.uid() and p.approved = true);
 $$;
 
+create or replace function public.is_admin()
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.profiles p where p.id = auth.uid() and p.approved = true and p.role = 'admin');
+$$;
 
--- ============================================================
--- TABLES
--- ============================================================
+create or replace function public.current_week_ending()
+returns date language sql stable set search_path = public as $$
+  select date_trunc('week', current_date)::date + 5;
+$$;
 
--- ─── users (menggantikan auth.users dari Supabase) ───────────
-
-create table if not exists public.users (
-  id            uuid        primary key default gen_random_uuid(),
-  email         text        not null unique,
-  password_hash text        not null,   -- disimpan pakai crypt() dari pgcrypto
-  created_at    timestamptz not null default now()
-);
-
-
--- ─── locators ────────────────────────────────────────────────
-
-create table if not exists public.locators (
-  id          uuid        primary key default gen_random_uuid(),
-  code        text        not null,
-  description text,
-  created_at  timestamptz not null default now(),
-  updated_at  timestamptz not null default now(),
-  deleted_at  timestamptz           -- null = active; non-null = soft-deleted
-);
-
--- Unique active locator code (partial index ignores soft-deleted rows)
-create unique index if not exists uq_locators_code_active
-  on public.locators (code)
-  where deleted_at is null;
-
-
--- ─── items ───────────────────────────────────────────────────
-
-create table if not exists public.items (
-  id          uuid        primary key default gen_random_uuid(),
-  locator_id  uuid        not null references public.locators (id) on delete cascade,
-  item_name   text        not null,
-  qty         integer     not null check (qty >= 0),
-  unique_id   text,                  -- nullable: manual items have no unique_id
-  is_manual   boolean     not null default false,
-  md_date     date,
-  user_nik    text,
-  user_name   text,
-  created_at  timestamptz not null default now(),
-  updated_at  timestamptz not null default now(),
-  deleted_at  timestamptz
-);
-
--- Unique active unique_id (only when unique_id is not null)
-create unique index if not exists uq_items_unique_id_active
-  on public.items (unique_id)
-  where deleted_at is null and unique_id is not null;
-
--- Constraint: manual items must not have a unique_id
-alter table public.items drop constraint if exists items_manual_has_no_unique_id;
-alter table public.items add constraint items_manual_has_no_unique_id
-  check (not is_manual or unique_id is null);
-
--- Fast lookup indexes
-create index if not exists idx_items_locator_id
-  on public.items (locator_id);
-
-create index if not exists idx_items_user_nik
-  on public.items (user_nik);
-
-create index if not exists idx_items_md_date
-  on public.items (md_date)
-  where deleted_at is null;
-
-
--- ─── profiles ────────────────────────────────────────────────
--- Referensi ke public.users (bukan auth.users)
-
-create table if not exists public.profiles (
-  id           uuid        primary key references auth.users(id) on delete cascade,
-  id           uuid        primary key references public.users(id) on delete cascade,
-  name         text        not null,
-  nik          text        not null unique,
-  role         text        not null default 'staff' check (role in ('staff', 'admin')),
-  approved     boolean     not null default false,
-  raw_password text,
-  raw_password text,                 -- opsional: simpan password plaintext untuk keperluan admin view
-  created_at   timestamptz not null default now()
-);
-
-
--- ============================================================
--- GENERIC TRIGGERS
--- ============================================================
-
--- Auto-update updated_at on any table that uses it
 create or replace function public.set_updated_at()
-returns trigger language plpgsql as $$
+returns trigger language plpgsql set search_path = public as $$
 begin
   new.updated_at = now();
   return new;
 end;
 $$;
 
-drop trigger if exists locators_updated_at on public.locators;
-create trigger locators_updated_at
-  before update on public.locators
-  for each row execute function public.set_updated_at();
+create trigger parts_master_updated_at before update on public.parts_master for each row execute function public.set_updated_at();
+create trigger locators_updated_at before update on public.locators for each row execute function public.set_updated_at();
+create trigger inventory_lot_updated_at before update on public.inventory_lot for each row execute function public.set_updated_at();
+create trigger scan_pending_updated_at before update on public.scan_pending for each row execute function public.set_updated_at();
 
-drop trigger if exists items_updated_at on public.items;
-create trigger items_updated_at
-  before update on public.items
-  for each row execute function public.set_updated_at();
-
-
--- ============================================================
--- SESSION-BASED AUTH HELPER
--- (menggantikan auth.uid() dari Supabase)
--- ============================================================
-
--- Baca UUID user yang sedang login dari session variable.
--- Set dengan: SELECT set_config('app.current_user_id', '<uuid>', false);
-create or replace function public.current_user_id()
-returns uuid
-language sql stable
-set search_path = public
-as $$
-  select nullif(current_setting('app.current_user_id', true), '')::uuid;
-$$;
-
--- Login function: verifikasi email+password, set session variable, return profile.
--- Panggil ini dari aplikasi setelah koneksi dibuka.
-create or replace function public.login(p_email text, p_password text)
-returns table (
-  user_id      uuid,
-  name         text,
-  nik          text,
-  role         text,
-  approved     boolean
-)
-language plpgsql security definer
-set search_path = public
-as $$
-declare
-  v_user_id uuid;
+create or replace function public.stamp_attribution()
+returns trigger language plpgsql security definer set search_path = public as $$
 begin
-  -- Verifikasi password dengan crypt()
-  select u.id into v_user_id
-  from public.users u
-  where u.email = lower(trim(p_email))
-    and u.password_hash = crypt(p_password, u.password_hash);
-
-  if v_user_id is null then
-    raise exception 'Email atau password salah';
-  end if;
-
-  -- Set session variable agar current_user_id() bisa dipakai di sesi ini
-  perform set_config('app.current_user_id', v_user_id::text, false);
-
-  return query
-    select p.id, p.name, p.nik, p.role, p.approved
-    from public.profiles p
-    where p.id = v_user_id;
-end;
-$$;
-
--- Register function: buat user baru (status: unapproved staff)
-create or replace function public.register(
-  p_email    text,
-  p_password text,
-  p_name     text,
-  p_nik      text
-)
-returns uuid
-language plpgsql security definer
-set search_path = public
-as $$
-declare
-  v_user_id uuid;
-begin
-  -- Buat user baru dengan password di-hash
-  insert into public.users (email, password_hash)
-  values (lower(trim(p_email)), crypt(p_password, gen_salt('bf')))
-  returning id into v_user_id;
-
-  -- Buat profile, mulai sebagai staff belum approved
-  insert into public.profiles (id, name, nik, role, approved, raw_password)
-  values (v_user_id, p_name, p_nik, 'staff', false, p_password);
-
-  return v_user_id;
-end;
-$$;
-
-
--- ============================================================
--- FUNCTIONS
--- ============================================================
-
--- ─── Authorization helpers ───────────────────────────────────
-
-create or replace function public.is_approved()
-returns boolean
-language sql stable security definer
-set search_path = public
-as $$
-  select exists (
-    select 1 from public.profiles p
-    where p.id = auth.uid() and p.approved = true
-    where p.id = public.current_user_id() and p.approved = true
-  );
-$$;
-
-create or replace function public.is_admin()
-returns boolean
-language sql stable security definer
-set search_path = public
-as $$
-  select exists (
-    select 1 from public.profiles p
-    where p.id = auth.uid() and p.approved = true and p.role = 'admin'
-    where p.id = public.current_user_id() and p.approved = true and p.role = 'admin'
-  );
-$$;
-
-
--- ─── Profile triggers ────────────────────────────────────────
--- ─── Profile guard trigger ────────────────────────────────────
-
--- Create a profile for every new signup; save raw_password if provided.
-create or replace function public.handle_new_user()
-returns trigger
-language plpgsql security definer
-set search_path = public
-as $$
-begin
-  insert into public.profiles (id, name, nik, role, approved, raw_password)
-  values (
-    new.id,
-    coalesce(nullif(new.raw_user_meta_data ->> 'name', ''), split_part(new.email, '@', 1)),
-    coalesce(nullif(new.raw_user_meta_data ->> 'nik',  ''), split_part(new.email, '@', 1)),
-    'staff',
-    false,
-    new.raw_user_meta_data ->> 'raw_password'
-  )
-  on conflict (id) do update
-    set raw_password = coalesce(excluded.raw_password, public.profiles.raw_password);
-  return new;
-end;
-$$;
-
-drop trigger if exists on_auth_user_created on auth.users;
-create trigger on_auth_user_created
-  after insert on auth.users
-  for each row execute function public.handle_new_user();
-
-
--- Prevent users from changing their own role / approval / NIK
-create or replace function public.guard_profile_update()
-returns trigger
-language plpgsql security definer
-set search_path = public
-as $$
-begin
-  if new.id = auth.uid()
-     and (new.role     is distinct from old.role
-  if new.id = public.current_user_id()
-     and (new.role      is distinct from old.role
-          or new.approved is distinct from old.approved
-          or new.nik      is distinct from old.nik) then
-    raise exception 'Anda tidak bisa mengubah role, persetujuan, atau NIK sendiri';
-  end if;
-  return new;
-end;
-$$;
-
-drop trigger if exists profiles_guard_update on public.profiles;
-create trigger profiles_guard_update
-  before update on public.profiles
-  for each row execute function public.guard_profile_update();
-
-
--- Force scan attribution: always stamp user_nik / user_name from the caller's profile
--- ─── Scan attribution trigger ─────────────────────────────────
-
--- Force stamp user_nik / user_name dari profile saat insert item
-create or replace function public.set_item_attribution()
-returns trigger
-language plpgsql security definer
-set search_path = public
-as $$
-begin
-  select p.nik, p.name into new.user_nik, new.user_name
-  from public.profiles p where p.id = auth.uid();
-  from public.profiles p where p.id = public.current_user_id();
-
+  select p.nik, p.name into new.user_nik, new.user_name from public.profiles p where p.id = auth.uid();
   if new.user_nik is null then
     raise exception 'Profil pengguna tidak ditemukan';
-    raise exception 'Profil pengguna tidak ditemukan. Pastikan sudah login.';
   end if;
-
+  new.created_by := auth.uid();
   return new;
 end;
 $$;
 
-drop trigger if exists items_attribution on public.items;
-create trigger items_attribution
-  before insert on public.items
-  for each row execute function public.set_item_attribution();
+create trigger inventory_lot_attribution before insert on public.inventory_lot for each row execute function public.stamp_attribution();
+create trigger scan_pending_attribution before insert on public.scan_pending for each row execute function public.stamp_attribution();
+create trigger outbound_attribution before insert on public.outbound_transactions for each row execute function public.stamp_attribution();
+create trigger relocation_attribution before insert on public.item_relocations for each row execute function public.stamp_attribution();
 
+create or replace function public.submit_scan(p_pending_id uuid)
+returns uuid
+language plpgsql security definer set search_path = public as $$
+declare
+  v_pending public.scan_pending%ROWTYPE;
+  v_trx_id uuid;
+  v_occurred timestamptz := now();
+  v_locator text;
+  v_week date := date_trunc('week', v_occurred::date)::date + 5;
+begin
+  if not public.is_approved() then
+    raise exception 'Akses ditolak: akun belum disetujui';
+  end if;
 
--- ─── MD-date helper ──────────────────────────────────────────
+  select * into v_pending from public.scan_pending
+  where id = p_pending_id and status = 'pending' for update;
 
--- Returns effective manufacturing/expiry date.
--- Explicit md_date wins; otherwise tries to parse MMDD suffix from item_name.
-create or replace function public.get_item_md_date(p_item_name text, p_md_date date)
-returns date
-language sql stable
-set search_path = public
-as $$
-  select coalesce(
-    p_md_date,
-    case
-      when substring(p_item_name from '\b((0[1-9]|1[0-2])(0[1-9]|[12][0-9]|3[01]))\b') is null
-        then null
-      when to_char(
-          to_date(
-            extract(year from current_date)::text ||
-            substring(p_item_name from '\b((0[1-9]|1[0-2])(0[1-9]|[12][0-9]|3[01]))\b'),
-            'YYYYMMDD'
-          ),
-          'YYYYMMDD'
-        ) = extract(year from current_date)::text ||
-            substring(p_item_name from '\b((0[1-9]|1[0-2])(0[1-9]|[12][0-9]|3[01]))\b')
-        then to_date(
-            extract(year from current_date)::text ||
-            substring(p_item_name from '\b((0[1-9]|1[0-2])(0[1-9]|[12][0-9]|3[01]))\b'),
-            'YYYYMMDD'
-          )
-      else null
-    end
-  );
+  if not found then
+    raise exception 'Antrean scan tidak ditemukan atau sudah diproses';
+  end if;
+
+  if upper(coalesce(v_pending.mode, '')) = 'K' then
+    update public.trx_current
+       set locator = 'RETURN', archived_at = null
+     where unique_code = v_pending.unique_code
+       and locator = 'OUT'
+       and archived_at is null;
+
+    if not found then
+      raise exception 'Transaksi OUT dengan Unique % tidak ditemukan', v_pending.unique_code;
+    end if;
+
+    insert into public.log_entry (event_type, week_ending, payload, occurred_at, created_by)
+    values ('RETURN', v_week, jsonb_build_object('unique_code', v_pending.unique_code, 'part', v_pending.part), v_occurred, auth.uid());
+
+    update public.scan_pending set status = 'committed', updated_at = now() where id = p_pending_id;
+    return null;
+  end if;
+
+  v_locator := upper(trim(coalesce(v_pending.locator_code, '')));
+  if v_locator = 'OUT PREPARE' then
+    v_locator := 'OUT';
+  end if;
+
+  insert into public.trx_current (part, qty, unique_code, locator, mode, label_id, occurred_at, created_by)
+  values (v_pending.part, v_pending.qty, v_pending.unique_code, v_locator, v_pending.mode, v_pending.label_id, v_occurred, auth.uid())
+  returning id into v_trx_id;
+
+  if upper(trim(coalesce(v_pending.locator_code, ''))) = 'OUT PREPARE' then
+    insert into public.out_prepare (trx_id, part, qty, unique_code, locator, occurred_at)
+    values (v_trx_id, v_pending.part, v_pending.qty, v_pending.unique_code, 'OUT PREPARE', v_occurred);
+  end if;
+
+  insert into public.log_entry (event_type, ref_trx_id, week_ending, payload, occurred_at, created_by)
+  values (v_locator, v_trx_id, v_week, jsonb_build_object('unique_code', v_pending.unique_code, 'part', v_pending.part, 'qty', v_pending.qty), v_occurred, auth.uid());
+
+  update public.scan_pending set status = 'committed', updated_at = now() where id = p_pending_id;
+  return v_trx_id;
+end;
 $$;
 
+create or replace function public.throw_allocate(p_trx_id uuid, p_total_qty integer)
+returns void
+language plpgsql security definer set search_path = public as $$
+declare
+  v_trx public.trx_current%ROWTYPE;
+  v_lot record;
+  v_remaining integer;
+  v_take integer;
+  v_cum integer := 0;
+begin
+  if not public.is_admin() then
+    raise exception 'Hanya admin yang bisa melakukan THROW';
+  end if;
 
--- ─── Home list RPC ───────────────────────────────────────────
+  select * into v_trx from public.trx_current where id = p_trx_id and locator = 'THROW' for update;
+  if not found then
+    raise exception 'Transaksi THROW tidak ditemukan';
+  end if;
 
-drop function if exists public.get_locator_summary();
+  v_remaining := p_total_qty;
 
-create or replace function public.get_locator_summary()
-returns table (
-  id             uuid,
-  code           text,
-  description    text,
-  item_count     bigint,
-  total_qty      bigint,
-  last_item_name text,
-  last_updated   timestamptz,
-  expired_count  bigint,
-  manual_count   bigint
-)
-language sql stable security definer
-set search_path = public
-as $$
-  select
-    l.id,
-    l.code,
-    l.description,
-    count(i.id)                       as item_count,
-    coalesce(sum(i.qty), 0)           as total_qty,
-    (
-      select i2.item_name
-      from public.items i2
-      where i2.locator_id = l.id and i2.deleted_at is null
-      order by i2.created_at desc
-      limit 1
-    )                                 as last_item_name,
-    greatest(l.updated_at, max(i.updated_at)) as last_updated,
-    count(i.id) filter (
-      where public.get_item_md_date(i.item_name, i.md_date) <= current_date
-    )                                 as expired_count,
-    count(i.id) filter (
-      where i.is_manual
-        or i.unique_id is null
-        or upper(coalesce(i.unique_id, '')) like 'MANUAL-%'
-        or upper(coalesce(i.unique_id, '')) like '%-VACUM%'
-        or lower(i.item_name) like '%manual%'
-    )                                 as manual_count
-  from public.locators l
-  left join public.items i
-    on i.locator_id = l.id and i.deleted_at is null
+  for v_lot in
+    select i.*
+    from public.inventory_lot i
+    where i.part = v_trx.part
+      and i.status = 'in_storage'
+      and i.deleted_at is null
+      and i.qty > 0
+    order by i.md_date asc nulls last, i.created_at asc
+    for update
+  loop
+    v_take := least(v_lot.qty, v_remaining);
+    exit when v_take <= 0;
+
+    insert into public.throw_allocation (trx_id, lot_id, qty, cumulative_qty)
+    values (v_trx.id, v_lot.id, v_take, v_cum + v_take);
+
+    update public.inventory_lot
+       set qty = qty - v_take,
+           status = case when qty - v_take = 0 then 'thrown' else status end,
+           updated_at = now()
+     where id = v_lot.id;
+
+    v_remaining := v_remaining - v_take;
+    v_cum := v_cum + v_take;
+  end loop;
+
+  if v_remaining > 0 then
+    raise exception 'Stok lot tidak cukup, sisa % tidak bisa di-THROW', v_remaining;
+  end if;
+
+  insert into public.log_entry (event_type, ref_trx_id, week_ending, payload, occurred_at, created_by)
+  values ('THROW', v_trx.id, date_trunc('week', now()::date)::date + 5, jsonb_build_object('unique_code', v_trx.unique_code, 'qty', v_cum), now(), auth.uid());
+end;
+$$;
+
+create or replace function public.archive_week(p_week_ending date)
+returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then
+    raise exception 'Hanya admin yang bisa mengarsipkan minggu';
+  end if;
+
+  insert into public.log_archive (week_ending, log_entry_id)
+  select p_week_ending, le.id
+  from public.log_entry le
+  where le.week_ending = p_week_ending and le.archived_at is null
+  on conflict do nothing;
+
+  insert into public.output_archive (week_ending, trx_id)
+  select p_week_ending, t.id
+  from public.trx_current t
+  where t.occurred_at >= (p_week_ending - interval '6 days')
+    and t.occurred_at <  (p_week_ending + interval '1 day')
+    and t.archived_at is null
+  on conflict do nothing;
+
+  delete from public.trx_current t
+  where t.archived_at is null
+    and t.occurred_at >= (p_week_ending - interval '6 days')
+    and t.occurred_at <  (p_week_ending + interval '1 day')
+    and exists (
+      select 1 from public.trx_current o
+      where o.unique_code = t.unique_code
+        and o.locator = 'OUT'
+        and o.archived_at is null
+    );
+
+  update public.trx_current
+     set archived_at = now()
+   where archived_at is null
+     and occurred_at >= (p_week_ending - interval '6 days')
+     and occurred_at <  (p_week_ending + interval '1 day');
+
+  update public.log_entry
+     set archived_at = now()
+   where archived_at is null
+     and week_ending = p_week_ending;
+end;
+$$;
+
+create or replace function public.get_inventory(p_locator text, p_part text)
+returns table (locator text, part text, qty bigint, lot_count bigint, earliest_md_date date)
+language sql stable security definer set search_path = public as $$
+  select v.locator, v.part, v.qty, v.lot_count, v.earliest_md_date
+  from public.inventory v
   where public.is_approved()
-    and l.deleted_at is null
-  group by l.id
-  order by greatest(l.updated_at, max(i.updated_at)) desc nulls last;
+    and (p_locator is null or v.locator ilike '%' || p_locator || '%')
+    and (p_part is null or v.part ilike '%' || p_part || '%')
+  order by v.locator, v.part;
 $$;
 
-
--- ─── Admin RPCs ──────────────────────────────────────────────
-
--- Approve/promote/demote a user (cannot touch self, cannot remove last admin)
-create or replace function public.admin_set_user(user_id uuid, approved boolean, role text)
-returns void
-language plpgsql security definer
-set search_path = public
-as $$
-declare
-  target_role   text;
-  target_ok     boolean;
-  admin_count   integer;
-begin
-  if not public.is_admin() then
-    raise exception 'Hanya admin yang bisa mengubah pengguna';
-  end if;
-
-  if user_id = auth.uid() then
-  if user_id = public.current_user_id() then
-    raise exception 'Admin tidak bisa mengubah akunnya sendiri';
-  end if;
-
-  if role not in ('staff', 'admin') then
-    raise exception 'Role tidak valid';
-  end if;
-
-  select p.role, p.approved into target_role, target_ok
-  from public.profiles p where p.id = user_id;
-
-  if not found then
-    raise exception 'Pengguna tidak ditemukan';
-  end if;
-
-  if target_role = 'admin' and target_ok and (role <> 'admin' or approved = false) then
-    select count(*) into admin_count
-    from public.profiles p where p.role = 'admin' and p.approved = true;
-
-    if admin_count <= 1 then
-      raise exception 'Tidak bisa mencabut admin terakhir';
-    end if;
-  end if;
-
-  update public.profiles p
-     set approved = $2, role = $3
-   where p.id = $1;
-end;
+create or replace function public.get_log(p_from date, p_to date)
+returns table (
+  id uuid,
+  event_type text,
+  week_ending date,
+  payload jsonb,
+  occurred_at timestamptz,
+  archived_at timestamptz
+)
+language sql stable security definer set search_path = public as $$
+  select le.id, le.event_type, le.week_ending, le.payload, le.occurred_at, le.archived_at
+  from public.log_entry le
+  where public.is_approved()
+    and (p_from is null or le.week_ending >= p_from)
+    and (p_to is null or le.week_ending <= p_to)
+  order by le.occurred_at desc;
 $$;
 
+alter table public.profiles enable row level security;
+alter table public.parts_master enable row level security;
+alter table public.locators enable row level security;
+alter table public.inventory_lot enable row level security;
+alter table public.labels enable row level security;
+alter table public.scan_pending enable row level security;
+alter table public.trx_current enable row level security;
+alter table public.out_prepare enable row level security;
+alter table public.outbound_transactions enable row level security;
+alter table public.item_relocations enable row level security;
+alter table public.throw_allocation enable row level security;
+alter table public.log_entry enable row level security;
+alter table public.log_archive enable row level security;
+alter table public.output_archive enable row level security;
 
--- Soft-delete a locator and all its items atomically
-create or replace function public.admin_delete_locator(locator_id uuid)
-returns void
-language plpgsql security definer
-set search_path = public
-as $$
-begin
-  if not public.is_admin() then
-    raise exception 'Hanya admin yang bisa menghapus lokator';
-  end if;
+create policy profiles_select_own on public.profiles for select to authenticated using (id = auth.uid());
+create policy profiles_select_admin on public.profiles for select to authenticated using (public.is_admin());
+create policy profiles_update_admin on public.profiles for update to authenticated using (public.is_admin()) with check (public.is_admin());
 
-  update public.items i
-     set deleted_at = now(), updated_at = now()
-   where i.locator_id = $1 and i.deleted_at is null;
+create policy parts_master_read on public.parts_master for select to authenticated using (public.is_approved());
+create policy parts_master_admin_write on public.parts_master for all to authenticated using (public.is_admin()) with check (public.is_admin());
 
-  update public.locators l
-     set deleted_at = now(), updated_at = now()
-   where l.id = $1 and l.deleted_at is null;
-end;
-$$;
+create policy locators_read on public.locators for select to authenticated using (public.is_approved());
+create policy locators_staff_write on public.locators for all to authenticated using (public.is_approved() and not public.is_admin()) with check (public.is_approved() and not public.is_admin());
+create policy locators_admin_write on public.locators for all to authenticated using (public.is_admin()) with check (public.is_admin());
 
+create policy inventory_lot_read on public.inventory_lot for select to authenticated using (public.is_approved());
+create policy inventory_lot_staff_write on public.inventory_lot for insert to authenticated with check (public.is_approved() and not public.is_admin());
+create policy inventory_lot_update on public.inventory_lot for update to authenticated using (public.is_approved()) with check (public.is_approved());
 
--- Hard-delete a user from auth.users (cascades to profiles)
-create or replace function public.admin_delete_user(target_user_id uuid)
-returns void
-language plpgsql security definer
-set search_path = public
-as $$
-declare
-  target_role text;
-  target_ok   boolean;
-  admin_count integer;
-begin
-  if not public.is_admin() then
-    raise exception 'Hanya admin yang berwenang menghapus pengguna';
-  end if;
+create policy labels_read on public.labels for select to authenticated using (public.is_approved());
+create policy labels_admin_write on public.labels for all to authenticated using (public.is_admin()) with check (public.is_admin());
 
-  if target_user_id = auth.uid() then
-  if target_user_id = public.current_user_id() then
-    raise exception 'Admin tidak dapat menghapus akunnya sendiri';
-  end if;
+create policy scan_pending_owner on public.scan_pending for all to authenticated using (created_by = auth.uid() or public.is_admin()) with check (created_by = auth.uid());
+create policy trx_current_read on public.trx_current for select to authenticated using (public.is_approved());
+create policy trx_current_admin_write on public.trx_current for all to authenticated using (public.is_admin()) with check (public.is_admin());
 
-  select p.role, p.approved into target_role, target_ok
-  from public.profiles p where p.id = target_user_id;
-
-  if not found then
-    raise exception 'Pengguna tidak ditemukan di database';
-  end if;
-
-  if target_role = 'admin' and target_ok then
-    select count(*) into admin_count
-    from public.profiles p where p.role = 'admin' and p.approved = true;
-
-    if admin_count <= 1 then
-      raise exception 'Tidak dapat menghapus admin terakhir yang aktif';
-    end if;
-  end if;
-
-  delete from auth.users   where id = target_user_id;
-  delete from public.profiles where id = target_user_id;
-  -- Hapus dari public.users (cascade ke profiles otomatis)
-  delete from public.users where id = target_user_id;
-end;
-$$;
-
-
--- ============================================================
--- GRANTS & ROW LEVEL SECURITY
--- ============================================================
+create policy out_prepare_read on public.out_prepare for select to authenticated using (public.is_approved());
+create policy outbound_read on public.outbound_transactions for select to authenticated using (public.is_approved());
+create policy outbound_insert on public.outbound_transactions for insert to authenticated with check (public.is_approved());
+create policy relocation_read on public.item_relocations for select to authenticated using (public.is_approved());
+create policy relocation_insert on public.item_relocations for insert to authenticated with check (public.is_approved());
+create policy throw_allocation_read on public.throw_allocation for select to authenticated using (public.is_approved());
+create policy log_entry_read on public.log_entry for select to authenticated using (public.is_approved());
+create policy log_archive_read on public.log_archive for select to authenticated using (public.is_approved());
+create policy output_archive_read on public.output_archive for select to authenticated using (public.is_approved());
 
 grant usage on schema public to anon, authenticated;
 
--- Table grants
-revoke all on public.locators, public.items, public.profiles from anon;
-revoke all on public.users,    public.locators, public.items, public.profiles from anon;
-grant select, insert, update         on public.locators to authenticated;
-grant select, insert, update         on public.items     to authenticated;
-grant select, update, delete         on public.profiles  to authenticated;
--- public.users: tidak di-expose ke role manapun selain superuser / fungsi security definer
+grant select on public.profiles to authenticated;
+grant select on public.parts_master to authenticated;
+grant select, insert, update, delete on public.locators to authenticated;
+grant select, insert, update on public.inventory_lot to authenticated;
+grant select on public.labels to authenticated;
+grant select, insert, update, delete on public.scan_pending to authenticated;
+grant select on public.trx_current to authenticated;
+grant select on public.out_prepare to authenticated;
+grant select, insert on public.outbound_transactions to authenticated;
+grant select, insert on public.item_relocations to authenticated;
+grant select on public.throw_allocation to authenticated;
+grant select on public.log_entry to authenticated;
+grant select on public.log_archive to authenticated;
+grant select on public.output_archive to authenticated;
+grant select on public.inventory to authenticated;
+grant select on public.log_new to authenticated;
+grant select on public.items to authenticated;
 
--- Function grants
-revoke all on function public.current_user_id()                      from anon, public;
-revoke all on function public.is_approved()                          from anon, public;
-revoke all on function public.is_admin()                             from anon, public;
-revoke all on function public.get_item_md_date(text, date)           from anon, public;
-revoke all on function public.get_locator_summary()                  from anon, public;
-revoke all on function public.admin_set_user(uuid, boolean, text)    from anon, public;
-revoke all on function public.admin_delete_locator(uuid)             from anon, public;
-revoke all on function public.admin_delete_user(uuid)                from anon, public;
+revoke all on function public.is_approved() from anon, public;
+revoke all on function public.is_admin() from anon, public;
+revoke all on function public.current_week_ending() from anon, public;
+revoke all on function public.set_updated_at() from anon, public;
+revoke all on function public.stamp_attribution() from anon, public;
+revoke all on function public.submit_scan(uuid) from anon, public;
+revoke all on function public.throw_allocate(uuid, integer) from anon, public;
+revoke all on function public.archive_week(date) from anon, public;
+revoke all on function public.get_inventory(text, text) from anon, public;
+revoke all on function public.get_log(date, date) from anon, public;
 
--- login & register bisa dipanggil oleh siapapun (anon)
-grant execute on function public.login(text, text)                   to anon, authenticated;
-grant execute on function public.register(text, text, text, text)    to anon;
-
-grant execute on function public.current_user_id()                   to authenticated;
-grant execute on function public.is_approved()                       to authenticated;
-grant execute on function public.is_admin()                          to authenticated;
-grant execute on function public.get_item_md_date(text, date)        to authenticated;
-grant execute on function public.get_locator_summary()               to authenticated;
-grant execute on function public.admin_set_user(uuid, boolean, text) to authenticated;
-grant execute on function public.admin_delete_locator(uuid)          to authenticated;
-grant execute on function public.admin_delete_user(uuid)             to authenticated;
-
-
--- ─── Enable RLS ──────────────────────────────────────────────
-
-alter table public.locators enable row level security;
-alter table public.items     enable row level security;
-alter table public.profiles  enable row level security;
-
-
--- ─── Locator policies ────────────────────────────────────────
-
-drop policy if exists locators_approved_read   on public.locators;
-drop policy if exists locators_staff_insert    on public.locators;
-drop policy if exists locators_approved_update on public.locators;
-
-create policy locators_approved_read on public.locators
-  for select to authenticated using (public.is_approved());
-
-create policy locators_staff_insert on public.locators
-  for insert to authenticated
-  with check (public.is_approved() and not public.is_admin());
-
-create policy locators_approved_update on public.locators
-  for update to authenticated
-  using (public.is_approved())
-  with check (
-    public.is_approved()
-    and (
-      (not public.is_admin() and deleted_at is null)
-      or (public.is_admin() and deleted_at is not null)
-    )
-  );
-
-
--- ─── Item policies ───────────────────────────────────────────
-
-drop policy if exists items_approved_read   on public.items;
-drop policy if exists items_staff_insert    on public.items;
-drop policy if exists items_approved_update on public.items;
-
-create policy items_approved_read on public.items
-  for select to authenticated using (public.is_approved());
-
-create policy items_staff_insert on public.items
-  for insert to authenticated
-  with check (public.is_approved() and not public.is_admin());
-
-create policy items_approved_update on public.items
-  for update to authenticated
-  using (public.is_approved())
-  with check (
-    public.is_approved()
-    and (not public.is_admin() or deleted_at is not null)
-  );
-
-
--- ─── Profile policies ────────────────────────────────────────
-
-drop policy if exists profiles_select_own    on public.profiles;
-drop policy if exists profiles_select_admin  on public.profiles;
-drop policy if exists profiles_update_admin  on public.profiles;
-drop policy if exists profiles_delete_admin  on public.profiles;
-
-create policy profiles_select_own on public.profiles
-  for select to authenticated using (id = auth.uid());
-  for select to authenticated using (id = public.current_user_id());
-
-create policy profiles_select_admin on public.profiles
-  for select to authenticated using (public.is_admin());
-
-create policy profiles_update_admin on public.profiles
-  for update to authenticated
-  using  (public.is_admin())
-  with check (public.is_admin());
-
-create policy profiles_delete_admin on public.profiles
-  for delete to authenticated
-  using (public.is_admin());
-
-
--- ============================================================
--- BOOTSTRAP (jalankan sekali jika akun admin dibuat via /daftar,
--- bukan via scripts/create-users.mjs)
--- BOOTSTRAP — Buat akun admin pertama
--- ============================================================
---
--- Backfill profiles untuk user yang sudah ada sebelum skema ini dijalankan.
--- Akun yang dibuat via scripts/create-users.mjs akan langsung approved.
-insert into public.profiles (id, name, nik, role, approved)
-select
-  u.id,
-  coalesce(nullif(u.raw_user_meta_data ->> 'name', ''), split_part(u.email, '@', 1)),
-  coalesce(nullif(u.raw_user_meta_data ->> 'nik',  ''), split_part(u.email, '@', 1)),
-  case when lower(coalesce(u.raw_user_meta_data ->> 'role', '')) = 'admin' then 'admin' else 'staff' end,
-  u.raw_user_meta_data ? 'role'
-from auth.users u
-where not exists (select 1 from public.profiles p where p.id = u.id)
-on conflict (nik) do nothing;
--- Jalankan bagian ini SEKALI setelah schema berhasil dibuat.
--- Ganti nilai di bawah sesuai kebutuhan, lalu uncomment.
-
--- Re-approve / re-promote akun yang sudah punya metadata 'role'
-update public.profiles p
-   set approved = true,
-       role = case
-         when lower(coalesce(u.raw_user_meta_data ->> 'role', '')) = 'admin' then 'admin'
-         else p.role
-       end
-  from auth.users u
- where u.id = p.id
-   and u.raw_user_meta_data ? 'role';
--- select public.register(
---   'admin@perusahaan.com',   -- email
---   'passwordkuat123',        -- password
---   'Nama Admin',             -- nama lengkap
---   'NIK001'                  -- NIK
--- );
-
--- Jika akun admin dibuat via /daftar dan belum ter-approve, uncomment baris di bawah:
--- update public.profiles set role = 'admin', approved = true where nik = 'NIK_ADMIN_KAMU';
--- Setelah register, approve dan jadikan admin:
--- update public.profiles set role = 'admin', approved = true where nik = 'NIK001';
-
-
--- ============================================================
--- CARA PAKAI (untuk aplikasi / backend)
--- ============================================================
--- 1. Buka koneksi ke PostgreSQL dengan role 'authenticated'
--- 2. Panggil login:
---      SELECT * FROM public.login('email@contoh.com', 'password');
---    → Ini otomatis set session variable app.current_user_id
--- 3. Semua query berikutnya di sesi yang sama sudah ter-autentikasi
---    dan RLS policy aktif berdasarkan current_user_id()
---
--- Untuk register user baru (dari halaman /daftar):
---      SELECT public.register('email@contoh.com', 'password', 'Nama', 'NIK123');
--- ============================================================
-
+grant execute on function public.is_approved() to authenticated;
+grant execute on function public.is_admin() to authenticated;
+grant execute on function public.current_week_ending() to authenticated;
+grant execute on function public.submit_scan(uuid) to authenticated;
+grant execute on function public.throw_allocate(uuid, integer) to authenticated;
+grant execute on function public.archive_week(date) to authenticated;
+grant execute on function public.get_inventory(text, text) to authenticated;
+grant execute on function public.get_log(date, date) to authenticated;

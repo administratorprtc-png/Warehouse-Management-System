@@ -1,5 +1,5 @@
 // Auto-generated Supabase database types.
-// Extended to support Outbound Transactions & Item Relocations (006)
+// Extended for Excel parity migrations 008 and 009
 
 export type Json =
   | string
@@ -19,7 +19,6 @@ export interface Database {
           nik: string
           role: 'staff' | 'admin'
           approved: boolean
-          raw_password: string | null
           created_at: string
         }
         Insert: {
@@ -28,7 +27,6 @@ export interface Database {
           nik: string
           role?: 'staff' | 'admin'
           approved?: boolean
-          raw_password?: string | null
           created_at?: string
         }
         Update: {
@@ -37,7 +35,6 @@ export interface Database {
           nik?: string
           role?: 'staff' | 'admin'
           approved?: boolean
-          raw_password?: string | null
           created_at?: string
         }
       }
@@ -126,6 +123,374 @@ export interface Database {
           deleted_at?: string | null
         }
       }
+      parts_master: {
+        Row: {
+          part: string
+          description: string | null
+          color: string | null
+          qty: number
+          from_loc: string | null
+          to_loc: string | null
+          packing: string | null
+          workcentre: string | null
+          countpoint: boolean
+          include: boolean
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          part: string
+          description?: string | null
+          color?: string | null
+          qty?: number
+          from_loc?: string | null
+          to_loc?: string | null
+          packing?: string | null
+          workcentre?: string | null
+          countpoint?: boolean
+          include?: boolean
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          part?: string
+          description?: string | null
+          color?: string | null
+          qty?: number
+          from_loc?: string | null
+          to_loc?: string | null
+          packing?: string | null
+          workcentre?: string | null
+          countpoint?: boolean
+          include?: boolean
+          created_at?: string
+          updated_at?: string
+        }
+      }
+      inventory_lot: {
+        Row: {
+          id: string
+          locator_id: string
+          part: string | null
+          item_name: string
+          qty: number
+          unique_code: string | null
+          is_manual: boolean
+          md_date: string | null
+          status: string
+          keterangan: string | null
+          user_nik: string | null
+          user_name: string | null
+          created_by: string | null
+          occurred_at: string
+          created_at: string
+          updated_at: string
+          deleted_at: string | null
+        }
+        Insert: {
+          id?: string
+          locator_id: string
+          part?: string | null
+          item_name: string
+          qty: number
+          unique_code?: string | null
+          is_manual?: boolean
+          md_date?: string | null
+          status?: string
+          keterangan?: string | null
+          user_nik?: string | null
+          user_name?: string | null
+          created_by?: string | null
+          occurred_at?: string
+          created_at?: string
+          updated_at?: string
+          deleted_at?: string | null
+        }
+        Update: {
+          id?: string
+          locator_id?: string
+          part?: string | null
+          item_name?: string
+          qty?: number
+          unique_code?: string | null
+          is_manual?: boolean
+          md_date?: string | null
+          status?: string
+          keterangan?: string | null
+          user_nik?: string | null
+          user_name?: string | null
+          created_by?: string | null
+          occurred_at?: string
+          created_at?: string
+          updated_at?: string
+          deleted_at?: string | null
+        }
+      }
+      labels: {
+        Row: {
+          id: string
+          unique_code: string
+          part: string
+          qty: number
+          md_date: string | null
+          print_type: 'thermal' | 'a4'
+          recreated_from: string | null
+          created_by: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          unique_code: string
+          part: string
+          qty: number
+          md_date?: string | null
+          print_type?: 'thermal' | 'a4'
+          recreated_from?: string | null
+          created_by?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          unique_code?: string
+          part?: string
+          qty?: number
+          md_date?: string | null
+          print_type?: 'thermal' | 'a4'
+          recreated_from?: string | null
+          created_by?: string | null
+          created_at?: string
+        }
+      }
+      scan_pending: {
+        Row: {
+          id: string
+          locator_code: string | null
+          locator_id: string | null
+          part: string | null
+          description: string | null
+          qty: number
+          unique_code: string
+          mode: string | null
+          parse_version: 'macro' | 'legacy'
+          label_id: string | null
+          status: 'pending' | 'committed' | 'failed'
+          error: string | null
+          created_by: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          locator_code?: string | null
+          locator_id?: string | null
+          part?: string | null
+          description?: string | null
+          qty: number
+          unique_code: string
+          mode?: string | null
+          parse_version?: 'macro' | 'legacy'
+          label_id?: string | null
+          status?: 'pending' | 'committed' | 'failed'
+          error?: string | null
+          created_by?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          locator_code?: string | null
+          locator_id?: string | null
+          part?: string | null
+          description?: string | null
+          qty?: number
+          unique_code?: string
+          mode?: string | null
+          parse_version?: 'macro' | 'legacy'
+          label_id?: string | null
+          status?: 'pending' | 'committed' | 'failed'
+          error?: string | null
+          created_by?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+      }
+      trx_current: {
+        Row: {
+          id: string
+          part: string | null
+          qty: number
+          unique_code: string | null
+          locator: string
+          mode: string | null
+          label_id: string | null
+          lot_id: string | null
+          occurred_at: string
+          created_by: string | null
+          created_at: string
+          archived_at: string | null
+        }
+        Insert: {
+          id?: string
+          part?: string | null
+          qty: number
+          unique_code?: string | null
+          locator: string
+          mode?: string | null
+          label_id?: string | null
+          lot_id?: string | null
+          occurred_at?: string
+          created_by?: string | null
+          created_at?: string
+          archived_at?: string | null
+        }
+        Update: {
+          id?: string
+          part?: string | null
+          qty?: number
+          unique_code?: string | null
+          locator?: string
+          mode?: string | null
+          label_id?: string | null
+          lot_id?: string | null
+          occurred_at?: string
+          created_by?: string | null
+          created_at?: string
+          archived_at?: string | null
+        }
+      }
+      out_prepare: {
+        Row: {
+          id: string
+          trx_id: string
+          part: string | null
+          qty: number
+          unique_code: string
+          locator: string
+          occurred_at: string
+        }
+        Insert: {
+          id?: string
+          trx_id: string
+          part?: string | null
+          qty: number
+          unique_code: string
+          locator?: string
+          occurred_at?: string
+        }
+        Update: {
+          id?: string
+          trx_id?: string
+          part?: string | null
+          qty?: number
+          unique_code?: string
+          locator?: string
+          occurred_at?: string
+        }
+      }
+      throw_allocation: {
+        Row: {
+          id: string
+          trx_id: string
+          lot_id: string
+          qty: number
+          cumulative_qty: number
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          trx_id: string
+          lot_id: string
+          qty: number
+          cumulative_qty: number
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          trx_id?: string
+          lot_id?: string
+          qty?: number
+          cumulative_qty?: number
+          created_at?: string
+        }
+      }
+      log_entry: {
+        Row: {
+          id: string
+          event_type: string
+          ref_trx_id: string | null
+          ref_outbound_id: string | null
+          ref_relocation_id: string | null
+          week_ending: string
+          payload: Json
+          occurred_at: string
+          created_by: string | null
+          archived_at: string | null
+        }
+        Insert: {
+          id?: string
+          event_type: string
+          ref_trx_id?: string | null
+          ref_outbound_id?: string | null
+          ref_relocation_id?: string | null
+          week_ending: string
+          payload?: Json
+          occurred_at?: string
+          created_by?: string | null
+          archived_at?: string | null
+        }
+        Update: {
+          id?: string
+          event_type?: string
+          ref_trx_id?: string | null
+          ref_outbound_id?: string | null
+          ref_relocation_id?: string | null
+          week_ending?: string
+          payload?: Json
+          occurred_at?: string
+          created_by?: string | null
+          archived_at?: string | null
+        }
+      }
+      log_archive: {
+        Row: {
+          id: string
+          week_ending: string
+          log_entry_id: string
+          archived_at: string
+        }
+        Insert: {
+          id?: string
+          week_ending: string
+          log_entry_id: string
+          archived_at?: string
+        }
+        Update: {
+          id?: string
+          week_ending?: string
+          log_entry_id?: string
+          archived_at?: string
+        }
+      }
+      output_archive: {
+        Row: {
+          id: string
+          week_ending: string
+          trx_id: string
+          archived_at: string
+        }
+        Insert: {
+          id?: string
+          week_ending: string
+          trx_id: string
+          archived_at?: string
+        }
+        Update: {
+          id?: string
+          week_ending?: string
+          trx_id?: string
+          archived_at?: string
+        }
+      }
       outbound_transactions: {
         Row: {
           id: string
@@ -141,6 +506,11 @@ export interface Database {
           note: string | null
           user_nik: string
           user_name: string
+          trx_id: string | null
+          lot_id: string | null
+          part: string | null
+          unique_code: string | null
+          created_by: string | null
           created_at: string
         }
         Insert: {
@@ -157,6 +527,11 @@ export interface Database {
           note?: string | null
           user_nik: string
           user_name: string
+          trx_id?: string | null
+          lot_id?: string | null
+          part?: string | null
+          unique_code?: string | null
+          created_by?: string | null
           created_at?: string
         }
         Update: {
@@ -173,6 +548,11 @@ export interface Database {
           note?: string | null
           user_nik?: string
           user_name?: string
+          trx_id?: string | null
+          lot_id?: string | null
+          part?: string | null
+          unique_code?: string | null
+          created_by?: string | null
           created_at?: string
         }
       }
@@ -188,6 +568,11 @@ export interface Database {
           user_nik: string
           user_name: string
           note: string | null
+          trx_id: string | null
+          lot_id: string | null
+          part: string | null
+          unique_code: string | null
+          created_by: string | null
           created_at: string
         }
         Insert: {
@@ -201,6 +586,11 @@ export interface Database {
           user_nik: string
           user_name: string
           note?: string | null
+          trx_id?: string | null
+          lot_id?: string | null
+          part?: string | null
+          unique_code?: string | null
+          created_by?: string | null
           created_at?: string
         }
         Update: {
@@ -214,6 +604,11 @@ export interface Database {
           user_nik?: string
           user_name?: string
           note?: string | null
+          trx_id?: string | null
+          lot_id?: string | null
+          part?: string | null
+          unique_code?: string | null
+          created_by?: string | null
           created_at?: string
         }
       }
@@ -222,6 +617,14 @@ export interface Database {
       [_ in never]: never
     }
     Functions: {
+      set_updated_at: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      stamp_attribution: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
       admin_set_user: {
         Args: { user_id: string; approved: boolean; role: 'staff' | 'admin' }
         Returns: undefined
@@ -276,6 +679,76 @@ export interface Database {
           p_md_date?: string | null
         }
         Returns: Database['public']['Tables']['items']['Row']
+      }
+      current_week_ending: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      create_scan_pending: {
+        Args: {
+          p_locator: string
+          p_part: string
+          p_qty: number
+          p_unique_code: string
+          p_locator_id?: string | null
+          p_description?: string | null
+          p_mode?: string | null
+          p_parse_version?: string
+          p_label_id?: string | null
+        }
+        Returns: string
+      }
+      submit_scan: {
+        Args: { p_pending_id: string }
+        Returns: string | null
+      }
+      return_by_unique: {
+        Args: { p_unique_code: string }
+        Returns: undefined
+      }
+      throw_lot: {
+        Args: { p_part: string; p_total_qty: number; p_unique_code: string | null }
+        Returns: undefined
+      }
+      archive_week: {
+        Args: { p_week_ending: string }
+        Returns: undefined
+      }
+      get_inventory_lots: {
+        Args: { p_locator: string | null; p_part: string | null }
+        Returns: Array<{
+          id: string
+          locator: string
+          part: string | null
+          description: string | null
+          qty: number
+          md: string | null
+          unique_code: string | null
+          is_manual: boolean
+          status: string
+        }>
+      }
+      get_log_rows: {
+        Args: { p_from: string | null; p_to: string | null }
+        Returns: Array<{
+          id: string
+          part: string | null
+          qty: number | null
+          unique: string | null
+          locator: string | null
+          time: string | null
+          status: string
+          week: string
+        }>
+      }
+      record_label: {
+        Args: {
+          p_part: string
+          p_qty: number
+          p_print_type: string
+          p_mode: string
+        }
+        Returns: undefined
       }
     }
     Enums: {

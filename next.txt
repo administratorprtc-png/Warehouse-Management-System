@@ -5,6 +5,9 @@ Aplikasi: Locator List (Printec Warehouse System)
 Dokumen Rencana: next.txt
 Terakhir Diperbarui: 2026-11-24
 
+Catatan 2026-11-26: BAGIAN 1-5 adalah snapshot audit/rencana. Status implementasi
+terbaru ada di BAGIAN 7; bila ada kontradiksi, BAGIAN 7 yang berlaku.
+
 ================================================================================
 BAGIAN 1 — STATUS KESESUAIAN PROJECT vs PROJECT.md
 ================================================================================
@@ -221,3 +224,422 @@ B. Skema Database yang Dibutuhkan:
 ================================================================================
 STATUS RENCANA: DISIMPAN DALAM NEXT.TXT (SIAP DIIMPLEMENTASIKAN PADA FASE BERIKUTNYA)
 ================================================================================
+
+================================================================================
+BAGIAN 3 — AUDIT PARITAS TERHADAP "Makro PROJECT.md" (DITAMBAHKAN 2026-11-25)
+================================================================================
+
+## Kesimpulan
+
+Belum cukup sama untuk menggantikan makro Excel itu. Web app sekarang lebih
+mengikuti alur IN/MOVE/OUT baru (usecasetable.md), bukan model makro
+Trx_Current + Out_Prepare + status locator. Paritas inti baru sebagian: QR
+payload, login/approval, MD, soft-delete, dan sebagian OUT.
+
+### Paritas singkat
+
+| Fitur makro | Status web | Bukti |
+|---|---|---|
+| F-01 Akses | Sebagian | Auth + approval ada, tapi RLS `profiles` tidak aktif di `001`-`007`, dan ada `raw_password` (`supabase/migrations/005_admin_delete_and_view_passwords.sql:9`) |
+| F-02 Navigasi | Diganti routing React | `src/App.tsx:29-89` |
+| F-03 Parser scan | Sebagian / kritis | Hanya tiket `Part.qty.Unique` (`src/lib/parser.ts:30,38-81`); regex `([^.]+)` menolak Unique bertitik seperti `180417.0001` (syarat `Makro PROJECT.md:1204`) |
+| F-03 Mode `#`, `KURASAN-IN`, `N-OUT`, `OUT PREPARE`, `NA->OUT` | Tidak ada | Tidak ada token itu di `src`; normalisasi lokator hanya `LOK-`/prefix `src/lib/parser.ts:96-110` |
+| F-04 Submit + pending | Sebagian | `scan_item` langsung insert/MOVE `supabase/migrations/007_scan_move_and_keterangan.sql:12-110`; antrean OUT hanya in-memory `src/pages/DashboardPage.tsx:37,259-280` |
+| F-04a Dual-write `Out_Prepare + Trx_Current('OUT')` | Tidak ada | Tidak ada tabel/RPC tersebut; bandingkan `Makro PROJECT.md:1149,1208` |
+| F-04b `KURASAN-IN -> RETURN` by Unique | Tidak ada | Duplikat justru jadi MOVE `supabase/migrations/007_scan_move_and_keterangan.sql:75-105` |
+| F-05 Cari stok `LIKE + SUM(qty)` | Tidak ada | `get_locator_summary()` hanya agregat per lokator `supabase/migrations/004_manual_items_and_md.sql:61-109` |
+| F-06 THROW + pecah lot | Tidak ada | Tidak ada status `THROW`, `inventory_throw`, atau RPC THROW |
+| F-07/08 Log, Output, arsip Sabtu | Sebagian | Hanya `outbound_transactions` + `item_relocations`, limit 100 `src/lib/api.ts:505-521` |
+| F-09/10 Cetak thermal/A4 + `RE` | Tidak ada | Yang ada viewer QR layar penuh `src/pages/QRPage.tsx:265-315`; tidak ada `window.print`/ESC-POS |
+| F-11 Mesin QR | Ada, desain ulang | SVG `CrispQRCode`, payload tetap `formatScan()` `src/pages/QRPage.tsx:295-299` |
+| F-12 Date range/DatePicker | Tidak ada | MD hanya dibandingkan dengan hari ini; tidak ada filter rentang Sabtu |
+| F-13 Ekspor VBA | Tidak relevan | Pengganti: export `.xlsx` 10 kolom `src/lib/api.ts:320-331` |
+
+## Yang masih harus dikerjakan agar benar-benar bisa menggantikan makro
+
+1. Putuskan spesifikasi target: lanjutkan desain IN/MOVE/OUT, atau wajibkan
+   paritas Excel. Jika paritas Excel, 17 skenario di
+   `Makro PROJECT.md:1192-1214` harus jadi acceptance test.
+2. Tutup utang keamanan dulu: aktifkan RLS `profiles`, hapus `raw_password`,
+   hapus fallback delete langsung `src/lib/api.ts:75-87`, dan jadikan
+   dispatch/relocate transaksional.
+3. Tulis ulang parser: terima `#A-01-02`, `#OUT.`, `KURASAN-IN`, `N-OUT`, semua
+   varian `OUT PREPARE`, `A-01-02`, `NA->OUT`, dan Unique mengandung titik.
+   Sekarang `src/lib/parser.ts:30` gagal pada contoh
+   `BCP36-9991.100.180417.0001`.
+4. Bangun model transaksi: `trx_current`, `out_prepare`, `scan_pending`/staging,
+   `created_by uuid`, dan RPC submit atomik dengan `Tm` identik untuk
+   dual-write. Pending tidak boleh hilang saat commit gagal
+   (`Makro PROJECT.md:1210,1251`).
+5. Implementasikan RETURN: `UPDATE OUT -> RETURN` berdasarkan `Unique`, bukan
+   MOVE. Perlu aturan eksplisit jika transaksi `OUT` tidak ditemukan.
+6. Buat submit OUT batch transaksional: sekarang `confirmSubmitOut()` loop
+   `dispatchItem` satu per satu `src/pages/DashboardPage.tsx:259-280`; partial
+   failure menyisakan item sukses tanpa penanda.
+7. Tambah Inventory + THROW: view `SUM(qty)`, tabel lot, konfirmasi UI, dan RPC
+   pecah lot sampai `cumqty = totalqty`.
+8. Tambah Log/Output + arsip: satu tabel log dengan `week_ending`/`archived_at`,
+   filter Sabtu, dan RPC arsip pengganti `Log_YYMMDD`/`Time=1`.
+9. Tambah status `RE` dan cetak ulang: bila QR dicetak/diunduh, catat `RE`
+   seperti `Makro PROJECT.md:697`.
+10. Presentation layer cetak: browser print/PDF, ESC-POS thermal, dan CSS grid
+    12-up untuk A4, sambil mempertahankan payload `Part.qty.Unique`.
+11. Perbaiki dokumen & alur yang tidak konsisten: `PROJECT.md` masih
+    mendeskripsikan struktur lama; tombol IN/MOVE mengirim `?mode=in` /
+    `?mode=move` (`src/pages/DashboardPage.tsx:390,409`), tetapi
+    `HomePage.tsx` tidak membacanya.
+12. Verifikasi: jalankan test existing + test baru untuk 17 skenario makro,
+    lalu `npm test` dan `npm run build`.
+
+Singkatnya: web app ini layak sebagai pengganti jangka panjang, tetapi belum
+paritas fungsional dengan makro; yang paling kritis adalah parser/mode scan,
+model `Trx_Current + Out_Prepare + RETURN`, THROW, dan arsip log.
+
+Catatan: audit ini tidak mengubah source aplikasi; hanya ditambahkan ke
+next.txt.
+
+================================================================================
+BAGIAN 4 — RENCANA EKSEKUSI PARITAS PENUH MAKRO (DITAMBAHKAN 2026-11-25)
+================================================================================
+
+Keputusan target: PARITAS PENUH. Web app harus benar-benar bisa menggantikan
+workbook `QRCode rev2.2 Printec Racking System 2025 FIX Last.xlsm`, dengan 17
+skenario di `Makro PROJECT.md:1192-1214` sebagai acceptance test.
+
+Keputusan turunan (disetujui):
+  1. Data stok existing di-backfill sebagai stok awal (lot + trx_current awal),
+     bukan mulai kosong. Riwayat lama tidak dibuang.
+  2. Kolom `raw_password` dihapus sekarang bersamaan dengan pengaktifan RLS
+     `profiles`. Fitur "lihat kredensial" di halaman admin ikut dilepas.
+
+Temuan koreksi terhadap audit BAGIAN 3:
+  - Regex `src/lib/parser.ts:30` tidak menolak Unique bertitik; ia parse sukses
+    tapi salah field. Contoh `BCP36-9991.100.180417.0001` menghasilkan
+    item_name=`BCP36-9991.100`, qty=`180417`, unique_id=`0001`.
+  - RLS `profiles` memang punya policy di migration `003`, tetapi tidak ada
+    `enable row level security` di rantai `001`-`007`; aktif hanya di skrip
+    alternatif `000_main_query.sql:537`.
+
+--------------------------------------------------------------------------------
+LANGKAH 1 — ACCEPTANCE TEST LEBIH DULU
+--------------------------------------------------------------------------------
+  - Buat `src/__tests__/macroParity.test.ts` dari 17 skenario
+    `Makro PROJECT.md:1192-1214`: scan locator `#A-01-02`, `#OUT.`,
+    `KURASAN-IN`, `N-OUT`, semua varian `OUT PREPARE`, locator `A-01-02`,
+    tiket dengan Unique bertitik, tiket tanpa locator, `NA -> OUT`, submit
+    normal, submit OUT PREPARE dual-write, submit kurasan RETURN, pending tidak
+    terhapus saat gagal, Unique unik, payload QR, THROW pecah lot, arsip WE.
+  - Gate akhir setiap langkah: `npm test` dan `npm run build`
+    (`package.json:8-10`).
+
+--------------------------------------------------------------------------------
+LANGKAH 2 — KEAMANAN & UTANG TEKNIS
+--------------------------------------------------------------------------------
+  - Migration baru: `alter table public.profiles enable row level security`
+    (policy sudah ada di `supabase/migrations/003_access_control.sql:190-199`).
+  - Hapus kolom `raw_password` (`005_admin_delete_and_view_passwords.sql:9`)
+    dan tampilannya di `src/pages/ManageUsersPage.tsx:141,160`, serta penulisan
+    di `scripts/create-users.mjs` dan `src/contexts/AuthContext.tsx`.
+  - Hapus fallback client-side yang bukan transaksi:
+    `src/lib/api.ts:390-432` (dispatch) dan `src/lib/api.ts:447-502`
+    (relokasi). Semua mutasi wajib lewat RPC Postgres.
+  - Pastikan audit trail memakai `auth.uid()` + `created_at`.
+
+--------------------------------------------------------------------------------
+LANGKAH 3 — MODEL DATA & BACKFILL
+--------------------------------------------------------------------------------
+  - Migration `008+` buat objek pengganti Access:
+    `scan_pending`, `trx_current`, `out_prepare`, `inventory_lot`,
+    `log_entry`, `log_archive`.
+  - Gunakan `archived_at` / `week_ending`, BUKAN sentinel `Time = 1` dan bukan
+    tabel dinamis `Log_YYMMDD` / `Output_YYMMDD`.
+  - Backfill: setiap baris aktif `items` menjadi satu lot di `inventory_lot`
+    (locator dari `locators.code`, part dari `item_name`, qty, `unique_id`,
+    `md_date`) plus satu baris `trx_current` awal dengan `created_at` sebagai
+    waktu. Status `OUT` / `MOVE` lama di `keterangan` ikut dipindahkan sebagai
+    event, bukan dihapus.
+  - Pertahankan tabel `items` / `locators` / `outbound_transactions` /
+    `item_relocations` selama masa transisi; RPC baru menjadi jalur utama.
+
+--------------------------------------------------------------------------------
+LANGKAH 4 — RPC ATOMIK
+--------------------------------------------------------------------------------
+  - `submit_scan`: baca `scan_pending`, tangani `RETURN` lebih dulu, tulis
+    `out_prepare` lebih dulu bila locator `OUT PREPARE`, lalu `trx_current`
+    dengan timestamp identik, hapus pending HANYA setelah commit sukses.
+  - `return_by_unique`: `UPDATE trx_current SET locator='RETURN' WHERE
+    locator='OUT' AND unique_code=…`; perlu aturan eksplisit bila tidak ada
+    transaksi `OUT` yang cocok.
+  - `throw_lot`: pecah lot sampai `cumqty = totalqty`, tidak lebih, dengan
+    konfirmasi UI.
+  - `archive_week`: snapshot log/output, laporkan event yang sudah `OUT`,
+    tandai sisa dengan `archived_at` bukan angka `1`.
+  - Semua RPC memakai parameter (bukan konkatenasi SQL).
+
+--------------------------------------------------------------------------------
+LANGKAH 5 — PARSER & MODE SCAN
+--------------------------------------------------------------------------------
+  - Tulis ulang `src/lib/parser.ts`:
+    * Klasifikasi token lebih dulu: `#<locator>`, `#OUT.` -> `OUT`,
+      `KURASAN-IN` -> mode `K`, `N-OUT` -> locator `OUT` + mode kosong,
+      `OUT PREPARE` / `OUT-PREPARE` / `OUT_PREPARE` / `out prepare` ->
+      locator `OUT PREPARE` + mode kosong, `NA` -> `OUT`, locator polos
+      `xx-yy-zz`.
+    * Tiket: jika segmen setelah titik pertama numerik, segmen itu = qty dan
+      semua sisa setelah titik berikutnya = unique (boleh mengandung titik).
+      Jika tidak numerik, fallback mencari segmen numerik berikutnya agar
+      nama item mengandung titik tetap bisa diparse.
+    * Tiket tanpa locator tidak diproses.
+  - Hubungkan ke `src/pages/LocatorPage.tsx:184` dan
+    `src/pages/DashboardPage.tsx:148-149` (sekarang Unique salah dan dedupe
+    lokal tidak memakai state mode).
+  - Duplikat `unique_id` harus mengikuti aturan makro (RETURN / THROW /
+    dual-write), bukan default MOVE di
+    `supabase/migrations/007_scan_move_and_keterangan.sql:75-105`.
+
+--------------------------------------------------------------------------------
+LANGKAH 6 — UI, LOG & CETAK
+--------------------------------------------------------------------------------
+  - Perbaiki `?mode=in` / `?mode=move`: `DashboardPage.tsx:390,409` mengirim,
+    tetapi `HomePage.tsx:2,201` tidak membaca; teruskan sampai halaman tujuan.
+  - Ekspos `getOutboundHistory` / `getRelocationHistory`
+    (`src/lib/api.ts:505-521`, sekarang limit 100) ke halaman Log/Output;
+    tambah filter rentang tanggal Sabtu/week-ending.
+  - Tambah pencarian stok `LIKE + SUM(qty)` setara `Get_INV`, bukan hanya
+    substring client-side di `AdminPage.tsx:133` / `HomePage.tsx:49`.
+  - Tambah presentation layer cetak: browser print/PDF, opsi ESC-POS thermal,
+    grid A4 12-up, dan pencatatan status `RE`. Payload QR tetap
+    `Part.qty.Unique` agar scanner/workbook lama kompatibel
+    (`src/lib/parser.ts:4-5,88-90`, `src/components/CrispQRCode.tsx:17-50`).
+
+--------------------------------------------------------------------------------
+LANGKAH 7 — VERIFIKASI & DOKUMENTASI
+--------------------------------------------------------------------------------
+  - Jalankan 17 skenario makro + test existing, lalu `npm test` dan
+    `npm run build`.
+  - Perbarui `PROJECT.md` (struktur, migration `001`-`008+`, fitur baru) dan
+    bagian BAGIAN 1-3 di file ini agar tidak kontradiktif dengan implementasi.
+  - Pastikan `Makro PROJECT.md:1244-1255` checklist paritas semua tercentang.
+
+================================================================================
+STATUS: RENCANA DISIMPAN. BELUM ADA KODE APLIKASI YANG DIUBAH.
+================================================================================
+
+================================================================================
+BAGIAN 5 — ANALISIS ULANG MAKRO PROJECT.md & RENCANA TAMBAHAN (2026-11-25)
+================================================================================
+
+Catatan: `Makro PROJECT.md` sudah direvisi menjadi 1338 baris (semula 1246).
+Bagian baru: `1.2`, `8.1` (sumber data kedua), `13.2`-`13.5` (named range,
+rumus, mapping shape), dan pemetaan `Barcode` di `16.3`. Semua referensi lama
+di BAGIAN 3-4 sudah disesuaikan: 17 skenario sekarang di
+`Makro PROJECT.md:1192-1214`, checklist di `:1244-1255`.
+
+Keputusan user (2026-11-25): KEDUA file Access digantikan Supabase/Postgres.
+`BOM.accdb` -> `public.parts_master`; `East-QR-Dump.accdb` -> `trx_current`,
+`out_prepare`, `inventory_lot`, `log_entry`, `log_archive`, `scan_pending`.
+Tidak ada koneksi runtime ke `.accdb` / ADO / OLEDB. Supabase adalah
+source of truth sejak awal, bukan lapisan staging sementara sebelum Access.
+
+--------------------------------------------------------------------------------
+A. TEMUAN BARU YANG BELUM MASUK BAGIAN 4
+--------------------------------------------------------------------------------
+
+A1. Ada DATABASE MASTER kedua: `BOM.accdb` (`\\192.168.1.2\mis\QR_LOGISTIC`),
+    tabel `Barcode` 10 kolom: `Part`, `Description`, `Color`, `Qty`, `From`,
+    `To`, `Packing`, `Workcentre`, `Countpoint`, `Include`
+    (`Makro PROJECT.md:44,351-364,394`). Di-refresh ke `DATABASE!$B$5:$K$6114`
+    saat workbook dibuka. Web app belum punya tabel master ini (dibuat di P1):
+    migrasi saat ini hanya punya `locators.description`
+    (`supabase/migrations/001_init.sql:14`).
+    Master ini dipakai oleh:
+      - `SCAN!A5` (`scan_desc`): lookup `Description` by `Part`, fallback `"na"`
+        (`Makro PROJECT.md:1049`);
+      - `INV!C7` dan `LOG!D7`: lookup `Description` (`1050-1051`);
+      - `PRINT!D10:I10`: `Description`, `Countpoint`, `Include`, `From`, `To`,
+        `Qty` untuk auto-fill (`1052`);
+      - label thermal `paper` (`Description`, `Color`, `Packing`, `From to To`,
+        qty custom vs default) dan A4 12 slot (`1053-1054`).
+    Tanpa ini, paritas cetak/INV/LOG tidak mungkin walau parser & RPC benar.
+
+A2. Bukti parser makro makin tegas: `scan_desc` memotong Part dengan
+    `LEFT(scan_log, FIND(".", scan_log)-1)`, yaitu **segmen sebelum titik
+    pertama** (`Makro PROJECT.md:1049`). Ini berbeda dengan parser web yang
+    membaca dari kanan (`src/lib/parser.ts:8,30`) dan test
+    `src/__tests__/parser.test.ts:18-25` (`ITEM.WITH.DOTS.123.X`). Paritas
+    penuh berarti aturan makro yang menang; data lama tetap harus terbaca.
+
+A3. Mapping tombol sudah terverifikasi (`Makro PROJECT.md:1056-1071`):
+    `SCAN.shape_mode -> submit`, `PRINT.shape_mode -> Print_Mode` (nama shape
+    sama, makro beda), `INV.shape_throw -> Throw_INV`,
+    `LOG` hanya punya tombol `Get_LOG`. Tidak ada tombol untuk `Get_Output`
+    (AUTO DSA), dan kepanjangan DSA tidak ada di source (`:314,676`).
+
+A4. Staging scan makro punya 6 kolom, bukan 5: `Locator`, `Part`, `Desc`,
+    `qty`, `Unique`, `mode` (`scan_delete` = `OFFSET(SCAN!$B$8,2,0,1,6)`,
+    `:1000`), dengan state `scan_locator` `C5`, `scan_mode` `A6`,
+    `scan_records` `D8`, `scan_pending` dinamis (`:993-999`). `Desc` ikut
+    antrean tetapi TIDAK masuk SQL (`:293`).
+
+A5. Zona waktu: `print_month = NOW()+9/24` (WIB) di `Makro PROJECT.md:1015`.
+    Web memformat `Time` memakai `Date` lokal browser tanpa timeZone
+    (`src/lib/api.ts:338-350`), jadi hasil ekspor bisa bergeser jam.
+
+A6. Arsip/log makro punya bug yang sudah didokumentasikan: `Get_LOG` menimpa
+    `raw_log` tiap iterasi minggu dan filter `Time` tidak per minggu
+    (`:1086-1087`), `Get_Output` SQL cacat (`:1085`). Jangan diportir.
+
+A7. PageSetup/PrintArea/ukuran kertas masih belum diekstrak
+    (`Makro PROJECT.md:65`), dan file `.xlsm` asli tidak ada di workspace
+    (glob `**/*.xlsm` = 0). Ukuran label thermal/A4 harus jadi asumsi atau
+    disuplai dari workbook. `paper_serial` adalah broken ref (`:1023`).
+
+A8. Konflik scope lama: `next.txt:96-105` menyatakan generate barcode baru di
+    luar scope, tetapi paritas penuh mensyaratkan cetak label + `RE`
+    (`F-09`/`F-10`, `:691-712`). Catatan scope itu perlu ditandai tidak
+    berlaku lagi.
+
+A9. Checklist `Makro PROJECT.md:1246` meminta pemetaan 21 komponen Excel ke
+    fitur web (atau status "tidak relevan"). Ini belum ada di `PROJECT.md`.
+
+--------------------------------------------------------------------------------
+B. RENCANA TAMBAHAN (LANJUTAN BAGIAN 4, BUKAN PENGGANTI)
+--------------------------------------------------------------------------------
+
+P1. Migration `008+`: buat `public.parts_master` dengan 10 kolom persis
+    `Makro PROJECT.md:394,1166` (`part` PK, `description`, `color`, `qty`,
+    `from_loc`, `to_loc`, `packing`, `workcentre`, `countpoint`, `include`).
+    RLS: staff approved bisa SELECT, admin saja yang INSERT/UPDATE lewat RPC.
+    `parts_master` adalah PENGGANTI `BOM.accdb` dan menjadi satu-satunya
+    source of truth; tidak ada refresh harian dari file Access seperti
+    `ThisWorkbook.cls:21`. Isi awal bisa di-import sekali dari dump Access /
+    CSV/XLSX bila tersedia, atau diisi lewat RPC admin; setelah cutover
+    semua perubahan master dilakukan di Supabase. Backfill tambahan dari
+    `DISTINCT item_name` (buang sufiks MMDD memakai `src/lib/md.ts:10-11,18-30`
+    sebelum jadi `part`) dilakukan untuk data existing. `Description`
+    kosong tetap menghasilkan `"na"` seperti makro.
+
+P2. Ganti lookup Excel `INDEX/MATCH` (`:1049-1054`) dengan server-side join ke
+    `parts_master` di RPC `get_locator_summary`, `get_inventory`, `get_log`,
+    dan payload cetak. Field `Color`, `Packing`, `From-To`, `Countpoint`,
+    `Include`, `Qty` wajib ikut ke payload label; jangan hanya kirim `Part`.
+
+P3. Tabel `scan_pending` (BAGIAN 4 langkah 3) wajib 6 kolom makro + metadata:
+    `locator`, `part`, `desc`, `qty`, `unique_code`, `mode`, `status`,
+    `created_by`, `created_at`. `desc` diambil dari `parts_master` saat scan
+    dan tidak ikut ditulis ke `trx_current`. Status: `pending/committed/failed`.
+    Tombol submit eksplisit di SCAN memakai state `mode`, bukan hard-code
+    `Range("B10")` (bug makro `:1089`).
+
+P4. Parser: jadikan skenario #7 (`Makro PROJECT.md:1204`) sebagai aturan utama
+    (Part = sebelum titik pertama, qty = segmen berikutnya, Unique = sisa yang
+    boleh bertitik). Tetap pertahankan `parseScan` lama sebagai jalur
+    `legacy` untuk-backfill/data existing: tandai baris hasil backfill dengan
+    `parse_version='legacy'`, jangan ubah `item_name` tersimpan, sehingga MD
+    dari sufiks MMDD tidak bergeser. Test `parser.test.ts:18-25` dipindah ke
+    blok test legacy, bukan dihapus.
+
+P5. Pisahkan kontrol `submit` (SCAN) dan toggle `Print_Mode` (PRINT): jangan
+    memakai satu flag `mode` untuk dua hal. Tambah tombol THROW multi-baris
+    setara `shape_throw` dengan konfirmasi default No (`:667`) dan RPC pecah
+    lot. Tombol `Get_Output`/DSA sengaja tidak dibuat sampai spesifikasinya
+    diberikan; tabel `log_archive` tetap disiapkan.
+
+P6. Log & arsip: `week_ending` = Sabtu; filter `log_from`/`log_to`
+    (`LOG!B5`/`LOG!F5`, `:1007-1008`) dibulatkan ke Sabtu dan diterjemahkan
+    menjadi interval half-open per minggu di server (hindari duplikat dan
+    timpa seperti bug `:1086-1087`). RPC `archive_week` harus idempoten:
+    constraint unik `(week_ending, unique_code, locator)` pada arsip, `DELETE`
+    event yang sudah `OUT` dan `archived_at` untuk sisanya; aman dijalankan
+    ulang bila gagal di tengah.
+
+P7. Cetak & waktu: tentukan dulu asumsi ukuran label karena XML PageSetup
+    belum tersedia (`:65`). Pakai QR ECC `M` + margin 4 seperti effective
+    makro (`:1098,1232`) dan `src/components/CrispQRCode.tsx:22-29`. A4: urutan
+    12 slot `N4, AJ4, BF4, N14, ... BF34` (`:708-710`) plus prefix 6 karakter
+    dan suffix 14 digit (`:711-712`). `Unique` dibuat sekali saat label
+    dibuat, dipakai ulang untuk `RE`; `RE` mencatat event dengan timestamp
+    tanpa detik (`:697`). Normalisasi semua tampilan/ekspor ke `Asia/Jakarta`
+    (`api.ts:338-350`). Abaikan `paper_serial` broken ref.
+
+P8. Perbarui dokumen: tandai catatan out-of-scope (`next.txt:96-105`) sebagai
+    tidak berlaku; buat matriks pemetaan 21 komponen Excel di `PROJECT.md`
+    untuk checklist `:1246`; centang checklist `:1244-1255` hanya setelah 17
+    skenario hijau.
+
+--------------------------------------------------------------------------------
+C. URUTAN TAMBAHAN
+--------------------------------------------------------------------------------
+   P1 -> P2 -> P3 -> P4 -> P5 -> P6 -> P7 -> P8, dikerjakan menyatu dengan
+   BAGIAN 4 langkah 1-7. Gate tiap langkah tetap `npm test` + `npm run build`.
+
+--------------------------------------------------------------------------------
+D. KEPUTUSAN & YANG MASIH TERBUKA
+--------------------------------------------------------------------------------
+   Sudah diputuskan: Supabase/Postgres menggantikan BOM.accdb DAN
+   East-QR-Dump.accdb. Tabel master maupun transaksi/stok/log hidup di
+   Supabase sejak awal; tidak ada koneksi runtime ke file Access.
+
+   Masih terbuka:
+   1. Apakah laporan "AUTO DSA"/`Get_Output` harus dibuat? Di makro tidak ada
+      tombol pemanggil dan SQL-nya rusak; tanpa spesifikasi, web hanya
+      menyiapkan datanya.
+   2. Jika ukuran kertas label thermal/A4 tidak bisa disuplai, setuju pakai
+      asumsi 55x55 poin QR + grid A4 12up standar sampai workbook asli tersedia.
+
+================================================================================
+STATUS: ANALISIS ULANG & RENCANA TAMBAHAN DISIMPAN. KODE APLIKASI BELUM DIUBAH.
+================================================================================
+
+================================================================================
+BAGIAN 6 — PROMPT UI ADMIN UNTUK STITCH.AI (DITAMBAHKAN 2026-11-25)
+================================================================================
+Prompt siap pakai untuk halaman admin (Inventory, THROW, Log & Output, Buat
+Label, dan Data Table persis Excel) ditulis di `stitch-design-prompt.md`,
+bagian "Admin Console: Excel-Parity Screens (Desktop / Tablet)". Prompt itu
+memakai keputusan BAGIAN 4-5: Supabase sebagai source of truth, payload QR
+`Part.qty.Unique`, status `OUT/RETURN/RE/THROW`, dan tabel 10 kolom sesuai
+ekspor Excel.
+
+================================================================================
+BAGIAN 7 — STATUS IMPLEMENTASI TERBARU (2026-11-26)
+================================================================================
+
+Sudah dikerjakan di kode:
+  1. Migration `008_excel_parity.sql` (tabel parity, backfill stok awal, RPC
+     `submit_scan`, `return_by_unique`, `throw_lot`, `archive_week`,
+     `record_label`, RLS) dan `009_drop_raw_password.sql`.
+  2. `raw_password` dihapus dari schema, trigger, UI admin, AuthContext, dan
+     `scripts/create-users.mjs`; fallback mutasi non-transaksional dihapus.
+  3. Parser macro/directive, `parseScanLegacy`, mode `?mode=in|move`, alur
+     RETURN via `returnByUnique`, dan antrean OUT yang tetap ada saat gagal.
+  4. Halaman admin `/admin/inventory`, `/admin/log-output`, `/admin/buat-label`,
+     serta Data Table yang mengikuti desain `note.txt`.
+  5. Dokumentasi: `PROJECT.md` bagian 13 berisi pemetaan 21 komponen Excel;
+     checklist `Makro PROJECT.md:1244-1255` diperbarui sesuai bukti aktual.
+
+Verifikasi: `npm test` = 5 file / 74 test lulus; `npm run build` sukses.
+
+Ditambahkan setelah status awal BAGIAN 7:
+  - `src/lib/scanFlow.ts` + `src/__tests__/scanFlow.test.ts`: tiket tanpa
+    locator ditolak, `NA`/`N-OUT`/`#OUT.` dinormalisasi ke `OUT`, `KURASAN-IN`
+    mengarahkan tiket berikutnya ke RETURN, dan `OUT PREPARE` masuk antrean
+    dengan locator yang benar.
+  - `DashboardPage` kini membuat `scan_pending` lewat `createPendingScan` dan
+    men-submit lewat `submitPendingScan`; antrean lokal tetap dipertahankan bila
+    create/submit gagal.
+  - Migration `008` ditambah RPC `create_scan_pending` untuk staging atomik.
+
+Masih terbuka:
+  1. Migration `008` dan `009` akan di-apply manual oleh user ke project
+     Supabase target.
+  2. Scenario 14 (alokasi `Unique` saat cetak label), test integrasi database
+     untuk `submit_scan`, dan decoder QR Excel lama belum terverifikasi.
+  3. Cetak thermal/A4, `window.print`/ESC-POS, dan decoder QR Excel lama masih
+     sengaja ditunda sampai spesifikasi/workbook asli tersedia.
+
+================================================================================
+STATUS: SKENARIO 8-11 SELESAI DI KODE; DEPLOYMENT DB MANUAL, CETAK LABEL,
+DAN VERIFIKASI DECODER EXCEL MASIH MENUNGGU.
+================================================================================
+

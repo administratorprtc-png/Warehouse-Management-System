@@ -10,9 +10,6 @@ export function ManageUsersPage() {
   const [successNotice, setSuccessNotice] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
 
-  // Visible passwords state (toggled per user ID)
-  const [visiblePasswords, setVisiblePasswords] = useState<Set<string>>(new Set())
-
   // User deletion confirmation modal state
   const [userToDelete, setUserToDelete] = useState<Profile | null>(null)
   const [isDeleting, setIsDeleting] = useState(false)
@@ -43,15 +40,6 @@ export function ManageUsersPage() {
   useEffect(() => {
     void load()
   }, [load])
-
-  const togglePasswordVisibility = (id: string) => {
-    setVisiblePasswords((prev) => {
-      const next = new Set(prev)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      return next
-    })
-  }
 
   const update = async (row: Profile, approved: boolean, role: 'staff' | 'admin') => {
     setBusyId(row.id)
@@ -89,7 +77,7 @@ export function ManageUsersPage() {
         <div className="min-w-0">
           <h2 className="text-xl font-bold text-slate-900 tracking-tight">Manage Users</h2>
           <p className="truncate text-xs text-slate-500 mt-0.5 font-medium">
-            Approve new accounts, manage roles, view passwords, and manage the user database
+            Approve new accounts, manage roles, and manage the user database
           </p>
         </div>
       </header>
@@ -127,7 +115,6 @@ export function ManageUsersPage() {
                   <tr>
                     <th className="px-4 py-3 font-semibold">Name</th>
                     <th className="px-4 py-3 font-semibold">NIK</th>
-                    <th className="px-4 py-3 font-semibold">Password</th>
                     <th className="px-4 py-3 font-semibold">Role</th>
                     <th className="px-4 py-3 font-semibold">Status</th>
                     <th className="px-4 py-3 font-semibold text-right">Actions</th>
@@ -137,8 +124,6 @@ export function ManageUsersPage() {
                   {profiles.map((row) => {
                     const isSelf = row.id === user?.id
                     const busy = busyId === row.id
-                    const isPasswordVisible = visiblePasswords.has(row.id)
-                    const hasPassword = Boolean(row.raw_password)
 
                     return (
                       <tr key={row.id} className={row.approved ? 'hover:bg-slate-50/60' : 'bg-warning-light/40'}>
@@ -150,31 +135,6 @@ export function ManageUsersPage() {
                         {/* NIK */}
                         <td className="px-4 py-3 font-mono text-ink-secondary whitespace-nowrap">
                           {row.nik}
-                        </td>
-
-                        {/* Password with View Toggle */}
-                        <td className="px-4 py-3 whitespace-nowrap">
-                          {hasPassword ? (
-                            <div className="flex items-center gap-1.5">
-                              <span className="font-mono text-xs font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-800 border border-slate-200 min-w-[70px] inline-block text-center select-all">
-                                {isPasswordVisible ? row.raw_password : '••••••••'}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => togglePasswordVisibility(row.id)}
-                                className="p-1 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded transition"
-                                title={isPasswordVisible ? 'Hide password' : 'Show password'}
-                              >
-                                <span className="material-symbols-rounded text-sm block">
-                                  {isPasswordVisible ? 'visibility_off' : 'visibility'}
-                                </span>
-                              </button>
-                            </div>
-                          ) : (
-                            <span className="text-[11px] text-slate-400 italic font-mono" title="Legacy account using shared / default password">
-                              (Default)
-                            </span>
-                          )}
                         </td>
 
                         {/* Role */}

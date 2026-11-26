@@ -15,6 +15,16 @@ interface DrawerContextValue {
   closeDrawer: () => void
 }
 
+const ADMIN_DRAWER_ITEMS = [
+  { to: '/admin', label: 'Admin Database', icon: 'admin_panel_settings', end: true },
+  { to: '/admin/table-data', label: 'Data Table', icon: 'table_chart', end: false },
+  { to: '/admin/inventory', label: 'Inventory', icon: 'inventory_2', end: false },
+  { to: '/admin/log-output', label: 'Log & Output', icon: 'receipt_long', end: false },
+  { to: '/admin/buat-label', label: 'Buat Label', icon: 'qr_code_2', end: false },
+  { to: '/admin/md', label: 'Daftar MD', icon: 'event_busy', end: false },
+  { to: '/admin/pengguna', label: 'Kelola Pengguna', icon: 'group', end: false },
+]
+
 const DrawerContext = createContext<DrawerContextValue>({
   openDrawer: () => {},
   closeDrawer: () => {},
@@ -134,56 +144,26 @@ export function ProfileDrawerProvider({ children }: { children: ReactNode }) {
 
               {user.isAdmin && (
                 <>
-                  <button
-                    type="button"
-                    onClick={() => go('/admin')}
-                    className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-semibold ${
-                      location.pathname === '/admin'
-                        ? 'bg-primary-50 text-primary-700'
-                        : 'text-ink hover:bg-surface-muted'
-                    }`}
-                  >
-                    <span className="material-symbols-rounded text-xl">
-                      admin_panel_settings
-                    </span>
-                    Admin Database
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => go('/admin/md')}
-                    className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-semibold ${
-                      location.pathname === '/admin/md'
-                        ? 'bg-primary-50 text-primary-700'
-                        : 'text-ink hover:bg-surface-muted'
-                    }`}
-                  >
-                    <span className="material-symbols-rounded text-xl">event_busy</span>
-                    MD List
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => go('/admin/pengguna')}
-                    className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-semibold ${
-                      location.pathname === '/admin/pengguna'
-                        ? 'bg-primary-50 text-primary-700'
-                        : 'text-ink hover:bg-surface-muted'
-                    }`}
-                  >
-                    <span className="material-symbols-rounded text-xl">group</span>
-                    Manage Users
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => go('/admin/table-data')}
-                    className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-semibold ${
-                      location.pathname === '/admin/table-data'
-                        ? 'bg-primary-50 text-primary-700'
-                        : 'text-ink hover:bg-surface-muted'
-                    }`}
-                  >
-                    <span className="material-symbols-rounded text-xl">table_view</span>
-                    Data Table
-                  </button>
+                  {ADMIN_DRAWER_ITEMS.map((item) => {
+                    const isActive = item.end
+                      ? location.pathname === item.to
+                      : location.pathname.startsWith(item.to)
+                    return (
+                      <button
+                        key={item.to}
+                        type="button"
+                        onClick={() => go(item.to)}
+                        className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-semibold ${
+                          isActive
+                            ? 'bg-primary-50 text-primary-700'
+                            : 'text-ink hover:bg-surface-muted'
+                        }`}
+                      >
+                        <span className="material-symbols-rounded text-xl">{item.icon}</span>
+                        {item.label}
+                      </button>
+                    )
+                  })}
                 </>
               )}
             </nav>

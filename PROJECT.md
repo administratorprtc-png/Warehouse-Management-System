@@ -16,7 +16,7 @@ A mobile-first warehouse scanning web application for rugged Android handhelds (
   - Full-screen high-contrast Vector SVG QR viewer with crisp edge rendering (`shape-rendering: crispEdges`)
   - Screen Wake Lock API (`navigator.wakeLock`) to keep display active during handheld cross-scanning
 - **Export**: `xlsx` (SheetJS) with multi-locator global export
-- **Testing**: `vitest` (36 unit tests covering scan parsing, locator normalization, QR roundtrip, and MD/manual classification)
+- **Testing**: `vitest` (74 unit tests covering macro-parity scan directives and staging flow, locator normalization, QR roundtrip, and MD/manual classification)
 - **Deployment Target**: Vercel (static single-page app via `vercel.json`)
 
 ---
@@ -39,25 +39,32 @@ A mobile-first warehouse scanning web application for rugged Android handhelds (
 │       ├── 002_multi_user.sql # Adds user_nik / user_name attribution columns to items
 │       ├── 003_access_control.sql # profiles, approval/role RLS, admin RPCs, trigger attribution
 │       ├── 004_manual_items_and_md.sql # Nullable unique_id, is_manual, md_date, dynamic MD summary
-│       ├── 005_admin_delete_and_view_passwords.sql # Admin delete user/locator & view credentials
+│       ├── 005_admin_delete_and_view_passwords.sql # Admin delete user/locator; legacy credential-view migration
 │       ├── 006_outbound_and_relocation.sql # Outbound transactions, item relocations, dispatch/relocate RPCs
-│       └── 007_scan_move_and_keterangan.sql # items.keterangan, atomic scan_item RPC (insert/MOVE), OUT/MOVE keterangan updates
+│       ├── 007_scan_move_and_keterangan.sql # items.keterangan, atomic scan_item RPC (insert/MOVE), OUT/MOVE keterangan updates
+│       ├── 008_excel_parity.sql # Additive parity tables, backfill, atomic scan/THROW/archive RPCs, profile RLS
+│       └── 009_drop_raw_password.sql # Drops raw_password and recreates the profile trigger without credential storage
 ├── scripts/
 │   ├── create-users.mjs      # Local admin script: provisions auth users from users.json
 │   └── users.json            # Example user list (name, NIK, role)
 └── src/
     ├── __tests__/
-    │   ├── parser.test.ts    # 17 unit tests for barcode/scan parsing & locator normalization
+    │   ├── macroParity.test.ts # Excel macro scan/directive/QR payload parity tests
+    │   ├── parser.test.ts    # Barcode/scan parsing, legacy parser & locator normalization tests
+    │   ├── scanFlow.test.ts  # Locator guard, NA handling, RETURN mode and OUT PREPARE staging tests
     │   ├── qrRoundtrip.test.ts # Roundtrip encoding & decoding validation tests
-    │   └── md.test.ts        # 17 unit tests for MD parsing, expiry & manual classification
+    │   └── md.test.ts        # MD parsing, expiry & manual classification tests
     ├── components/
     │       ├── AddLocatorModal.tsx # Bottom sheet modal for adding new shelf locators
     │       ├── AddManualItemModal.tsx # Bottom sheet for items without a unique_id (part number, MD, qty)
+    │       ├── AdminLayout.tsx   # Persistent admin sidebar shared by all /admin routes
     │       ├── CrispQRCode.tsx   # High-contrast vector SVG QR renderer with crispEdges & quiet zone
     │       ├── EditQtyModal.tsx  # Modal to adjust item quantity (integer >= 0)
+    │       ├── LinearBarcode.tsx # CODE128 viewer for compatibility cross-scanning
     │       ├── PrintecLogo.tsx   # Printec visual brand logo
     │       ├── ProfileDrawer.tsx # Shared left profile drawer + provider + ProfileButton
-    │       └── ProtectedRoute.tsx # Route guard: auth + approved + adminOnly / staffOnly
+    │       ├── ProtectedRoute.tsx # Route guard: auth + approved + adminOnly / staffOnly
+    │       └── QrSvg.tsx        # SVG QR fallback renderer
     ├── contexts/
     │   └── AuthContext.tsx   # React context: session, profiles row, refreshProfile, signIn, signOut
     ├── hooks/
@@ -70,13 +77,17 @@ A mobile-first warehouse scanning web application for rugged Android handhelds (
     │   ├── database.types.ts # TypeScript database schema types
     │   ├── exportExcel.ts    # SheetJS Excel exporter (.xlsx with formatted date)
     │   ├── parser.ts         # Item scan string regex parser & locator code normalizer
+    │   ├── scanFlow.ts       # Macro scan-session reducer for locator guard, NA and RETURN mode
     │   ├── md.ts             # Shared MD/expiry helpers and exact expired label
     │   └── supabase.ts       # Supabase client initializer
     ├── pages/
     │   ├── AdminPage.tsx     # /admin Split-screen admin workspace (collapsible sidebar, Grid & Master-Detail Table)
+    │   ├── BuatLabelPage.tsx # /admin/buat-label thermal/A4 label preview and RE metadata form; print output intentionally deferred
     │   ├── ConfigNoticePage.tsx # Fallback guide when Supabase credentials are missing
-    │   ├── HomePage.tsx      # Main locator list, live search & Add Locator FAB
+    │   ├── HomePage.tsx      # Main locator list, live search, Add Locator FAB and ?mode=in|move handoff
+    │   ├── InventoryPage.tsx # /admin/inventory lot search and atomic THROW confirmation
     │   ├── LocatorPage.tsx   # Item scanner (scan_item RPC insert/MOVE), continuous wedge input, pending queue, soft delete (staff only)
+    │   ├── LogOutputPage.tsx # /admin/log-output weekly log/output filter, Excel export and archive
     │   ├── LoginPage.tsx     # /masuk name + NIK + password form, rate limit lockout
     │   ├── ManageUsersPage.tsx # /admin/pengguna approval / role management
     │   ├── PendingApprovalPage.tsx # Full-screen gate for unapproved accounts
@@ -93,9 +104,9 @@ A mobile-first warehouse scanning web application for rugged Android handhelds (
 
 ## 3. Data Model & Supabase Setup
 
-Defined in `supabase/migrations/001_init.sql`, amended by `002_multi_user.sql`, `003_access_control.sql`, and `004_manual_items_and_md.sql`.
+Defined in `supabase/migrations/001_init.sql`, amended by `002_multi_user.sql`, `003_access_control.sql`, `004_manual_items_and_md.sql`, `005_admin_delete_and_view_passwords.sql`, `006_outbound_and_relocation.sql`, `007_scan_move_and_keterangan.sql`, `008_excel_parity.sql`, and `009_drop_raw_password.sql`.
 
-**Deployment prerequisite**: apply `004_manual_items_and_md.sql` in Supabase before using manual entry or MD summaries. Because `get_locator_summary()` changed its return type, the migration drops and recreates the function.
+**Deployment prerequisite**: apply migrations `001_init.sql` through `009_drop_raw_password.sql` in order. `008_excel_parity.sql` is additive and backfills active `items` into `inventory_lot`/`trx_current`; `009_drop_raw_password.sql` removes `raw_password`. `supabase/migrations/000.txt` is an alternative full schema and must not be applied to a database already using the `001`-`009` chain.
 
 1. **`locators` table**:
    - `id`: `uuid` PK default `gen_random_uuid()`
@@ -128,15 +139,22 @@ Defined in `supabase/migrations/001_init.sql`, amended by `002_multi_user.sql`, 
    - Computes server-side aggregates per active locator: `item_count`, `total_qty`, `last_item_name`, `last_updated`, plus dynamic `expired_count` / `manual_count`.
 
 5. **Row Level Security (RLS)**:
-   - Enabled on `locators`, `items`, and `profiles`.
+   - Enabled on `locators`, `items`, `profiles`, and all `008_excel_parity.sql` tables.
+   - `profiles` RLS is explicitly enabled by `008_excel_parity.sql`; `raw_password` and the admin credential-display UI were removed by `009_drop_raw_password.sql`.
    - `locators` / `items`: only `authenticated` users whose own `profiles.approved = true` can select or insert; admins can delete locators only via `admin_delete_locator`.
    - Deletion is soft delete (`deleted_at = now()`), allowing 5-second undo; `admin_delete_locator` also soft-deletes that locator's active items.
-   - Permissions granted to `anon` and `authenticated` for sanctioned functions with strict RLS enforcement.
+   - New parity functions are `security definer`, guarded by `is_approved()` / `is_admin()`, granted only to `authenticated`, and revoked from `anon`.
 
 6. **Access-control RPCs** (`003_access_control.sql`):
    - `admin_set_user(user_id, approved, role)`: blocks self-edit and demoting the last admin; raises Indonesian error messages.
    - `admin_delete_locator(locator_id)`: admin-only soft delete of locator + its active items.
    - `set_item_attribution()` trigger: overwrites `user_nik` / `user_name` from `profiles` and blocks admin inserts.
+
+7. **Excel-parity objects** (`008_excel_parity.sql`):
+   - `parts_master` replaces `BOM.accdb`; `inventory_lot`, `trx_current`, `out_prepare`, `scan_pending`, `labels`, `throw_allocation`, `log_entry`, `log_archive`, and `output_archive` replace the Access dump/worksheet state.
+   - Atomic RPCs: `submit_scan`, `return_by_unique`, `throw_lot`, `archive_week`, `record_label`, `get_inventory_lots`, and `get_log_rows`.
+   - `week_ending` and `archived_at` replace dynamic `Log_YYMMDD` / `Output_YYMMDD` tables and the `Time = 1` sentinel.
+   - `formatExportTime()` renders `Asia/Jakarta` while preserving the legacy `hh:mm:ss AM | dd-Mon-yy` shape.
 
 ---
 
@@ -157,9 +175,13 @@ The Admin Database page implements a two-state layout based on the updated desig
 ### 5.1 Left Persistent Sidebar Navigation (`w-64`)
 - **Branding**: Scanner icon container with "Warehouse Management System" and "Printec Locator System" subtitle.
 - **Nav Links**:
-  - `Admin Database`: Primary view toggle. Resets selected locator and displays the 3-column Grid View.
-  - `Daftar MD`: Opens the read-only expired-items list with an active counter badge.
-  - `Kelola Pengguna`: Navigates to `/admin/pengguna` for staff approval & role delegation.
+   - `Admin Database`: Primary view toggle. Resets selected locator and displays the 3-column Grid View.
+   - `Data Table`: `/admin/table-data`, 10-column filterable table matching Excel export.
+   - `Inventory`: `/admin/inventory`, stock search and THROW confirmation.
+   - `Log & Output`: `/admin/log-output`, weekly log/output filter, Excel export and archive.
+   - `Buat Label`: `/admin/buat-label`, label preview and RE metadata form; print output intentionally deferred.
+   - `Daftar MD`: Opens the read-only expired-items list with an active counter badge.
+   - `Kelola Pengguna`: Navigates to `/admin/pengguna` for staff approval & role delegation.
 - **Bottom Profile Trigger & Drawer**:
   - Displays user avatar, name, and `NIK • ADMIN`.
   - Clicking toggles an anchored popup card showing initials, Name, NIK, `ADMIN` & `Disetujui` pills, and a red `Keluar` button (triggers confirmation modal).
@@ -221,12 +243,13 @@ Replaced legacy print/PDF preview and the old selection-grid/50-item-limit flow 
 
 ## 8. Item Scan Parsing Rules
 
-- **Format**: `{item_name}.{qty}.{unique_id}`
-- **Example**: `JRY61-MA10.500.NER-WH26102300280084`
-- **Regex**: `/^(.+)\.(\d+)\.([^.]+)$/`
-  - Parses from the right so `item_name` can contain periods (e.g. `PCB.REV.3.2`).
-  - Cleans `\r\n\0` appended by hardware scanners.
-  - Invalid format triggers error chime and displays `"Format scan tidak dikenali"`.
+- **Macro ticket format**: `{part}.{qty}.{unique}` where `part` is the segment before the first dot, `qty` is the next numeric segment, and `unique` is all remaining segments joined with dots.
+  - Example: `BCP36-9991.100.180417.0001` → part `BCP36-9991`, qty `100`, unique `180417.0001`.
+  - If the segment after the first dot is not numeric, `parseScan()` falls back to the next numeric segment so legacy dotted item names still parse.
+  - `parseScanLegacy()` preserves the old right-to-left rule for existing data and is tagged `parse_version: 'legacy'`.
+- **Directives** (`parseDirective`): `#A-01-02` and `A-01-02` → locator `A-01-02`; `#OUT.`, `N-OUT`, `NA`, `NA->OUT` and `NA -> OUT` → locator `OUT`; all `OUT PREPARE` variants → locator `OUT PREPARE`; `KURASAN-IN` → mode `K` / locator `RETURN`.
+- **Input cleanup**: trims whitespace and strips `\r\n\0` appended by hardware scanners.
+- **Invalid format** triggers error chime and displays `"Format scan tidak dikenali"`.
 - **MD Extraction**:
   - Trailing `MMDD` in `item_name` (e.g. `JJN62-4B10 1103`) is converted to `items.md_date` at insert time.
   - Legacy rows without `md_date` are parsed on read with a safe fallback; unparseable names remain non-expired.
@@ -260,6 +283,7 @@ When scanning or adding a manual item inside a locator folder (`/lokator/:id`):
 | **Phase 7** | Multi-user name + NIK login, admin gate, per-user scan attribution | ✅ Completed |
 | **Phase 8** | Admin Workspace Redesign: Persistent sidebar, Grid to Split Master-Detail Table, Global Excel Export | ✅ Completed |
 | **Phase 9** | Staff Manual Item Entry, Nullable `unique_id`, Daily MD Expiry Across All Pages, QR Manual Placeholder, Simplified Locator Form | ✅ Completed |
+| **Phase 10** | Excel-parity scan directives, `scan_pending` staging/submit, additive DB model/atomic RPCs, Inventory/THROW, Log/Output, Buat Label, profile RLS and `raw_password` removal | ✅ Completed in code (DB migrations applied manually by user; print output intentionally deferred) |
 
 ---
 
@@ -275,6 +299,12 @@ When scanning or adding a manual item inside a locator folder (`/lokator/:id`):
 - [x] **MD Expiration Tracking**: `md_date <= today` flags items red with `Item sudah Expired` on locator, home, QR, and admin views; items without dates remain aman.
 - [x] **Continuous Hardware Scanning**: Inputs remain auto-focused with Enter submission.
 - [x] **No Secrets in Bundle**: No service_role keys or secrets bundled in client distribution.
+- [x] **Macro Parser Parity**: `parseDirective()` handles `#`, `OUT`, `OUT PREPARE`, `KURASAN-IN`, `NA->OUT`, and dotted `Unique`; legacy dotted item names remain available through `parseScanLegacy()`.
+- [x] **Profile Security**: `profiles` RLS is enabled by `008_excel_parity.sql`; `raw_password`, its trigger write, and credential-display UI were removed by `009_drop_raw_password.sql`.
+- [x] **Excel-Parity Admin Screens**: `/admin/inventory`, `/admin/log-output`, `/admin/buat-label`, and the restyled `/admin/table-data` are routed and navigable from the persistent sidebar.
+- [x] **Macro Scan/Submit Flow**: tickets require a scanned locator, `NA`/`N-OUT` normalize to `OUT`, `KURASAN-IN` routes the next ticket to `returnByUnique`, and submitted queue items go through `createPendingScan` → `submitPendingScan`.
+- [x] **OUT PREPARE Staging**: OUT PREPARE tickets are staged with locator `OUT PREPARE`; `submit_scan` writes `out_prepare` and `trx_current` with one shared timestamp.
+- [ ] **Print Output and Label Unique**: thermal/A4 output and label `Unique` allocation remain pending spec; QR compatibility with the legacy Excel decoder also remains unverified.
 
 ---
 
@@ -283,12 +313,12 @@ When scanning or adding a manual item inside a locator folder (`/lokator/:id`):
 ### Run Locally
 ```bash
 npm install
-npm test          # 36 passing unit tests
+npm test          # 74 passing unit tests
 npm run build     # Production build to dist/
 npm run preview   # Preview built app locally
 ```
 
-> Pastikan `supabase/migrations/001_init.sql` sampai `007_scan_move_and_keterangan.sql` sudah dijalankan berurutan di project Supabase sebelum menjalankan aplikasi frontend.
+> Pastikan `supabase/migrations/001_init.sql` sampai `009_drop_raw_password.sql` sudah dijalankan berurutan di project Supabase sebelum menjalankan aplikasi frontend. `008_excel_parity.sql` harus tepat setelah `007_scan_move_and_keterangan.sql`, lalu `009_drop_raw_password.sql`. Jangan menjalankan `supabase/migrations/000.txt` pada database yang memakai rantai `001`-`009`.
 
 ### Deploy to Vercel
 1. Push code to GitHub repository.
@@ -298,3 +328,35 @@ npm run preview   # Preview built app locally
    - `VITE_SUPABASE_ANON_KEY`
    - `VITE_AUTH_EMAIL_DOMAIN`
 4. Deploy! `vercel.json` already contains SPA fallback rewrite rule.
+
+---
+
+## 13. Excel-to-Web Component Mapping
+
+Mapping for `Makro PROJECT.md:1246` (21 components from `Makro PROJECT.md:125-149`). Status describes whether a component has a mapped web counterpart, not whether every macro scenario has an end-to-end test.
+
+| # | Excel component | Web counterpart | Status |
+|---:|---|---|---|
+| 1 | `Microsoft Excel Objects/ThisWorkbook.cls` | Supabase Auth + `ProtectedRoute` + approval gate + RLS; Access refresh and whitelist are intentionally not ported | Implemented |
+| 2 | `Microsoft Excel Objects/Scan.cls` | `src/lib/parser.ts`, `src/lib/scanFlow.ts`, `DashboardPage` via `createPendingScan`/`submitPendingScan`, `scan_pending` and `submit_scan` RPC; `LocatorPage` still uses `createItem` | Partial |
+| 3 | `Microsoft Excel Objects/Inv.cls` | `InventoryPage`, `getInventoryRows`, `throwLot`, `inventory_lot` and `throw_lot` RPC | Implemented |
+| 4 | `Microsoft Excel Objects/Log.cls` | `LogOutputPage`, `getLogRows`, `archiveWeek`, `log_entry`, `log_archive`, `output_archive` | Implemented |
+| 5 | `Microsoft Excel Objects/Imprint.cls` | `BuatLabelPage` controls, `recordLabelPrint`, `labels` and `record_label` RPC; actual printer output deferred | Partial |
+| 6 | `Microsoft Excel Objects/Database.cls` | `parts_master`, `getPartsMaster`, label form lookup; daily Access refresh intentionally not ported | Partial |
+| 7 | `Microsoft Excel Objects/Sheet2.cls` | Empty template sheet with no behavior to port | Not relevant |
+| 8 | `Modules/QRCode.bas` | `CrispQRCode`, `QrSvg`, `LinearBarcode`, `QRPage`; Excel shape-rendering internals not ported | Partial |
+| 9 | `Modules/Query.bas` | Parameterized Supabase data layer and transactional RPCs replace ADODB `Run_SQL` | Implemented |
+| 10 | `Modules/Variables.bas` | React Router, `AdminLayout`, `useOnlineStatus`, per-request errors; `LogPath` not needed | Implemented |
+| 11 | `Microsoft Excel Objects/Paper.cls` | Thermal preview in `BuatLabelPage`; no output path yet | Partial |
+| 12 | `Modules/Printing.bas` | Print controls/preview and `record_label` RPC; no `window.print`/ESC-POS call and no wired RE log call yet | Partial |
+| 13 | `Microsoft Excel Objects/raw.cls` | `LocatorPage` localStorage queue + `scan_pending` staging; no UI caller for `submitPendingScan` yet | Partial |
+| 14 | `Forms/DatePicker.frm` | Orphan VBA form; date needs covered by native inputs in `LogOutputPage` and `AddManualItemModal` | Not relevant |
+| 15 | `Modules/Main.bas` | Split across `DashboardPage`, `LocatorPage`, `InventoryPage`, `LogOutputPage`, API/RPCs; Dashboard now uses the full `submit_scan` UI path, staff IN/MOVE remains on legacy `createItem` | Partial |
+| 16 | `Modules/Module1.bas` | Dead experiment macros with no caller | Not relevant |
+| 17 | `Microsoft Excel Objects/PaperA4.cls` | 12-slot A4 preview in `BuatLabelPage`; no print/PDF output yet | Partial |
+| 18 | `Modules/Module2.bas` | VBA source export utility; `exportExcel` exports application data, not VBA source | Not relevant |
+| 19 | `Forms/DatePicker.frx` | Binary UserForm design blob | Not relevant |
+| 20 | `_INDEX.txt` | VBA export artifact | Not relevant |
+| 21 | `_PROCEDURES.txt` | VBA export artifact | Not relevant |
+
+Unverified parity gaps: scenario 14 label `Unique` allocation, legacy Excel runtime QR decoding, and a database integration test for `submit_scan`. Scenarios 8-11 are covered by `src/__tests__/scanFlow.test.ts` plus the Dashboard `createPendingScan`/`submitPendingScan` path; see `Makro PROJECT.md:1247` and `:1254`.

@@ -1,5 +1,5 @@
 import { useEffect, useState, useMemo, useCallback } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
   getLocatorSummaries,
   type LocatorSummary,
@@ -7,12 +7,13 @@ import {
 import { useAuth } from '../contexts/AuthContext'
 import { useOnlineStatus } from '../hooks/useOnlineStatus'
 import { useToday } from '../hooks/useToday'
-import { EXPIRED_LABEL } from '../lib/md'
 import { AddLocatorModal } from '../components/AddLocatorModal'
 import { PrintecLogo } from '../components/PrintecLogo'
 
 export function HomePage() {
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const mode = searchParams.get('mode') === 'move' ? 'move' : 'in'
   const { user } = useAuth()
   const isOnline = useOnlineStatus()
   const today = useToday()
@@ -66,6 +67,9 @@ export function HomePage() {
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-base font-bold text-ink">Locator List</h1>
+              <span className="rounded-full bg-primary-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-primary-700">
+                {mode}
+              </span>
               {/* Real Online connectivity dot */}
               <span
                 className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
@@ -199,7 +203,7 @@ export function HomePage() {
               return (
                 <div
                   key={loc.id}
-                  onClick={() => navigate(`/lokator/${loc.id}`)}
+                  onClick={() => navigate(`/lokator/${loc.id}?mode=${mode}`)}
                   className={`card p-4 transition-all hover:shadow-card-hover active:scale-[0.99] cursor-pointer border ${
                     hasExpired
                       ? '!bg-red-50 !border-red-300'

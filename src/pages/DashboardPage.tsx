@@ -2,15 +2,27 @@ import { useState, useRef, useEffect, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Html5Qrcode } from 'html5-qrcode'
 import { useAuth } from '../contexts/AuthContext'
-import { findItemByUniqueId, dispatchItem, Item } from '../lib/api'
-import { parseScan } from '../lib/parser'
+import {
+  createPendingScan,
+  findItemByUniqueId,
+  returnByUnique,
+  submitPendingScan,
+  Item,
+} from '../lib/api'
+import { parseDirective } from '../lib/parser'
+import { resolveDirective, type ScanSessionState } from '../lib/scanFlow'
 import { getMdDate, isExpired, formatMdDate } from '../lib/md'
 import { playSuccessBeep, playErrorTone, playDuplicateBuzz } from '../lib/audio'
 
 interface ScannedOutItem {
   id: string
   name: string
+  part: string
   locator: string
+  targetLocator: string
+  scanMode: '' | 'K'
+  parseVersion: 'macro' | 'legacy'
+  pendingId: string | null
   qty: number
   uniqueId: string
   isExpired: boolean
@@ -39,6 +51,15 @@ export function DashboardPage() {
   useEffect(() => {
     queueRef.current = queue
   }, [queue])
+
+  const [scanSession, setScanSession] = useState<ScanSessionState>({
+    locator: null,
+    mode: '',
+  })
+  const scanSessionRef = useRef(scanSession)
+  useEffect(() => {
+    scanSessionRef.current = scanSession
+  }, [scanSession])
 
   const [isCameraActive, setIsCameraActive] = useState(false)
   const [isSubmitModalOpen, setIsSubmitModalOpen] = useState(false)
@@ -131,7 +152,6 @@ export function DashboardPage() {
       const trimmed = rawText.trim()
       if (!trimmed) return
 
-      // 1 second debounce against double-submit (Identical to LocatorPage)
       if (
         trimmed === lastScanCodeRef.current &&
         now - lastScanTimeRef.current < 1000
@@ -145,43 +165,99 @@ export function DashboardPage() {
       isProcessingRef.current = true
 
       try {
-        const parsed = parseScan(trimmed)
-        const targetUniqueId = parsed.ok ? parsed.value.unique_id : trimmed
+        const resolution = resolveDirective(scanSessionRef.current, parseDirective(trimmed))
 
-        // Cek duplikat di antrean lokal saat ini
-        const isDuplicate = queueRef.current.some(
-          (it) => it.uniqueId.toUpperCase() === targetUniqueId.toUpperCase()
-        )
-        if (isDuplicate) {
-          playDuplicateBuzz()
-          showScanToast('duplicate', `Item ${targetUniqueId} sudah ada di antrean!`)
+        if (resolution.kind === 'locator' || (resolution.kind === 'return' && !resolution.item)) {
+          setScanSession(resolution.state)
+          playSuccessBeep()
+          showScanToast('success', resolution.message)
           return
         }
 
-        const itemRecord = await findItemByUniqueId(targetUniqueId)
+        if (resolution.kind === 'blocked') {
+          playErrorTone()
+          showScanToast('error', resolution.message)
+          return
+        }
+
+        if (resolution.kind === 'return' && resolution.item) {
+          const targetUniqueId = resolution.item.unique_id
+          try {
+            await returnByUnique(targetUniqueId)
+            playSuccessBeep()
+            showScanToast('success', `RETURN ${targetUniqueId} berhasil`)
+          } catch (err: any) {
+            playErrorTone()
+            showScanToast(
+              'error',
+              `Gagal RETURN ${targetUniqueId}: ${err?.message || 'Failed to return item.'}`
+            )
+          }
+          return
+        }
+
+        if (resolution.kind !== 'pending') return
+        const item = resolution.item
+        const isDuplicate = queueRef.current.some(
+          (queued) => queued.uniqueId.toUpperCase() === item.unique_id.toUpperCase()
+        )
+        if (isDuplicate) {
+          playDuplicateBuzz()
+          showScanToast('duplicate', `Item ${item.unique_id} sudah ada di antrean!`)
+          return
+        }
+
+        const itemRecord = await findItemByUniqueId(item.unique_id)
         if (!itemRecord) {
           playErrorTone()
-          showScanToast('error', `ID "${targetUniqueId}" tidak ditemukan.`)
+          showScanToast('error', `ID "${item.unique_id}" tidak ditemukan.`)
           return
         }
 
         const expired = isExpired(itemRecord, today)
         const itemMd = getMdDate(itemRecord, today)
+        let pendingId: string | null = null
+        let pendingStoredLocally = false
+
+        try {
+          pendingId = await createPendingScan({
+            locator: resolution.locator,
+            locatorId: null,
+            part: item.item_name,
+            description: itemRecord.item_name,
+            qty: item.qty,
+            uniqueCode: item.unique_id,
+            mode: resolution.mode || null,
+            parseVersion: resolution.parseVersion,
+          })
+        } catch {
+          pendingStoredLocally = true
+        }
 
         const newItem: ScannedOutItem = {
           id: itemRecord.id,
           name: itemRecord.item_name,
-          locator: itemRecord.locators?.code || '—',
-          qty: itemRecord.qty,
-          uniqueId: itemRecord.unique_id || targetUniqueId,
+          part: item.item_name,
+          locator: resolution.locator,
+          targetLocator: resolution.locator,
+          scanMode: resolution.mode,
+          parseVersion: resolution.parseVersion,
+          pendingId,
+          qty: item.qty,
+          uniqueId: item.unique_id,
           isExpired: expired,
           mdDate: formatMdDate(itemMd),
           originalItem: itemRecord,
         }
 
-        playSuccessBeep()
         setQueue((prev) => [newItem, ...prev])
-        showScanToast('success', `Item ${newItem.name} (${newItem.qty} pcs)`)
+        if (pendingStoredLocally) {
+          playErrorTone()
+          showScanToast('error', `Pending ${item.unique_id} disimpan lokal untuk retry`)
+        } else {
+          playSuccessBeep()
+          showScanToast('success', `Item ${newItem.name} (${newItem.qty} pcs) → ${resolution.locator}`)
+        }
       } catch (err: any) {
         playErrorTone()
         showScanToast('error', err?.message || 'Failed to process item.')
@@ -259,21 +335,45 @@ export function DashboardPage() {
   const confirmSubmitOut = async () => {
     if (queue.length === 0) return
     setIsSubmitting(true)
+    const workingQueue = [...queue]
+    const succeededIndexes: number[] = []
+
     try {
-      for (const item of queue) {
-        await dispatchItem({
-          itemId: item.id,
-          qty: item.qty,
-          note: item.isExpired ? 'Dispatched (MD Warning)' : 'Normal dispatch',
-        })
+      for (let idx = 0; idx < workingQueue.length; idx += 1) {
+        const item = workingQueue[idx]
+        try {
+          let pendingId = item.pendingId
+          if (!pendingId) {
+            pendingId = await createPendingScan({
+              locator: item.targetLocator,
+              locatorId: null,
+              part: item.part,
+              description: item.name,
+              qty: item.qty,
+              uniqueCode: item.uniqueId,
+              mode: item.scanMode || null,
+              parseVersion: item.parseVersion,
+            })
+            workingQueue[idx] = { ...item, pendingId }
+          }
+          await submitPendingScan(pendingId)
+          succeededIndexes.push(idx)
+        } catch (err: any) {
+          setQueue(workingQueue)
+          playErrorTone()
+          showScanToast(
+            'error',
+            `Gagal submit ${item.name} (${item.uniqueId}): ${err?.message || 'Failed to save to database.'} Antrean tetap disimpan.`
+          )
+          return
+        }
       }
+
+      const remaining = workingQueue.filter((_, idx) => !succeededIndexes.includes(idx))
+      setQueue(remaining)
+      if (remaining.length === 0) setIsSubmitModalOpen(false)
       playSuccessBeep()
-      setQueue([])
-      setIsSubmitModalOpen(false)
-      showScanToast('success', 'All items dispatched successfully!')
-    } catch (err: any) {
-      playErrorTone()
-      showScanToast('error', err?.message || 'Failed to save to database.')
+      showScanToast('success', `${succeededIndexes.length} item berhasil disubmit!`)
     } finally {
       setIsSubmitting(false)
     }
@@ -458,6 +558,20 @@ export function DashboardPage() {
                 <span className="px-2.5 py-0.5 rounded-full bg-[#DBEAFE] text-[#1E3A8A] text-[12px] font-semibold tabular-nums">
                   {queue.length} Items
                 </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 px-1">
+                <span className="px-2.5 py-1 rounded-full bg-white border border-[#CBD5E1] font-mono text-[11px] text-[#1E3A8A]">
+                  Locator: {scanSession.locator ?? '-'}
+                </span>
+                {scanSession.mode === 'K' && (
+                  <span className="px-2.5 py-1 rounded-full bg-[#FEE2E2] border border-[#DC2626]/40 font-mono text-[11px] text-[#991B1B]">
+                    RETURN (K)
+                  </span>
+                )}
+                {!scanSession.locator && (
+                  <span className="text-[11px] text-[#475569]">Scan locator dulu sebelum tiket</span>
+                )}
               </div>
 
               <div id="queue-list" className="flex flex-col gap-3">
@@ -732,7 +846,7 @@ export function DashboardPage() {
                 <span className="material-symbols-outlined text-[20px]">cloud_upload</span>
               </div>
               <h3 className="font-bold text-[16px] text-[#0F172A]">
-                Dispatch {queue.length} item{queue.length > 1 ? 's' : ''}?
+                Submit {queue.length} item{queue.length > 1 ? 's' : ''}?
               </h3>
             </div>
             <div className="flex items-center justify-end gap-2">

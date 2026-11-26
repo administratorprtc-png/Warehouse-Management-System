@@ -61,7 +61,7 @@ update public.profiles set role = 'admin', approved = true where nik = 'MG057';
 ## Supabase Manual Steps
 
 1. Create a Supabase project at [supabase.com](https://supabase.com).
-2. In **SQL Editor**, run `supabase/migrations/001_init.sql` through `007_scan_move_and_keterangan.sql` in order (`001` → `002` → `003` → `004` → `005` → `006` → `007`; re-running `003` is safe and repairs provisioned admins). Apply all migrations before deploying the frontend.
+2. In **SQL Editor**, run `supabase/migrations/001_init.sql` through `009_drop_raw_password.sql` in order (`001` → `002` → `003` → `004` → `005` → `006` → `007` → `008_excel_parity.sql` → `009_drop_raw_password.sql`; re-running `003` is safe and repairs provisioned admins). Apply all migrations before deploying the frontend. Do not run `supabase/migrations/000.txt` on a project that already uses the `001`-`009` chain.
 3. **Authentication → Providers → Email**: turn **Enable Email Signup** ON so `/daftar` can create accounts.
 4. **Authentication → Settings**: turn **Confirm email** OFF so new users are signed in immediately.
 5. Copy Project URL and anon public key into `.env` (**Project Settings → API**).
