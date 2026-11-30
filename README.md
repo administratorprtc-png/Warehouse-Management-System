@@ -123,19 +123,22 @@ npm test          # run unit tests
 
 Label thermal dicetak lewat agent lokal di PC yang sama dengan printer USB. Pastikan migration `012_print_labels.sql` sudah dijalankan dan `/admin/buat-label` terbuka di PC tersebut.
 
+Cara paling mudah: **double-click** `tools\thermal-print-agent\start-print-agent.cmd`. Agent ini hanya memakai **Windows PowerShell 5.1** yang sudah bawaan Windows — tidak butuh Node, npm, `npm install`, atau hak administrator. Biarkan jendela terminalnya terbuka selama pakai fitur cetak; kalau ditutup, badge di UI kembali menjadi **Agent tidak aktif**.
+
+Untuk mengubah printer/node/origin, buka PowerShell di folder `tools\thermal-print-agent` lalu jalankan:
+
 ```powershell
-cd tools/thermal-print-agent
-$env:PORT = "7482"
-$env:PRINTER_NAME = "EPSON TM-T88V Receipt"
-$env:ALLOWED_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173"
-npm start
+$env:PRINT_AGENT_PORT = "7482"
+$env:PRINT_AGENT_PRINTER = "EPSON TM-T88V Receipt"
+$env:PRINT_AGENT_ALLOWED_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\print-agent.ps1
 ```
 
-Agent tidak punya dependency npm, jadi `npm install` tidak perlu. Cek `http://127.0.0.1:7482/health` dan `http://127.0.0.1:7482/printers`; status printer harus muncul di header halaman **Buat Label Thermal**.
+Cek `http://127.0.0.1:7482/health` dan `http://127.0.0.1:7482/printers`; status printer harus muncul di header halaman **Buat Label Thermal**.
 
 Alur di UI: pilih part dari `parts_master`, isi qty/copies, kode station 6 karakter (random sekali saat pertama dibuka, bisa diganti), lalu **Tambah ke Daftar**. **Cetak Label** menyimpan satu label per copy dengan Unique format Excel, mengirim PNG ke agent, lalu menandai status `sent`/`failed`. Mode RE membuat Unique baru, menyimpan Unique induk di `labels.recreated_from`, dan menulis `log_entry` RE; tidak menulis `trx_current` RE otomatis. **Cetak via Browser** hanya fallback preview/kalibrasi.
 
-Untuk mengunci agent, isi `AGENT_TOKEN` di server dan `VITE_PRINT_AGENT_TOKEN` di frontend dengan nilai yang sama. Ukuran awal label 58×40 mm; kalibrasi dari hasil cetak nyata bila perlu.
+Untuk mengunci agent, isi `PRINT_AGENT_TOKEN` di server dan `VITE_PRINT_AGENT_TOKEN` di frontend dengan nilai yang sama. Ukuran awal label 58×40 mm; kalibrasi dari hasil cetak nyata bila perlu.
 
 ## Deploy to Vercel
 
