@@ -15,3 +15,30 @@ export function getEmailDomain(): string {
 export function authEmailForNik(nik: string): string {
   return `${normalizeNik(nik).toLowerCase()}@${getEmailDomain()}`
 }
+
+export function describeAuthError(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error ?? '')
+  const lower = message.toLowerCase()
+  const status = typeof error === 'object' && error !== null && 'status' in error
+    ? Number((error as { status?: unknown }).status)
+    : undefined
+  const code = typeof error === 'object' && error !== null && 'code' in error
+    ? String((error as { code?: unknown }).code ?? '')
+    : ''
+
+  if (
+    status === 429 ||
+    code === 'over_email_send_rate_limit' ||
+    code === 'over_request_rate_limit' ||
+    lower.includes('rate limit')
+  ) {
+    return 'Terlalu banyak percobaan masuk/email. Tunggu beberapa menit, lalu coba lagi. Jika terus muncul, matikan Confirm email di Supabase atau pasang SMTP.'
+  }
+  if (lower.includes('email not confirmed')) {
+    return 'Akun belum dikonfirmasi. Hubungi admin atau pastikan Confirm email dimatikan di Supabase.'
+  }
+  if (lower.includes('invalid login credentials')) {
+    return 'Name, NIK, atau password salah.'
+  }
+  return message || 'Autentikasi gagal.'
+}

@@ -66,6 +66,8 @@ update public.profiles set role = 'admin', approved = true where nik = 'MG057';
 4. **Authentication → Settings**: turn **Confirm email** OFF so new users are signed in immediately.
 5. Copy Project URL and anon public key into `.env` (**Project Settings → API**).
 
+> Jika login/signup menampilkan **email rate limit exceeded**: cek **Authentication → Logs** di Supabase. Password login memakai `/auth/v1/token` (limit IP, 30/5 menit) dan tidak mengirim email; error email biasanya berasal dari `/signup`, `/recover`, atau `/resend` saat **Confirm email** masih ON. Matikan Confirm email, tunggu ±1 jam untuk kuota built-in (2 email/jam), atau pasang custom SMTP lalu naikkan **Authentication → Rate Limits → Email**. Aplikasi kini menampilkan pesan lokal dan cooldown 5 menit otomatis saat limit terkena.
+
 ## Create User Accounts
 
 New employees register themselves at `/daftar` with **name, NIK, and password** — no email field, `users.json`, or redeploy needed. Supabase Auth still stores a hidden internal email `<NIK>@<AUTH_EMAIL_DOMAIN>`; no real inbox is needed when **Confirm email** is OFF. The signup trigger creates a `profiles` row with `approved = false`, `role = 'staff'`. An admin must approve them at `/admin/pengguna` before the app shows any data. Admin rights come only from the database.

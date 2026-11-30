@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react'
 import { supabase } from '../lib/supabase'
-import { authEmailForNik, normalizeName, normalizeNik } from '../lib/auth'
+import { authEmailForNik, describeAuthError, normalizeName, normalizeNik } from '../lib/auth'
 import type { Session } from '@supabase/supabase-js'
 import type { Database } from '../lib/database.types'
 
@@ -125,8 +125,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         password,
       })
 
-      if (error || !data.session) {
-        throw new Error('Invalid name, NIK, or password')
+      if (error) {
+        throw new Error(describeAuthError(error))
+      }
+      if (!data.session) {
+        throw new Error('Name, NIK, atau password salah')
       }
 
       const row = await loadProfile(data.user.id)
@@ -170,9 +173,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       if (error) {
         if (error.message.toLowerCase().includes('signups not allowed')) {
-          throw new Error('Signups are not enabled in Supabase. Contact an admin.')
+          throw new Error('Pendaftaran tidak aktif di Supabase. Hubungi admin.')
         }
-        throw new Error(error.message)
+        throw new Error(describeAuthError(error))
       }
       if (!data.user) throw new Error('Failed to create account. Please try again.')
 

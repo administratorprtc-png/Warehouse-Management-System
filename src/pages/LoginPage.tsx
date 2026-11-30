@@ -5,6 +5,8 @@ import { PrintecLogo } from '../components/PrintecLogo'
 
 const MAX_FAILED_ATTEMPTS = 5
 const LOCKOUT_SECONDS = 60
+const RATE_LIMIT_COOLDOWN_SECONDS = 300
+const LOCKOUT_KEY = 'wms.loginLockoutUntil'
 
 export function LoginPage() {
   const navigate = useNavigate()
@@ -18,7 +20,10 @@ export function LoginPage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(false)
   const [failedCount, setFailedCount] = useState(0)
-  const [lockoutRemaining, setLockoutRemaining] = useState(0)
+  const [lockoutRemaining, setLockoutRemaining] = useState(() => {
+    const until = Number(localStorage.getItem(LOCKOUT_KEY) || 0)
+    return Math.max(0, Math.ceil((until - Date.now()) / 1000))
+  })
 
   const fromPath =
     (location.state as { from?: { pathname?: string } } | null)?.from?.pathname || ''
@@ -35,6 +40,7 @@ export function LoginPage() {
       setLockoutRemaining((prev) => {
         if (prev <= 1) {
           clearInterval(timer)
+          localStorage.removeItem(LOCKOUT_KEY)
           setFailedCount(0)
           return 0
         }
@@ -44,6 +50,12 @@ export function LoginPage() {
 
     return () => clearInterval(timer)
   }, [lockoutRemaining])
+
+  const startLockout = (seconds: number) => {
+    const until = Date.now() + seconds * 1000
+    localStorage.setItem(LOCKOUT_KEY, String(until))
+    setLockoutRemaining(seconds)
+  }
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -64,13 +76,13 @@ export function LoginPage() {
       const nextFailed = failedCount + 1
       setFailedCount(nextFailed)
 
-      if (nextFailed >= MAX_FAILED_ATTEMPTS) {
-        setLockoutRemaining(LOCKOUT_SECONDS)
-        setErrorMessage(`Locked for ${LOCKOUT_SECONDS}s`)
-      } else {
-        const message = err instanceof Error ? err.message : 'Sign in failed'
-        setErrorMessage(message)
+      const message = err instanceof Error ? err.message : 'Sign in failed'
+      const isRateLimit = /rate limit|429|terlalu banyak/i.test(message)
+
+      if (isRateLimit || nextFailed >= MAX_FAILED_ATTEMPTS) {
+        startLockout(isRateLimit ? RATE_LIMIT_COOLDOWN_SECONDS : LOCKOUT_SECONDS)
       }
+      setErrorMessage(message)
     } finally {
       setIsLoading(false)
     }
@@ -87,7 +99,7 @@ export function LoginPage() {
 
         {lockoutRemaining > 0 && (
           <div className="mt-4 w-full rounded-xl bg-[#FEE2E2] p-3 text-xs font-semibold text-[#DC2626] text-center">
-            Locked for {lockoutRemaining}s
+            Tunggu {lockoutRemaining}s sebelum mencoba lagi.
           </div>
         )}
 
