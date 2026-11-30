@@ -40,3 +40,48 @@
     @apply fixed inset-x-0 bottom-0 z-50 rounded-t-3xl bg-white shadow-bottom-sheet animate-slide-up;
   }
 }
+
+.print-labels-root {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: 58mm 40mm;
+    margin: 0;
+  }
+
+  html,
+  body,
+  #root {
+    margin: 0;
+    padding: 0;
+    background: #ffffff;
+  }
+
+  #root {
+    display: none !important;
+  }
+
+  .print-labels-root {
+    display: block !important;
+  }
+
+  .thermal-label {
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    break-after: page;
+    page-break-after: always;
+  }
+
+  .thermal-label:last-child {
+    break-after: auto;
+    page-break-after: auto;
+  }
+
+  .thermal-label * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}

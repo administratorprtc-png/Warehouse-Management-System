@@ -10,7 +10,8 @@ A mobile-first web app for warehouse teams to scan and track item locations. Eac
 4. [Create User Accounts](#create-user-accounts)
 5. [Login & Roles](#login--roles)
 6. [Running the App](#running-the-app)
-7. [Deploy to Vercel](#deploy-to-vercel)
+7. [Thermal Print Agent](#thermal-print-agent)
+8. [Deploy to Vercel](#deploy-to-vercel)
 
 ---
 
@@ -33,6 +34,9 @@ npm run dev
 | `VITE_SUPABASE_URL` | Your Supabase project URL |
 | `VITE_SUPABASE_ANON_KEY` | Supabase anon/public key (safe in frontend) |
 | `VITE_AUTH_EMAIL_DOMAIN` | Domain untuk email internal `<NIK>@domain` yang dibuat otomatis Supabase Auth; tidak diminta ke user, e.g. `warehouse.local` |
+| `VITE_PRINT_AGENT_URL` | URL local print agent untuk label thermal, default `http://127.0.0.1:7482` |
+| `VITE_PRINT_AGENT_TOKEN` | Token opsional yang dikirim ke print agent lewat header `x-agent-token` |
+| `VITE_LABEL_STATION_CODE` | Override opsional kode station 6 karakter untuk Unique; kalau kosong dibuat random sekali dan disimpan di browser |
 
 ### `.env.admin` (local only, never shipped)
 
@@ -61,7 +65,7 @@ update public.profiles set role = 'admin', approved = true where nik = 'MG057';
 ## Supabase Manual Steps
 
 1. Create a Supabase project at [supabase.com](https://supabase.com).
-2. In **SQL Editor**, run `supabase/migrations/000_main_query_supabase.sql` once on the empty project (covers 001–011). For plain PostgreSQL use `supabase/migrations/000_main_query.sql`. `dataDummy.sql` is optional demo data only.
+2. In **SQL Editor**, run `supabase/migrations/000_main_query_supabase.sql` once on the empty project (covers 001–011), then run `supabase/migrations/012_print_labels.sql` for the label-print columns and RPCs. For plain PostgreSQL use `000_main_query.sql` followed by `012_print_labels_plain.sql`. `dataDummy.sql` is optional demo data only.
 3. **Authentication → Providers → Email**: turn **Enable Email Signup** ON so `/daftar` can create accounts.
 4. **Authentication → Settings**: turn **Confirm email** OFF so new users are signed in immediately.
 5. Copy Project URL and anon public key into `.env` (**Project Settings → API**).
@@ -115,13 +119,31 @@ npm run preview   # preview production build locally
 npm test          # run unit tests
 ```
 
+## Thermal Print Agent
+
+Label thermal dicetak lewat agent lokal di PC yang sama dengan printer USB. Pastikan migration `012_print_labels.sql` sudah dijalankan dan `/admin/buat-label` terbuka di PC tersebut.
+
+```powershell
+cd tools/thermal-print-agent
+$env:PORT = "7482"
+$env:PRINTER_NAME = "EPSON TM-T88V Receipt"
+$env:ALLOWED_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173"
+npm start
+```
+
+Agent tidak punya dependency npm, jadi `npm install` tidak perlu. Cek `http://127.0.0.1:7482/health` dan `http://127.0.0.1:7482/printers`; status printer harus muncul di header halaman **Buat Label Thermal**.
+
+Alur di UI: pilih part dari `parts_master`, isi qty/copies, kode station 6 karakter (random sekali saat pertama dibuka, bisa diganti), lalu **Tambah ke Daftar**. **Cetak Label** menyimpan satu label per copy dengan Unique format Excel, mengirim PNG ke agent, lalu menandai status `sent`/`failed`. Mode RE membuat Unique baru, menyimpan Unique induk di `labels.recreated_from`, dan menulis `log_entry` RE; tidak menulis `trx_current` RE otomatis. **Cetak via Browser** hanya fallback preview/kalibrasi.
+
+Untuk mengunci agent, isi `AGENT_TOKEN` di server dan `VITE_PRINT_AGENT_TOKEN` di frontend dengan nilai yang sama. Ukuran awal label 58×40 mm; kalibrasi dari hasil cetak nyata bila perlu.
+
 ## Deploy to Vercel
 
 1. Push the repo to GitHub/GitLab.
 2. Import the project in Vercel.
-3. Set `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, and `VITE_AUTH_EMAIL_DOMAIN` in Vercel project settings. The domain is only used to build Supabase Auth's internal email from NIK; users still sign up/sign in with name, NIK, and password. Roles/approvals live in Supabase, so no redeploy is needed to approve a user.
+3. Set `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, and `VITE_AUTH_EMAIL_DOMAIN` in Vercel project settings. The domain is only used to build Supabase Auth's internal email from NIK; users still sign up/sign in with name, NIK, and password. Roles/approvals live in Supabase, so no redeploy is needed to approve a user. If the browser is opened from a different origin than `http://localhost:5173`, add that origin to the agent's `ALLOWED_ORIGINS` and set `VITE_PRINT_AGENT_URL` accordingly.
 4. Framework preset: **Vite**. Build command: `npm run build`. Output: `dist`.
-5. Deploy. No server is needed — the app is fully static.
+5. Deploy. The app is static; only thermal printing needs the local agent described above running on the printer PC.
 
 ## Access-control verification checklist
 

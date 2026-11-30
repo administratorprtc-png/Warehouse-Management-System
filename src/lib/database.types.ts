@@ -237,6 +237,17 @@ export interface Database {
           recreated_from: string | null
           created_by: string | null
           created_at: string
+          payload: string | null
+          mode: 'Normal' | 'RE'
+          station_code: string | null
+          batch_id: string | null
+          print_status: 'created' | 'sent' | 'failed' | 'cancelled'
+          error_message: string | null
+          printed_at: string | null
+          printer_name: string | null
+          month_label: string | null
+          from_loc: string | null
+          to_loc: string | null
         }
         Insert: {
           id?: string
@@ -248,6 +259,17 @@ export interface Database {
           recreated_from?: string | null
           created_by?: string | null
           created_at?: string
+          payload?: string | null
+          mode?: 'Normal' | 'RE'
+          station_code?: string | null
+          batch_id?: string | null
+          print_status?: 'created' | 'sent' | 'failed' | 'cancelled'
+          error_message?: string | null
+          printed_at?: string | null
+          printer_name?: string | null
+          month_label?: string | null
+          from_loc?: string | null
+          to_loc?: string | null
         }
         Update: {
           id?: string
@@ -259,6 +281,17 @@ export interface Database {
           recreated_from?: string | null
           created_by?: string | null
           created_at?: string
+          payload?: string | null
+          mode?: 'Normal' | 'RE'
+          station_code?: string | null
+          batch_id?: string | null
+          print_status?: 'created' | 'sent' | 'failed' | 'cancelled'
+          error_message?: string | null
+          printed_at?: string | null
+          printer_name?: string | null
+          month_label?: string | null
+          from_loc?: string | null
+          to_loc?: string | null
         }
       }
       scan_pending: {
@@ -767,6 +800,14 @@ export interface Database {
           p_print_type: string
           p_mode: string
         }
+        Returns: undefined
+      }
+      create_print_labels: {
+        Args: { p_station_code: string; p_items: unknown[] }
+        Returns: Array<Database['public']['Tables']['labels']['Row']>
+      }
+      update_print_label_status: {
+        Args: { p_batch_id: string; p_printer_name: string; p_failed_unique_codes?: string[] }
         Returns: undefined
       }
     }

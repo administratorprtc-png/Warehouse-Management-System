@@ -8,6 +8,7 @@ import {
   getMdToken,
   isExpired,
 } from './md'
+import type { PlannedLabel } from './label'
 
 // ─── Re-exported types ────────────────────────────────────────────────────────
 
@@ -626,6 +627,53 @@ export async function recordLabelPrint(params: {
     p_qty: params.qty,
     p_print_type: params.printType,
     p_mode: params.mode,
+  })
+  if (error) throw error
+}
+
+export type PrintLabelRecord = Database['public']['Tables']['labels']['Row']
+
+export async function createPrintLabels(params: {
+  stationCode: string
+  items: PlannedLabel[]
+}): Promise<PrintLabelRecord[]> {
+  const items = params.items.map((item) => ({
+    part: item.part,
+    qty: item.qty,
+    mode: item.mode,
+    unique_code: item.uniqueCode,
+    payload: item.payload,
+    source_unique: item.sourceUnique ?? null,
+    month_label: item.monthLabel ?? null,
+    from_loc: item.fromLoc ?? null,
+    to_loc: item.toLoc ?? null,
+  }))
+  const { data, error } = await (supabase as any).rpc('create_print_labels', {
+    p_station_code: params.stationCode,
+    p_items: items,
+  })
+  if (error) throw error
+  return (data ?? []) as PrintLabelRecord[]
+}
+
+export async function getLabelByUnique(uniqueCode: string): Promise<PrintLabelRecord | null> {
+  const { data, error } = await fromTable('labels')
+    .select('*')
+    .eq('unique_code', uniqueCode)
+    .maybeSingle()
+  if (error) throw error
+  return (data as PrintLabelRecord | null) ?? null
+}
+
+export async function updatePrintLabelStatus(
+  batchId: string,
+  printerName: string,
+  failedUniqueCodes: string[]
+): Promise<void> {
+  const { error } = await (supabase as any).rpc('update_print_label_status', {
+    p_batch_id: batchId,
+    p_printer_name: printerName,
+    p_failed_unique_codes: failedUniqueCodes,
   })
   if (error) throw error
 }

@@ -16,7 +16,7 @@ A mobile-first warehouse scanning web application for rugged Android handhelds (
   - Full-screen high-contrast Vector SVG QR viewer with crisp edge rendering (`shape-rendering: crispEdges`)
   - Screen Wake Lock API (`navigator.wakeLock`) to keep display active during handheld cross-scanning
 - **Export**: `xlsx` (SheetJS) with multi-locator global export
-- **Testing**: `vitest` (74 unit tests covering macro-parity scan directives and staging flow, locator normalization, QR roundtrip, and MD/manual classification)
+- **Testing**: `vitest` (85 unit tests covering macro-parity scan directives and staging flow, locator normalization, QR roundtrip, Excel-format label unique, and MD/manual classification)
 - **Deployment Target**: Vercel (static single-page app via `vercel.json`)
 
 ---
@@ -298,7 +298,7 @@ When scanning or adding a manual item inside a locator folder (`/lokator/:id`):
 - [x] **Excel-Parity Admin Screens**: `/admin/inventory`, `/admin/log-output`, `/admin/buat-label`, and the restyled `/admin/table-data` are routed and navigable from the persistent sidebar.
 - [x] **Macro Scan/Submit Flow**: tickets require a scanned locator, `NA`/`N-OUT` normalize to `OUT`, `KURASAN-IN` routes the next ticket to `returnByUnique`, and submitted queue items go through `createPendingScan` → `submitPendingScan`.
 - [x] **OUT PREPARE Staging**: OUT PREPARE tickets are staged with locator `OUT PREPARE`; `submit_scan` writes `out_prepare` and `trx_current` with one shared timestamp.
-- [ ] **Print Output and Label Unique**: thermal/A4 output and label `Unique` allocation remain pending spec; QR compatibility with the legacy Excel decoder also remains unverified.
+- [x] **Thermal Label Output**: `BuatLabelPage` builds Excel-format `Unique`, queue, RE lineage via `labels.recreated_from`, and sends PNG labels to `tools/thermal-print-agent`; A4 is intentionally out of scope.
 
 ---
 
@@ -307,12 +307,12 @@ When scanning or adding a manual item inside a locator folder (`/lokator/:id`):
 ### Run Locally
 ```bash
 npm install
-npm test          # 74 passing unit tests
+npm test          # 85 passing unit tests
 npm run build     # Production build to dist/
 npm run preview   # Preview built app locally
 ```
 
-> Jalankan `supabase/migrations/000_main_query_supabase.sql` sekali pada project Supabase yang masih kosong sebelum menjalankan frontend. Untuk PostgreSQL biasa gunakan `supabase/migrations/000_main_query.sql`. `dataDummy.sql` hanya untuk demo.
+> Jalankan `supabase/migrations/000_main_query_supabase.sql` sekali pada project Supabase yang masih kosong, lalu `012_print_labels.sql`. Untuk PostgreSQL biasa gunakan `000_main_query.sql` lalu `012_print_labels_plain.sql`. `dataDummy.sql` hanya untuk demo.
 
 ### Deploy to Vercel
 1. Push code to GitHub repository.
@@ -335,22 +335,22 @@ Mapping for `Makro PROJECT.md:1246` (21 components from `Makro PROJECT.md:125-14
 | 2 | `Microsoft Excel Objects/Scan.cls` | `src/lib/parser.ts`, `src/lib/scanFlow.ts`, `DashboardPage` via `createPendingScan`/`submitPendingScan`, `scan_pending` and `submit_scan` RPC; `LocatorPage` still uses `createItem` | Partial |
 | 3 | `Microsoft Excel Objects/Inv.cls` | `InventoryPage`, `getInventoryRows`, `throwLot`, `inventory_lot` and `throw_lot` RPC | Implemented |
 | 4 | `Microsoft Excel Objects/Log.cls` | `LogOutputPage`, `getLogRows`, `archiveWeek`, `log_entry`, `log_archive`, `output_archive` | Implemented |
-| 5 | `Microsoft Excel Objects/Imprint.cls` | `BuatLabelPage` controls, `recordLabelPrint`, `labels` and `record_label` RPC; actual printer output deferred | Partial |
+| 5 | `Microsoft Excel Objects/Imprint.cls` | `BuatLabelPage` form/queue, `recordLabelPrint` legacy API, `create_print_labels` RPC and print agent | Implemented |
 | 6 | `Microsoft Excel Objects/Database.cls` | `parts_master`, `getPartsMaster`, label form lookup; daily Access refresh intentionally not ported | Partial |
 | 7 | `Microsoft Excel Objects/Sheet2.cls` | Empty template sheet with no behavior to port | Not relevant |
 | 8 | `Modules/QRCode.bas` | `CrispQRCode`, `QrSvg`, `LinearBarcode`, `QRPage`; Excel shape-rendering internals not ported | Partial |
 | 9 | `Modules/Query.bas` | Parameterized Supabase data layer and transactional RPCs replace ADODB `Run_SQL` | Implemented |
 | 10 | `Modules/Variables.bas` | React Router, `AdminLayout`, `useOnlineStatus`, per-request errors; `LogPath` not needed | Implemented |
-| 11 | `Microsoft Excel Objects/Paper.cls` | Thermal preview in `BuatLabelPage`; no output path yet | Partial |
-| 12 | `Modules/Printing.bas` | Print controls/preview and `record_label` RPC; no `window.print`/ESC-POS call and no wired RE log call yet | Partial |
+| 11 | `Microsoft Excel Objects/Paper.cls` | `PrintableThermalLabel` preview/print sheet with 58×40 mm starting layout | Implemented |
+| 12 | `Modules/Printing.bas` | `BuatLabelPage` print queue, `create_print_labels`, `log_entry` RE, and `tools/thermal-print-agent` | Implemented |
 | 13 | `Microsoft Excel Objects/raw.cls` | `LocatorPage` localStorage queue + `scan_pending` staging; no UI caller for `submitPendingScan` yet | Partial |
 | 14 | `Forms/DatePicker.frm` | Orphan VBA form; date needs covered by native inputs in `LogOutputPage` and `AddManualItemModal` | Not relevant |
 | 15 | `Modules/Main.bas` | Split across `DashboardPage`, `LocatorPage`, `InventoryPage`, `LogOutputPage`, API/RPCs; Dashboard now uses the full `submit_scan` UI path, staff IN/MOVE remains on legacy `createItem` | Partial |
 | 16 | `Modules/Module1.bas` | Dead experiment macros with no caller | Not relevant |
-| 17 | `Microsoft Excel Objects/PaperA4.cls` | 12-slot A4 preview in `BuatLabelPage`; no print/PDF output yet | Partial |
+| 17 | `Microsoft Excel Objects/PaperA4.cls` | A4 12-up intentionally not ported; the workflow is unused | Not relevant |
 | 18 | `Modules/Module2.bas` | VBA source export utility; `exportExcel` exports application data, not VBA source | Not relevant |
 | 19 | `Forms/DatePicker.frx` | Binary UserForm design blob | Not relevant |
 | 20 | `_INDEX.txt` | VBA export artifact | Not relevant |
 | 21 | `_PROCEDURES.txt` | VBA export artifact | Not relevant |
 
-Unverified parity gaps: scenario 14 label `Unique` allocation, legacy Excel runtime QR decoding, and a database integration test for `submit_scan`. Scenarios 8-11 are covered by `src/__tests__/scanFlow.test.ts` plus the Dashboard `createPendingScan`/`submitPendingScan` path; see `Makro PROJECT.md:1247` and `:1254`.
+Unverified parity gaps: legacy Excel runtime QR decoding, physical thermal calibration from a real printout, and a database integration test for `submit_scan`. Label `Unique` allocation is covered by `src/__tests__/labelUnique.test.ts`; scenarios 8-11 are covered by `src/__tests__/scanFlow.test.ts` plus the Dashboard `createPendingScan`/`submitPendingScan` path; see `Makro PROJECT.md:1247` and `:1254`.
