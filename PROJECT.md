@@ -35,15 +35,9 @@ A mobile-first warehouse scanning web application for rugged Android handhelds (
 ├── PROJECT.md                # Comprehensive architecture & progress document
 ├── supabase/
 │   └── migrations/
-│       ├── 001_init.sql      # Database schema, indexes, RPC function, RLS policies
-│       ├── 002_multi_user.sql # Adds user_nik / user_name attribution columns to items
-│       ├── 003_access_control.sql # profiles, approval/role RLS, admin RPCs, trigger attribution
-│       ├── 004_manual_items_and_md.sql # Nullable unique_id, is_manual, md_date, dynamic MD summary
-│       ├── 005_admin_delete_and_view_passwords.sql # Admin delete user/locator; legacy credential-view migration
-│       ├── 006_outbound_and_relocation.sql # Outbound transactions, item relocations, dispatch/relocate RPCs
-│       ├── 007_scan_move_and_keterangan.sql # items.keterangan, atomic scan_item RPC (insert/MOVE), OUT/MOVE keterangan updates
-│       ├── 008_excel_parity.sql # Additive parity tables, backfill, atomic scan/THROW/archive RPCs, profile RLS
-│       └── 009_drop_raw_password.sql # Drops raw_password and recreates the profile trigger without credential storage
+│       ├── 000_main_query.sql           # Fresh install untuk PostgreSQL biasa (001–011)
+│       ├── 000_main_query_supabase.sql  # Fresh install untuk Supabase (001–011)
+│       └── dataDummy.sql                # Data demo opsional: 10 locator, item, log
 ├── scripts/
 │   ├── create-users.mjs      # Local admin script: provisions auth users from users.json
 │   └── users.json            # Example user list (name, NIK, role)
@@ -104,9 +98,9 @@ A mobile-first warehouse scanning web application for rugged Android handhelds (
 
 ## 3. Data Model & Supabase Setup
 
-Defined in `supabase/migrations/001_init.sql`, amended by `002_multi_user.sql`, `003_access_control.sql`, `004_manual_items_and_md.sql`, `005_admin_delete_and_view_passwords.sql`, `006_outbound_and_relocation.sql`, `007_scan_move_and_keterangan.sql`, `008_excel_parity.sql`, and `009_drop_raw_password.sql`.
+Defined in `supabase/migrations/000_main_query_supabase.sql` for Supabase and `supabase/migrations/000_main_query.sql` for plain PostgreSQL; both cover the former 001–011 chain.
 
-**Deployment prerequisite**: apply migrations `001_init.sql` through `009_drop_raw_password.sql` in order. `008_excel_parity.sql` is additive and backfills active `items` into `inventory_lot`/`trx_current`; `009_drop_raw_password.sql` removes `raw_password`. `supabase/migrations/000.txt` is an alternative full schema and must not be applied to a database already using the `001`-`009` chain.
+**Deployment prerequisite**: run one consolidated main query once on an empty database. `dataDummy.sql` is optional demo data and should not be used in production.
 
 1. **`locators` table**:
    - `id`: `uuid` PK default `gen_random_uuid()`
@@ -128,7 +122,7 @@ Defined in `supabase/migrations/001_init.sql`, amended by `002_multi_user.sql`, 
    - Partial unique index: `uq_items_unique_id_active` on `unique_id` WHERE `deleted_at IS NULL AND unique_id IS NOT NULL`
    - Indexes: `idx_items_locator_id` on `locator_id`, `idx_items_md_date` on `md_date`
 
-3. **`profiles` table** (`003_access_control.sql`):
+ 3. **`profiles` table** (`000_main_query_supabase.sql`):
    - `id`: `uuid` PK/FK to `auth.users` (one row per auth user, created by trigger)
    - `nik`, `name`: `text not null` mirrored from signup metadata for display
    - `approved`: `boolean not null default false`
@@ -139,18 +133,18 @@ Defined in `supabase/migrations/001_init.sql`, amended by `002_multi_user.sql`, 
    - Computes server-side aggregates per active locator: `item_count`, `total_qty`, `last_item_name`, `last_updated`, plus dynamic `expired_count` / `manual_count`.
 
 5. **Row Level Security (RLS)**:
-   - Enabled on `locators`, `items`, `profiles`, and all `008_excel_parity.sql` tables.
-   - `profiles` RLS is explicitly enabled by `008_excel_parity.sql`; `raw_password` and the admin credential-display UI were removed by `009_drop_raw_password.sql`.
+   - Enabled on `locators`, `items`, `profiles`, and all parity tables.
+   - `profiles` RLS is explicitly enabled by the consolidated query; `raw_password` and the admin credential-display UI are not part of the current schema.
    - `locators` / `items`: only `authenticated` users whose own `profiles.approved = true` can select or insert; admins can delete locators only via `admin_delete_locator`.
    - Deletion is soft delete (`deleted_at = now()`), allowing 5-second undo; `admin_delete_locator` also soft-deletes that locator's active items.
    - New parity functions are `security definer`, guarded by `is_approved()` / `is_admin()`, granted only to `authenticated`, and revoked from `anon`.
 
-6. **Access-control RPCs** (`003_access_control.sql`):
+ 6. **Access-control RPCs** (`000_main_query_supabase.sql`):
    - `admin_set_user(user_id, approved, role)`: blocks self-edit and demoting the last admin; raises Indonesian error messages.
    - `admin_delete_locator(locator_id)`: admin-only soft delete of locator + its active items.
    - `set_item_attribution()` trigger: overwrites `user_nik` / `user_name` from `profiles` and blocks admin inserts.
 
-7. **Excel-parity objects** (`008_excel_parity.sql`):
+ 7. **Excel-parity objects** (`000_main_query_supabase.sql`):
    - `parts_master` replaces `BOM.accdb`; `inventory_lot`, `trx_current`, `out_prepare`, `scan_pending`, `labels`, `throw_allocation`, `log_entry`, `log_archive`, and `output_archive` replace the Access dump/worksheet state.
    - Atomic RPCs: `submit_scan`, `return_by_unique`, `throw_lot`, `archive_week`, `record_label`, `get_inventory_lots`, and `get_log_rows`.
    - `week_ending` and `archived_at` replace dynamic `Log_YYMMDD` / `Output_YYMMDD` tables and the `Time = 1` sentinel.
@@ -160,7 +154,7 @@ Defined in `supabase/migrations/001_init.sql`, amended by `002_multi_user.sql`, 
 
 ## 4. Multi-User Login & Sign-Up Flow (`/masuk`, `/daftar`)
 
-- **Account Model**: One Supabase Auth user per staff member. Internal email is `<NIK>@<VITE_AUTH_EMAIL_DOMAIN>`. `user_metadata` mirrors name/NIK for display; authority lives in `public.profiles` (`nik`, `name`, `approved`, `role`).
+- **Account Model**: One Supabase Auth user per staff member. Users never enter an email; the app derives a hidden internal email `<NIK>@<VITE_AUTH_EMAIL_DOMAIN>` for Supabase Auth (no inbox needed when Confirm email is OFF). `user_metadata` mirrors name/NIK for display; authority lives in `public.profiles` (`nik`, `name`, `approved`, `role`).
 - **Form**: Staff enter **Nama**, **NIK (ID)**, **Password**.
 - **Validation**: `signInWithPassword` is called with the NIK-derived email; loaded `profiles.name` / `.nik` must match form values, otherwise session is signed out.
 - **Approval Gate**: `profiles.approved` defaults to `false`. Unapproved users see only `PendingApprovalPage`. Approved admin grants access at `/admin/pengguna`.
@@ -300,7 +294,7 @@ When scanning or adding a manual item inside a locator folder (`/lokator/:id`):
 - [x] **Continuous Hardware Scanning**: Inputs remain auto-focused with Enter submission.
 - [x] **No Secrets in Bundle**: No service_role keys or secrets bundled in client distribution.
 - [x] **Macro Parser Parity**: `parseDirective()` handles `#`, `OUT`, `OUT PREPARE`, `KURASAN-IN`, `NA->OUT`, and dotted `Unique`; legacy dotted item names remain available through `parseScanLegacy()`.
-- [x] **Profile Security**: `profiles` RLS is enabled by `008_excel_parity.sql`; `raw_password`, its trigger write, and credential-display UI were removed by `009_drop_raw_password.sql`.
+- [x] **Profile Security**: `profiles` RLS is enabled by the consolidated query; `raw_password`, its trigger write, and credential-display UI are absent.
 - [x] **Excel-Parity Admin Screens**: `/admin/inventory`, `/admin/log-output`, `/admin/buat-label`, and the restyled `/admin/table-data` are routed and navigable from the persistent sidebar.
 - [x] **Macro Scan/Submit Flow**: tickets require a scanned locator, `NA`/`N-OUT` normalize to `OUT`, `KURASAN-IN` routes the next ticket to `returnByUnique`, and submitted queue items go through `createPendingScan` → `submitPendingScan`.
 - [x] **OUT PREPARE Staging**: OUT PREPARE tickets are staged with locator `OUT PREPARE`; `submit_scan` writes `out_prepare` and `trx_current` with one shared timestamp.
@@ -318,7 +312,7 @@ npm run build     # Production build to dist/
 npm run preview   # Preview built app locally
 ```
 
-> Pastikan `supabase/migrations/001_init.sql` sampai `009_drop_raw_password.sql` sudah dijalankan berurutan di project Supabase sebelum menjalankan aplikasi frontend. `008_excel_parity.sql` harus tepat setelah `007_scan_move_and_keterangan.sql`, lalu `009_drop_raw_password.sql`. Jangan menjalankan `supabase/migrations/000.txt` pada database yang memakai rantai `001`-`009`.
+> Jalankan `supabase/migrations/000_main_query_supabase.sql` sekali pada project Supabase yang masih kosong sebelum menjalankan frontend. Untuk PostgreSQL biasa gunakan `supabase/migrations/000_main_query.sql`. `dataDummy.sql` hanya untuk demo.
 
 ### Deploy to Vercel
 1. Push code to GitHub repository.
@@ -326,7 +320,7 @@ npm run preview   # Preview built app locally
 3. Add Environment Variables in Vercel Dashboard:
    - `VITE_SUPABASE_URL`
    - `VITE_SUPABASE_ANON_KEY`
-   - `VITE_AUTH_EMAIL_DOMAIN`
+   - `VITE_AUTH_EMAIL_DOMAIN` (hanya untuk email internal Supabase Auth dari NIK; tidak diminta ke user)
 4. Deploy! `vercel.json` already contains SPA fallback rewrite rule.
 
 ---

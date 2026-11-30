@@ -37,12 +37,17 @@ export function ConfigNoticePage() {
           </p>
         </div>
 
+        <p className="mt-2 w-full text-left text-[11px] text-ink-muted">
+          VITE_AUTH_EMAIL_DOMAIN hanya dipakai untuk membuat email internal{' '}
+          <code className="font-mono font-bold text-ink">&lt;NIK&gt;@domain</code>. User tetap daftar dan masuk pakai name, NIK, serta password.
+        </p>
+
         {/* Step by step guide */}
         <div className="mt-4 w-full text-left space-y-2 text-xs text-ink-secondary border-t border-border pt-4">
           <p className="font-semibold text-ink">Quick Steps:</p>
           <ol className="list-decimal list-inside space-y-1 text-[11px]">
             <li>Open your project dashboard at <strong>supabase.com</strong>.</li>
-            <li>Run migrations <strong>001_init.sql</strong> through <strong>007_scan_move_and_keterangan.sql</strong> in Supabase SQL Editor.</li>
+            <li>Run <strong>000_main_query_supabase.sql</strong> (atau <strong>000_main_query.sql</strong> untuk PostgreSQL biasa) pada database kosong.</li>
             <li>Copy your Project URL and anon public key from <strong>Project Settings → API</strong>.</li>
             <li>Provision accounts with <strong>scripts/create-users.mjs</strong> from <strong>users.json</strong>.</li>
             <li>Accounts from <strong>create-users.mjs</strong> are auto-approved; self-signups wait for admin approval.</li>

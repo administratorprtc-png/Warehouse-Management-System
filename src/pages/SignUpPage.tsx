@@ -40,7 +40,7 @@ export function SignUpPage() {
     try {
       const result = await signUp(name, nik, password)
       if (result.needsConfirmation) {
-        setNotice('Confirmation sent to email.')
+        setNotice('Pendaftaran berhasil. Tunggu persetujuan admin sebelum login.')
         return
       }
       navigate('/', { replace: true })

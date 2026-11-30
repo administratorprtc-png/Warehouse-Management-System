@@ -32,7 +32,7 @@ npm run dev
 |---|---|
 | `VITE_SUPABASE_URL` | Your Supabase project URL |
 | `VITE_SUPABASE_ANON_KEY` | Supabase anon/public key (safe in frontend) |
-| `VITE_AUTH_EMAIL_DOMAIN` | Domain used to build each user's internal auth email from NIK, e.g. `warehouse.local` |
+| `VITE_AUTH_EMAIL_DOMAIN` | Domain untuk email internal `<NIK>@domain` yang dibuat otomatis Supabase Auth; tidak diminta ke user, e.g. `warehouse.local` |
 
 ### `.env.admin` (local only, never shipped)
 
@@ -41,13 +41,13 @@ npm run dev
 | `SUPABASE_URL` | Same Supabase project URL |
 | `SUPABASE_SERVICE_ROLE_KEY` | Service role key — **never** put this in `.env` |
 | `WAREHOUSE_PASSWORD` | The one shared password for every user |
-| `AUTH_EMAIL_DOMAIN` | Must be identical to `VITE_AUTH_EMAIL_DOMAIN` |
+| `AUTH_EMAIL_DOMAIN` | Harus sama dengan `VITE_AUTH_EMAIL_DOMAIN` untuk email internal dari NIK |
 
 > The shared password is only used by the provisioning script and is never bundled into the frontend. Self-registered users choose their own password.
 
 ### Access control (database-authoritative)
 
-There is no `admin.json` and no frontend admin check. `supabase/migrations/003_access_control.sql` creates a `profiles` table; `approved` and `role` there are the only source of truth.
+There is no `admin.json` and no frontend admin check. `000_main_query_supabase.sql` creates a `profiles` table; `approved` and `role` there are the only source of truth.
 
 - Accounts provisioned by `scripts/create-users.mjs` already have `role` in their auth metadata, so the migration backfills them as **approved** (`MG057` becomes admin). They do **not** wait for approval.
 - Only accounts created at `/daftar` start `approved = false` and need approval at `/admin/pengguna`.
@@ -61,14 +61,14 @@ update public.profiles set role = 'admin', approved = true where nik = 'MG057';
 ## Supabase Manual Steps
 
 1. Create a Supabase project at [supabase.com](https://supabase.com).
-2. In **SQL Editor**, run `supabase/migrations/001_init.sql` through `009_drop_raw_password.sql` in order (`001` → `002` → `003` → `004` → `005` → `006` → `007` → `008_excel_parity.sql` → `009_drop_raw_password.sql`; re-running `003` is safe and repairs provisioned admins). Apply all migrations before deploying the frontend. Do not run `supabase/migrations/000.txt` on a project that already uses the `001`-`009` chain.
+2. In **SQL Editor**, run `supabase/migrations/000_main_query_supabase.sql` once on the empty project (covers 001–011). For plain PostgreSQL use `supabase/migrations/000_main_query.sql`. `dataDummy.sql` is optional demo data only.
 3. **Authentication → Providers → Email**: turn **Enable Email Signup** ON so `/daftar` can create accounts.
 4. **Authentication → Settings**: turn **Confirm email** OFF so new users are signed in immediately.
 5. Copy Project URL and anon public key into `.env` (**Project Settings → API**).
 
 ## Create User Accounts
 
-New employees register themselves at `/daftar` with their own password — no `users.json` edit or redeploy needed. Their NIK-derived email is `<NIK>@<AUTH_EMAIL_DOMAIN>`; the signup trigger creates a `profiles` row with `approved = false`, `role = 'staff'`. An admin must approve them at `/admin/pengguna` before the app shows any data. Admin rights come only from the database.
+New employees register themselves at `/daftar` with **name, NIK, and password** — no email field, `users.json`, or redeploy needed. Supabase Auth still stores a hidden internal email `<NIK>@<AUTH_EMAIL_DOMAIN>`; no real inbox is needed when **Confirm email** is OFF. The signup trigger creates a `profiles` row with `approved = false`, `role = 'staff'`. An admin must approve them at `/admin/pengguna` before the app shows any data. Admin rights come only from the database.
 
 Bulk provisioning with the shared password is optional:
 
@@ -117,13 +117,13 @@ npm test          # run unit tests
 
 1. Push the repo to GitHub/GitLab.
 2. Import the project in Vercel.
-3. Set `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, and `VITE_AUTH_EMAIL_DOMAIN` in Vercel project settings. Roles/approvals live in Supabase, so no redeploy is needed to approve a user.
+3. Set `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, and `VITE_AUTH_EMAIL_DOMAIN` in Vercel project settings. The domain is only used to build Supabase Auth's internal email from NIK; users still sign up/sign in with name, NIK, and password. Roles/approvals live in Supabase, so no redeploy is needed to approve a user.
 4. Framework preset: **Vite**. Build command: `npm run build`. Output: `dist`.
 5. Deploy. No server is needed — the app is fully static.
 
 ## Access-control verification checklist
 
-Run after `003_access_control.sql` is applied. This workspace has no SQL/DB CLI, so these are manual checks against the real project:
+Run after `000_main_query_supabase.sql` is applied. This workspace has no SQL/DB CLI, so these are manual checks against the real project:
 
 1. Log in as `MG057`. It must go straight to the app/admin (no approval screen), because it was provisioned with `role` metadata.
 2. Register a new account at `/daftar`. It must land on **Menunggu persetujuan admin**, and its token must return `[]` from `/rest/v1/locators?select=id` and `/rest/v1/items?select=id`; an `insert` must fail with a policy error.
