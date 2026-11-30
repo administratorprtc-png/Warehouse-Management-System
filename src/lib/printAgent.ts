@@ -17,7 +17,14 @@ export interface PrintAgentResult {
   error?: string
 }
 
+export interface PrintAgentInfo {
+  ok: boolean
+  printer: string
+  runtime?: string
+}
+
 const DEFAULT_AGENT_URL = 'http://127.0.0.1:7482'
+const PRINTER_STORAGE_KEY = 'wms.printerName'
 
 export function getPrintAgentUrl(): string {
   return ((import.meta.env.VITE_PRINT_AGENT_URL as string | undefined) ?? DEFAULT_AGENT_URL).replace(/\/$/, '')
@@ -39,6 +46,59 @@ export async function checkPrintAgent(): Promise<boolean> {
     return response.ok
   } catch {
     return false
+  }
+}
+
+export function getSavedPrinterName(): string {
+  try {
+    return localStorage.getItem(PRINTER_STORAGE_KEY) ?? ''
+  } catch {
+    return ''
+  }
+}
+
+export function setSavedPrinterName(printerName: string): void {
+  try {
+    if (printerName) localStorage.setItem(PRINTER_STORAGE_KEY, printerName)
+    else localStorage.removeItem(PRINTER_STORAGE_KEY)
+  } catch {
+    return
+  }
+}
+
+export async function getPrintAgentInfo(): Promise<PrintAgentInfo | null> {
+  try {
+    const response = await fetch(`${getPrintAgentUrl()}/health`, {
+      method: 'GET',
+      headers: getPrintAgentHeaders(),
+    })
+    if (!response.ok) return null
+    const body = (await response.json()) as Partial<PrintAgentInfo>
+    return {
+      ok: Boolean(body.ok),
+      printer: typeof body.printer === 'string' ? body.printer : '',
+      runtime: typeof body.runtime === 'string' ? body.runtime : undefined,
+    }
+  } catch {
+    return null
+  }
+}
+
+export async function getPrinterNames(): Promise<string[]> {
+  try {
+    const response = await fetch(`${getPrintAgentUrl()}/printers`, {
+      method: 'GET',
+      headers: getPrintAgentHeaders(),
+    })
+    if (!response.ok) return []
+    const body = (await response.json()) as { printers?: unknown } | unknown[]
+    const printers = Array.isArray(body) ? body : body.printers
+    if (!Array.isArray(printers)) return []
+    return printers
+      .map((printer) => (typeof printer === 'string' ? printer.trim() : ''))
+      .filter((printer) => printer.length > 0)
+  } catch {
+    return []
   }
 }
 

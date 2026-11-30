@@ -129,14 +129,14 @@ Untuk mengubah printer/node/origin, buka PowerShell di folder `tools\thermal-pri
 
 ```powershell
 $env:PRINT_AGENT_PORT = "7482"
-$env:PRINT_AGENT_PRINTER = "EPSON TM-T88V Receipt"
+$env:PRINT_AGENT_PRINTER = "<nama printer yang muncul di /printers>"
 $env:PRINT_AGENT_ALLOWED_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173"
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\print-agent.ps1
 ```
 
-Cek `http://127.0.0.1:7482/health` dan `http://127.0.0.1:7482/printers`; status printer harus muncul di header halaman **Buat Label Thermal**.
+Cek `http://127.0.0.1:7482/health` dan `http://127.0.0.1:7482/printers`. Dropdown printer di header halaman **Buat Label Thermal** diisi otomatis dari `/printers` dan pilihannya tersimpan di browser. Kalau dropdown masih **Tidak ada printer**, berarti driver printer belum terpasang/terdaftar di Windows, bukan sekadar kabel tersambung.
 
-Alur di UI: pilih part dari `parts_master`, isi qty/copies, kode station 6 karakter (random sekali saat pertama dibuka, bisa diganti), lalu **Tambah ke Daftar**. **Cetak Label** menyimpan satu label per copy dengan Unique format Excel, mengirim PNG ke agent, lalu menandai status `sent`/`failed`. Mode RE membuat Unique baru, menyimpan Unique induk di `labels.recreated_from`, dan menulis `log_entry` RE; tidak menulis `trx_current` RE otomatis. **Cetak via Browser** hanya fallback preview/kalibrasi.
+Alur di UI: pilih printer di header, pilih part dari `parts_master`, isi qty/copies, kode station 6 karakter (random sekali saat pertama dibuka, bisa diganti), lalu **Tambah ke Daftar**. **Cetak Label** menyimpan satu label per copy dengan Unique format Excel, mengirim PNG ke agent, lalu menandai status `sent`/`failed`. Mode RE membuat Unique baru, menyimpan Unique induk di `labels.recreated_from`, dan menulis `log_entry` RE; tidak menulis `trx_current` RE otomatis. **Cetak via Browser** hanya fallback preview/kalibrasi.
 
 Untuk mengunci agent, isi `PRINT_AGENT_TOKEN` di server dan `VITE_PRINT_AGENT_TOKEN` di frontend dengan nilai yang sama. Ukuran awal label 58×40 mm; kalibrasi dari hasil cetak nyata bila perlu.
 

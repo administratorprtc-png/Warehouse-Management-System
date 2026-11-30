@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ChangeEvent } from 'react'
 import { PrintableThermalLabel, ThermalPrintSheet } from '../components/PrintableThermalLabel'
 import {
   createPrintLabels,
@@ -19,13 +19,14 @@ import {
   type PlannedLabel,
 } from '../lib/label'
 import {
-  checkPrintAgent,
+  getPrintAgentInfo,
+  getPrinterNames,
+  getSavedPrinterName,
   renderThermalLabelPng,
   sendPrintJob,
+  setSavedPrinterName,
   type LabelForPrint,
 } from '../lib/printAgent'
-
-const PRINTER_NAME = 'EPSON TM-T88V Receipt'
 
 type QueueStatus = 'ready' | 'sent' | 'failed'
 
@@ -69,6 +70,8 @@ export function BuatLabelPage() {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [agentOnline, setAgentOnline] = useState(false)
+  const [printers, setPrinters] = useState<string[]>([])
+  const [printerName, setPrinterNameState] = useState(() => getSavedPrinterName())
   const [printSheetLabels, setPrintSheetLabels] = useState<LabelForPrint[]>([])
 
   useEffect(() => {
@@ -83,8 +86,15 @@ export function BuatLabelPage() {
         if (!isCurrent) return
         setError(err instanceof Error ? err.message : 'Gagal memuat parts master')
       })
-    checkPrintAgent().then((online) => {
-      if (isCurrent) setAgentOnline(online)
+    Promise.all([getPrintAgentInfo(), getPrinterNames()]).then(([info, names]) => {
+      if (!isCurrent) return
+      setAgentOnline(Boolean(info?.ok))
+      setPrinters(names)
+      setPrinterNameState((previous) => {
+        if (previous && names.includes(previous)) return previous
+        if (info?.printer && names.includes(info.printer)) return info.printer
+        return names[0] ?? ''
+      })
     })
     return () => {
       isCurrent = false
@@ -192,6 +202,12 @@ export function BuatLabelPage() {
     ])
   }
 
+  function handlePrinterChange(event: ChangeEvent<HTMLSelectElement>) {
+    const nextPrinter = event.target.value
+    setPrinterNameState(nextPrinter)
+    setSavedPrinterName(nextPrinter)
+  }
+
   async function handlePrint() {
     if (queue.length === 0) {
       setError('Tambahkan minimal satu label ke daftar sebelum mencetak')
@@ -200,10 +216,14 @@ export function BuatLabelPage() {
     setError(null)
     setBusy(true)
     try {
-      const online = await checkPrintAgent()
+      const info = await getPrintAgentInfo()
+      const online = Boolean(info?.ok)
       setAgentOnline(online)
       if (!online) {
         throw new Error('Print agent tidak aktif. Jalankan agent di PC yang terhubung ke printer.')
+      }
+      if (!printerName) {
+        throw new Error('Pilih printer thermal yang terpasang sebelum mencetak')
       }
 
       const storedLabels = await createPrintLabels({ stationCode, items: queue })
@@ -229,12 +249,12 @@ export function BuatLabelPage() {
       )
       const result = await sendPrintJob({
         jobId: storedLabels[0]?.batch_id ?? makeId(),
-        printerName: PRINTER_NAME,
+        printerName,
         labels: labelsWithImage,
       })
       const batchId = storedLabels[0]?.batch_id
       if (batchId) {
-        await updatePrintLabelStatus(batchId, PRINTER_NAME, result.failedUniqueCodes)
+        await updatePrintLabelStatus(batchId, printerName, result.failedUniqueCodes)
       }
 
       setPrintSheetLabels(labelsWithImage)
@@ -278,8 +298,21 @@ export function BuatLabelPage() {
             <span className="material-symbols-outlined text-sm">
               {agentOnline ? 'check_circle' : 'error'}
             </span>
-            {agentOnline ? `Agent aktif • ${PRINTER_NAME}` : 'Agent tidak aktif'}
+            {agentOnline ? 'Agent aktif' : 'Agent tidak aktif'}
           </span>
+          <select
+            value={printerName}
+            onChange={handlePrinterChange}
+            title="Printer thermal"
+            className="h-10 w-52 rounded-md border border-slate-300 bg-slate-50 px-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
+          >
+            <option value="">{printers.length ? 'Pilih printer' : 'Tidak ada printer'}</option>
+            {printers.map((name) => (
+              <option key={name} value={name}>
+                {name}
+              </option>
+            ))}
+          </select>
           <div className="relative w-64">
             <span className="material-symbols-outlined pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-lg text-slate-500">
               search
