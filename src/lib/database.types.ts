@@ -710,6 +710,25 @@ export interface Database {
         Args: { p_part: string; p_total_qty: number; p_unique_code: string | null }
         Returns: undefined
       }
+      mark_item_throw: {
+        Args: { p_item_id: string; p_note?: string | null }
+        Returns: string
+      }
+      get_inventory_listing: {
+        Args: Record<string, never>
+        Returns: Array<{
+          id: string
+          locator: string | null
+          part: string
+          description: string
+          qty: number
+          keterangan: string | null
+          unique_code: string | null
+          md_date: string | null
+          is_manual: boolean
+          created_at: string
+        }>
+      }
       archive_week: {
         Args: { p_week_ending: string }
         Returns: undefined

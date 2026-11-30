@@ -1,48 +1,58 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
-  archiveWeek,
-  getLogRows,
-  type ExportRow,
-  type LogRow,
-} from '../lib/api'
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type MouseEvent,
+} from 'react'
+import { getLogData, type ExportRow } from '../lib/api'
+import { EXPIRED_LABEL } from '../lib/md'
 import { exportToExcel } from '../lib/exportExcel'
 
-type Tab = 'Log' | 'Output'
-type FilterKey = 'part' | 'qty' | 'unique' | 'locator' | 'time' | 'status' | 'week'
-type Toast = { kind: 'success' | 'error'; text: string }
+type ColumnKey = keyof ExportRow
 
-const EMPTY_FILTERS: Record<FilterKey, string> = {
-  part: '',
-  qty: '',
-  unique: '',
-  locator: '',
-  time: '',
-  status: '',
-  week: '',
+type PopoverState = {
+  column: ColumnKey
+  top: number
+  left: number
+  search: string
+  selected: string[]
 }
 
-const FILTER_KEYS: FilterKey[] = [
-  'part',
-  'qty',
-  'unique',
-  'locator',
-  'time',
-  'status',
-  'week',
+type Toast = { kind: 'success' | 'error'; text: string }
+
+const TABLE_COLUMNS: ReadonlyArray<ColumnKey> = [
+  'Part',
+  'Qty',
+  'Unique',
+  'Locator',
+  'Time',
+  'Keterangan',
+  'MD',
+  'Status',
+  'NIK',
+  'Nama User',
 ]
 
-const COLUMN_LABELS: Record<FilterKey, string> = {
-  part: 'Part',
-  qty: 'Qty',
-  unique: 'Unique',
-  locator: 'Locator',
-  time: 'Time',
-  status: 'Status',
-  week: 'Week Ending',
+const COLUMN_LABELS: Record<ColumnKey, string> = {
+  Part: 'PART',
+  Qty: 'QTY',
+  Unique: 'UNIQUE',
+  Locator: 'LOCATOR',
+  Time: 'TIME',
+  Keterangan: 'KETERANGAN',
+  MD: 'MD',
+  Status: 'STATUS',
+  NIK: 'NIK',
+  'Nama User': 'NAMA USER',
 }
 
 function formatNumber(value: number): string {
   return value.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.')
+}
+
+function statusLabel(row: ExportRow): string {
+  return row.Status === EXPIRED_LABEL ? 'Item sudah Expired' : row.Status || 'Aktif'
 }
 
 function formatLocalDate(date: Date): string {
@@ -65,38 +75,44 @@ function weekEndingOf(isoDate: string): string {
   return formatLocalDate(date)
 }
 
-function statusClass(status: string): string {
-  if (status === 'OUT' || status === 'KURASAN-IN') {
-    return 'bg-blue-100 text-[#1E3A8A]'
-  }
-  if (status === 'OUT PREPARE' || status === 'RE') {
-    return 'bg-amber-100 text-amber-800'
-  }
-  if (status === 'RETURN') {
-    return 'bg-emerald-100 text-emerald-800'
-  }
-  if (status === 'THROW') {
-    return 'bg-red-600 text-white'
-  }
-  return 'border border-slate-300 bg-slate-50 text-slate-600'
+function rangeStart(isoDate: string): string {
+  return new Date(`${isoDate}T00:00:00`).toISOString()
+}
+
+function rangeEnd(isoDate: string): string {
+  return new Date(`${isoDate}T23:59:59.999`).toISOString()
 }
 
 export function LogOutputPage() {
-  const [rows, setRows] = useState<LogRow[]>([])
+  const [rows, setRows] = useState<ExportRow[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [activeTab, setActiveTab] = useState<Tab>('Log')
   const [globalSearch, setGlobalSearch] = useState('')
+  const [filters, setFilters] = useState<Partial<Record<ColumnKey, string[]>>>({})
+  const [popover, setPopover] = useState<PopoverState | null>(null)
   const [from, setFrom] = useState(() => addDays(weekEndingOf(formatLocalDate(new Date())), -7))
   const [to, setTo] = useState(() => weekEndingOf(formatLocalDate(new Date())))
-  const [columnFilters, setColumnFilters] = useState<Record<FilterKey, string>>(EMPTY_FILTERS)
   const [toast, setToast] = useState<Toast | null>(null)
-  const [isArchiveConfirmOpen, setIsArchiveConfirmOpen] = useState(false)
-  const [isArchiving, setIsArchiving] = useState(false)
 
-  const showToast = useCallback((kind: Toast['kind'], text: string) => {
-    setToast({ kind, text })
-  }, [])
+  const loadData = useCallback(async () => {
+    setIsLoading(true)
+    setError(null)
+    try {
+      const data = await getLogData({
+        from: from ? rangeStart(from) : undefined,
+        to: to ? rangeEnd(to) : undefined,
+      })
+      setRows(data)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal memuat log')
+    } finally {
+      setIsLoading(false)
+    }
+  }, [from, to])
+
+  useEffect(() => {
+    void loadData()
+  }, [loadData])
 
   useEffect(() => {
     if (!toast) return
@@ -104,53 +120,42 @@ export function LogOutputPage() {
     return () => window.clearTimeout(timer)
   }, [toast])
 
-  const loadRows = useCallback(async () => {
-    setIsLoading(true)
-    setError(null)
-    try {
-      const data = await getLogRows({ from, to })
-      setRows(data)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal memuat log output')
-    } finally {
-      setIsLoading(false)
-    }
-  }, [from, to])
+  const valuesForColumn = useCallback(
+    (column: ColumnKey) => [...new Set(rows.map((row) => String(row[column] ?? '')))],
+    [rows]
+  )
 
-  useEffect(() => {
-    void loadRows()
-  }, [loadRows])
+  const hasActiveFilter =
+    globalSearch.trim().length > 0 || Object.keys(filters).length > 0
 
   const filteredRows = useMemo(() => {
     const globalQuery = globalSearch.trim().toLowerCase()
-    const activeFilters = FILTER_KEYS.map((key) => ({
-      key,
-      query: columnFilters[key].trim().toLowerCase(),
-    })).filter((entry) => entry.query.length > 0)
+    const activeEntries = TABLE_COLUMNS.map((column) => ({
+      column,
+      allowed: filters[column],
+    })).filter((entry) => entry.allowed && entry.allowed.length > 0)
 
     return rows.filter((row) => {
-      if (activeTab === 'Output' && row.status !== 'OUT' && row.status !== 'OUT PREPARE') {
-        return false
-      }
-      if (row.week && from && row.week < from) return false
-      if (row.week && to && row.week > to) return false
       if (
         globalQuery &&
-        ![row.part, row.unique, row.status, row.locator].some((value) =>
-          value.toLowerCase().includes(globalQuery)
-        )
+        ![
+          row.Part,
+          row.Unique,
+          row.Locator,
+          row['Nama User'],
+          statusLabel(row),
+        ].some((value) => value.toLowerCase().includes(globalQuery))
       ) {
         return false
       }
-      return activeFilters.every(({ key, query }) => {
-        const value = key === 'qty' ? String(row.qty) : row[key]
-        return value.toLowerCase().includes(query)
-      })
+      return activeEntries.every(({ column, allowed }) =>
+        allowed?.includes(String(row[column] ?? ''))
+      )
     })
-  }, [rows, activeTab, globalSearch, from, to, columnFilters])
+  }, [rows, globalSearch, filters])
 
   const totalQty = useMemo(
-    () => filteredRows.reduce((sum, row) => sum + row.qty, 0),
+    () => filteredRows.reduce((sum, row) => sum + row.Qty, 0),
     [filteredRows]
   )
 
@@ -162,64 +167,95 @@ export function LogOutputPage() {
 
   const resetFilters = () => {
     setGlobalSearch('')
-    setColumnFilters(EMPTY_FILTERS)
+    setFilters({})
+    setPopover(null)
+  }
+
+  const openPopover = (column: ColumnKey, event: MouseEvent<HTMLButtonElement>) => {
+    const rect = event.currentTarget.getBoundingClientRect()
+    setPopover({
+      column,
+      top: rect.bottom + 4,
+      left: Math.max(16, Math.min(rect.left, window.innerWidth - 272)),
+      search: '',
+      selected: filters[column] ?? valuesForColumn(column),
+    })
+  }
+
+  const togglePopoverValue = (value: string) => {
+    setPopover((prev) => {
+      if (!prev) return prev
+      const selected = prev.selected.includes(value)
+        ? prev.selected.filter((item) => item !== value)
+        : [...prev.selected, value]
+      return { ...prev, selected }
+    })
+  }
+
+  const applyPopover = () => {
+    if (!popover) return
+    const allValues = valuesForColumn(popover.column)
+    setFilters((prev) => {
+      const next = { ...prev }
+      if (popover.selected.length === allValues.length) {
+        delete next[popover.column]
+      } else {
+        next[popover.column] = popover.selected
+      }
+      return next
+    })
+    setPopover(null)
+  }
+
+  const clearColumnFilter = () => {
+    if (!popover) return
+    setFilters((prev) => {
+      const next = { ...prev }
+      delete next[popover.column]
+      return next
+    })
+    setPopover(null)
   }
 
   const handleExport = async () => {
     if (filteredRows.length === 0) {
-      showToast('error', 'Tidak ada data untuk diekspor.')
+      setToast({ kind: 'error', text: 'Tidak ada data untuk diekspor.' })
       return
     }
-    const data: ExportRow[] = filteredRows.map((row) => ({
-      Part: row.part,
-      Qty: row.qty,
-      Unique: row.unique,
-      Locator: row.locator,
-      Time: row.time,
-      Keterangan: row.status,
-      MD: '',
-      Status: row.status,
-      NIK: '',
-      'Nama User': '',
-    }))
+    const now = new Date()
+    const dateStr = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`
     try {
       await (exportToExcel as unknown as (payload: ExportRow[], filename: string) => void | Promise<void>)(
-        data,
-        'Log-Output-filtered.xlsx'
+        filteredRows,
+        `log_${dateStr}.xlsx`
       )
-      showToast('success', 'File Log-Output-filtered.xlsx siap diunduh.')
+      setToast({ kind: 'success', text: `log_${dateStr}.xlsx siap diunduh.` })
     } catch (err) {
-      showToast('error', err instanceof Error ? err.message : 'Gagal mengekspor data.')
+      setToast({
+        kind: 'error',
+        text: err instanceof Error ? err.message : 'Gagal mengekspor data.',
+      })
     }
   }
 
-  const handleArchive = async () => {
-    const weekEnding = weekEndingOf(to)
-    setIsArchiving(true)
-    try {
-      await archiveWeek(weekEnding)
-      setIsArchiveConfirmOpen(false)
-      await loadRows()
-      showToast('success', `Minggu ending ${weekEnding} berhasil diarsipkan.`)
-    } catch (err) {
-      showToast('error', err instanceof Error ? err.message : 'Gagal mengarsipkan minggu.')
-    } finally {
-      setIsArchiving(false)
-    }
-  }
+  const popoverValues = popover
+    ? valuesForColumn(popover.column).filter((value) =>
+        value.toLowerCase().includes(popover.search.trim().toLowerCase())
+      )
+    : []
 
   return (
     <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900">
       <header className="sticky top-0 z-20 flex items-center justify-between gap-4 border-b border-slate-200 bg-white px-6 py-3 shadow-xs">
         <div className="flex items-center gap-3">
-          <h2 className="text-xl font-semibold text-slate-900">Log &amp; Output</h2>
+          <h2 className="text-xl font-semibold text-slate-900">Log</h2>
           <span className="rounded bg-blue-100 px-2.5 py-0.5 text-[11px] font-bold text-[#1E3A8A]">
             ADMIN
           </span>
         </div>
 
-        <div className="flex items-center gap-3">
-          <div className="relative w-72">
+        <div className="flex items-center gap-2.5">
+          <div className="relative w-64">
             <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-lg text-slate-500 pointer-events-none">
               search
             </span>
@@ -227,10 +263,31 @@ export function LogOutputPage() {
               type="search"
               value={globalSearch}
               onChange={(event) => setGlobalSearch(event.target.value)}
-              placeholder="Cari Unique, Part, atau Status..."
+              placeholder="Cari..."
               className="h-12 w-full rounded-md border border-slate-300 bg-slate-50 pl-9 pr-3 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
             />
           </div>
+          <button
+            type="button"
+            onClick={resetFilters}
+            className="h-12 shrink-0 rounded-md border border-slate-300 bg-white px-3.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+          >
+            Reset Filters
+          </button>
+          <button
+            type="button"
+            onClick={() => void loadData()}
+            disabled={isLoading}
+            aria-label="Refresh"
+            title="Refresh"
+            className="flex h-12 w-12 shrink-0 items-center justify-center rounded-md border border-slate-300 bg-white text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+          >
+            <span
+              className={`material-symbols-outlined text-lg ${isLoading ? 'animate-spin' : ''}`}
+            >
+              refresh
+            </span>
+          </button>
           <button
             type="button"
             onClick={() => void handleExport()}
@@ -268,27 +325,26 @@ export function LogOutputPage() {
           </div>
         )}
 
-        <div className="flex flex-wrap items-center justify-between gap-4 rounded-md border border-slate-300 bg-white p-3">
-          <div className="inline-flex rounded-md border border-slate-300 bg-slate-50 p-0.5">
-            {(['Log', 'Output'] as Tab[]).map((tab) => (
-              <button
-                key={tab}
-                type="button"
-                onClick={() => setActiveTab(tab)}
-                className={`rounded px-4 py-1.5 text-xs font-semibold ${
-                  activeTab === tab
-                    ? 'bg-[#1E3A8A] text-white'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                {tab}
-              </button>
-            ))}
+        {error && (
+          <div className="flex items-center justify-between gap-3 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-700">
+            <div className="flex items-center gap-2">
+              <span className="material-symbols-outlined text-base">error</span>
+              <span>{error}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => void loadData()}
+              className="rounded-md bg-red-600 px-3 py-1.5 text-white hover:bg-red-700"
+            >
+              Coba lagi
+            </button>
           </div>
+        )}
 
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-md border border-slate-300 bg-white p-3">
           <div className="flex flex-wrap items-center gap-3">
             <span className="text-[11px] font-semibold text-slate-500">
-              Week Ending (Sabtu):
+              Range Time (Sabtu):
             </span>
             <label className="flex items-center gap-1.5 text-xs">
               <span>Dari</span>
@@ -308,163 +364,157 @@ export function LogOutputPage() {
                 className="rounded border border-slate-300 px-2 py-1 font-mono text-xs"
               />
             </label>
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setShortcut(0)}
-                className="rounded border border-[#1E3A8A] bg-blue-100 px-2.5 py-1 text-[11px] font-semibold text-[#1E3A8A]"
-              >
-                Minggu ini
-              </button>
-              <button
-                type="button"
-                onClick={() => setShortcut(-7)}
-                className="rounded border border-slate-300 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-600"
-              >
-                Minggu lalu
-              </button>
-            </div>
           </div>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <button
-            type="button"
-            onClick={resetFilters}
-            className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
-          >
-            Reset Filters
-          </button>
-          <button
-            type="button"
-            onClick={() => setIsArchiveConfirmOpen(true)}
-            className="flex items-center gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-100"
-          >
-            <span className="material-symbols-outlined text-base">archive</span>
-            Arsipkan Minggu
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setShortcut(0)}
+              className="rounded border border-[#1E3A8A] bg-blue-100 px-2.5 py-1 text-[11px] font-semibold text-[#1E3A8A]"
+            >
+              Minggu ini
+            </button>
+            <button
+              type="button"
+              onClick={() => setShortcut(-7)}
+              className="rounded border border-slate-300 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-600"
+            >
+              Minggu lalu
+            </button>
+          </div>
         </div>
 
         <div className="flex flex-1 flex-col overflow-hidden rounded-md border border-slate-300 bg-white">
           <div className="flex-1 overflow-x-auto">
-            <table className="w-full border-collapse text-left">
+            <table className="w-full min-w-max border-collapse text-left">
               <thead className="sticky top-0 z-10 bg-slate-50">
                 <tr className="border-b border-slate-200">
-                  <th className="border-r border-slate-200 px-2.5 py-1.5 text-[11px] font-bold uppercase text-slate-600 whitespace-nowrap">
-                    Part
-                  </th>
-                  <th className="border-r border-slate-200 px-2.5 py-1.5 text-right text-[11px] font-bold uppercase text-slate-600 whitespace-nowrap">
-                    Qty
-                  </th>
-                  <th className="border-r border-slate-200 px-2.5 py-1.5 text-[11px] font-bold uppercase text-slate-600 whitespace-nowrap">
-                    Unique
-                  </th>
-                  <th className="border-r border-slate-200 px-2.5 py-1.5 text-[11px] font-bold uppercase text-slate-600 whitespace-nowrap">
-                    Locator
-                  </th>
-                  <th className="border-r border-slate-200 px-2.5 py-1.5 text-[11px] font-bold uppercase text-slate-600 whitespace-nowrap">
-                    Time
-                  </th>
-                  <th className="border-r border-slate-200 px-2.5 py-1.5 text-[11px] font-bold uppercase text-slate-600 whitespace-nowrap">
-                    Status
-                  </th>
-                  <th className="px-2.5 py-1.5 text-[11px] font-bold uppercase text-slate-600 whitespace-nowrap">
-                    Week Ending
-                  </th>
-                </tr>
-                <tr className="border-b border-slate-200 bg-white">
-                  {FILTER_KEYS.map((key) => (
-                    <th
-                      key={key}
-                      className="border-r border-slate-200 px-1.5 py-1 last:border-r-0"
-                    >
-                      <input
-                        type="text"
-                        aria-label={`Filter ${COLUMN_LABELS[key]}`}
-                        value={columnFilters[key]}
-                        onChange={(event) =>
-                          setColumnFilters((prev) => ({ ...prev, [key]: event.target.value }))
-                        }
-                        placeholder="Filter..."
-                        className={`w-full rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-xs ${
-                          key === 'qty' ? 'text-right font-mono' : 'font-mono'
-                        }`}
-                      />
-                    </th>
-                  ))}
+                  {TABLE_COLUMNS.map((column) => {
+                    const isFiltered = Boolean(filters[column]?.length)
+                    return (
+                      <th
+                        key={column}
+                        scope="col"
+                        className="border-r border-slate-200 px-2.5 py-2 last:border-r-0"
+                      >
+                        <div className="flex items-center justify-between gap-1.5 whitespace-nowrap">
+                          <span className="text-[11px] font-bold uppercase text-slate-600">
+                            {COLUMN_LABELS[column]}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={(event) => openPopover(column, event)}
+                            aria-label={`Filter ${COLUMN_LABELS[column]}`}
+                            className={`flex h-5 w-5 shrink-0 items-center justify-center rounded border transition-colors ${
+                              isFiltered
+                                ? 'border-[#1E3A8A] bg-[#1E3A8A] text-white'
+                                : 'border-slate-300 bg-white text-slate-500 hover:border-[#1E3A8A] hover:text-[#1E3A8A]'
+                            }`}
+                          >
+                            <span className="material-symbols-outlined text-sm">
+                              arrow_drop_down
+                            </span>
+                          </button>
+                        </div>
+                      </th>
+                    )
+                  })}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {isLoading ? (
                   <tr>
-                    <td colSpan={7} className="px-4 py-16 text-center text-sm text-slate-500">
+                    <td
+                      colSpan={TABLE_COLUMNS.length}
+                      className="px-4 py-16 text-center text-sm text-slate-500"
+                    >
                       <div className="flex flex-col items-center gap-2">
                         <span className="material-symbols-outlined animate-spin text-2xl text-[#1E3A8A]">
                           progress_activity
                         </span>
-                        <span className="font-semibold">Loading log output...</span>
-                      </div>
-                    </td>
-                  </tr>
-                ) : error ? (
-                  <tr>
-                    <td colSpan={7} className="px-4 py-16 text-center text-sm text-red-600">
-                      <div className="flex flex-col items-center gap-2">
-                        <span className="material-symbols-outlined text-3xl">error</span>
-                        <span>{error}</span>
-                        <button
-                          type="button"
-                          onClick={() => void loadRows()}
-                          className="rounded-md border border-red-200 bg-red-50 px-3 py-1.5 font-semibold hover:bg-red-100"
-                        >
-                          Coba lagi
-                        </button>
+                        <span className="font-semibold">Loading log...</span>
                       </div>
                     </td>
                   </tr>
                 ) : filteredRows.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="px-4 py-16 text-center text-sm text-slate-500">
-                      {rows.length === 0
-                        ? 'Belum ada log untuk rentang minggu ini.'
-                        : 'Tidak ada data yang cocok dengan filter.'}
+                    <td
+                      colSpan={TABLE_COLUMNS.length}
+                      className="px-4 py-16 text-center text-sm text-slate-500"
+                    >
+                      <div className="flex flex-col items-center gap-2">
+                        <span className="material-symbols-outlined text-4xl text-slate-300">
+                          table_rows
+                        </span>
+                        <p className="font-bold text-slate-700">
+                          {rows.length === 0
+                            ? 'Belum ada log untuk rentang ini'
+                            : 'No data matches your filters'}
+                        </p>
+                        {hasActiveFilter && (
+                          <button
+                            type="button"
+                            onClick={resetFilters}
+                            className="rounded-md border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-[#1E3A8A] hover:bg-slate-100"
+                          >
+                            Reset Filters
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ) : (
-                  filteredRows.map((row, index) => (
-                    <tr
-                      key={`${row.id}-${index}`}
-                      className={`h-8 hover:bg-blue-50/30 ${
-                        index % 2 === 1 ? 'bg-slate-50/70' : 'bg-white'
-                      }`}
-                    >
-                      <td className="border-r border-slate-200 px-2.5 py-1 font-mono text-[11px] font-bold whitespace-nowrap">
-                        {row.part}
-                      </td>
-                      <td className="border-r border-slate-200 px-2.5 py-1 text-right font-mono text-[11px] tabular-nums whitespace-nowrap">
-                        {formatNumber(row.qty)}
-                      </td>
-                      <td className="border-r border-slate-200 px-2.5 py-1 font-mono text-[11px] whitespace-nowrap">
-                        {row.unique}
-                      </td>
-                      <td className="border-r border-slate-200 px-2.5 py-1 font-mono text-[11px] whitespace-nowrap">
-                        {row.locator}
-                      </td>
-                      <td className="border-r border-slate-200 px-2.5 py-1 font-mono text-[11px] tabular-nums whitespace-nowrap">
-                        {row.time}
-                      </td>
-                      <td className="border-r border-slate-200 px-2.5 py-1 whitespace-nowrap">
-                        <span
-                          className={`rounded px-2 py-0.5 text-[11px] font-semibold ${statusClass(row.status)}`}
-                        >
-                          {row.status}
-                        </span>
-                      </td>
-                      <td className="px-2.5 py-1 font-mono text-[11px] tabular-nums whitespace-nowrap">
-                        {row.week}
-                      </td>
-                    </tr>
-                  ))
+                  filteredRows.map((row, index) => {
+                    const isExpired = row.Status === EXPIRED_LABEL
+                    return (
+                      <tr
+                        key={`${row.Unique || row.Part}-${row.Time}-${index}`}
+                        className={`h-8 ${
+                          isExpired
+                            ? 'bg-red-50 text-red-900 hover:bg-red-100'
+                            : 'bg-white hover:bg-slate-50'
+                        }`}
+                      >
+                        <td className="border-r border-slate-200 px-2.5 py-1 font-mono text-[11px] font-bold whitespace-nowrap">
+                          {row.Part}
+                        </td>
+                        <td className="border-r border-slate-200 px-2.5 py-1 text-right font-mono text-[11px] tabular-nums whitespace-nowrap">
+                          {row.Qty}
+                        </td>
+                        <td className="border-r border-slate-200 px-2.5 py-1 font-mono text-[11px] whitespace-nowrap">
+                          {row.Unique || '—'}
+                        </td>
+                        <td className="border-r border-slate-200 px-2.5 py-1 font-mono text-[11px] whitespace-nowrap">
+                          {row.Locator}
+                        </td>
+                        <td className="border-r border-slate-200 px-2.5 py-1 font-mono text-[11px] tabular-nums whitespace-nowrap">
+                          {row.Time}
+                        </td>
+                        <td className="border-r border-slate-200 px-2.5 py-1 text-xs whitespace-nowrap">
+                          {row.Keterangan || '—'}
+                        </td>
+                        <td className="border-r border-slate-200 px-2.5 py-1 font-mono text-[11px] whitespace-nowrap">
+                          {row.MD || '—'}
+                        </td>
+                        <td className="border-r border-slate-200 px-2.5 py-1 whitespace-nowrap">
+                          <span
+                            className={`rounded px-2 py-0.5 text-[11px] font-semibold ${
+                              isExpired
+                                ? 'bg-red-600 text-white'
+                                : 'bg-emerald-100 text-emerald-800'
+                            }`}
+                          >
+                            {statusLabel(row)}
+                          </span>
+                        </td>
+                        <td className="border-r border-slate-200 px-2.5 py-1 font-mono text-[11px] whitespace-nowrap">
+                          {row.NIK || '—'}
+                        </td>
+                        <td className="px-2.5 py-1 text-xs whitespace-nowrap">
+                          {row['Nama User'] || '—'}
+                        </td>
+                      </tr>
+                    )
+                  })
                 )}
               </tbody>
             </table>
@@ -472,7 +522,7 @@ export function LogOutputPage() {
 
           <div className="mt-auto flex items-center justify-between border-t border-slate-200 bg-slate-50 px-4 py-2">
             <span className="text-xs text-slate-600 tabular-nums">
-              Menampilkan {filteredRows.length} baris
+              Menampilkan {filteredRows.length} / {rows.length} baris
             </span>
             <span className="font-mono text-[11px] font-semibold text-[#1E3A8A] tabular-nums">
               Total Qty: {formatNumber(totalQty)} pcs
@@ -481,40 +531,86 @@ export function LogOutputPage() {
         </div>
       </main>
 
-      {isArchiveConfirmOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-6">
-          <div className="w-full max-w-md rounded-lg border border-slate-200 bg-white p-6 shadow-xl">
-            <div className="flex items-start gap-3">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-amber-50 text-amber-700">
-                <span className="material-symbols-outlined text-xl">archive</span>
-              </div>
-              <div>
-                <h3 className="text-base font-semibold text-slate-900">Arsipkan Minggu?</h3>
-                <p className="mt-1 text-xs leading-relaxed text-slate-500">
-                  Log dengan week ending {weekEndingOf(to)} akan diarsipkan.
-                </p>
-              </div>
-            </div>
-            <div className="mt-4 flex items-center justify-end gap-3 border-t border-slate-200 pt-3">
+      {popover && (
+        <>
+          <button
+            type="button"
+            aria-label="Tutup filter kolom"
+            onClick={() => setPopover(null)}
+            className="fixed inset-0 z-40 cursor-default"
+          />
+          <div
+            className="fixed z-50 flex w-64 flex-col gap-2.5 rounded-md border border-slate-300 bg-white p-3 shadow-xl"
+            style={{ top: popover.top, left: popover.left }}
+          >
+            <div className="flex items-center justify-between border-b border-slate-200 pb-1.5">
+              <span className="text-[11px] font-bold uppercase text-slate-900">
+                Filter: {COLUMN_LABELS[popover.column]}
+              </span>
               <button
                 type="button"
-                autoFocus
-                onClick={() => setIsArchiveConfirmOpen(false)}
-                className="h-12 rounded-md bg-[#1E3A8A] px-5 text-sm font-semibold text-white hover:bg-blue-700"
+                onClick={() => setPopover(null)}
+                aria-label="Tutup filter"
+                className="text-slate-500 hover:text-slate-900"
               >
-                Batal
+                <span className="material-symbols-outlined text-base">close</span>
+              </button>
+            </div>
+
+            <div className="relative">
+              <span className="material-symbols-outlined absolute left-2.5 top-1/2 -translate-y-1/2 text-base text-slate-500 pointer-events-none">
+                search
+              </span>
+              <input
+                type="text"
+                value={popover.search}
+                onChange={(event) =>
+                  setPopover((prev) => prev && { ...prev, search: event.target.value })
+                }
+                placeholder="Cari nilai..."
+                className="w-full rounded border border-slate-300 bg-slate-50 py-1.5 pl-8 pr-2.5 text-xs focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
+              />
+            </div>
+
+            <div className="flex max-h-44 flex-col gap-1 overflow-y-auto rounded border border-slate-200 bg-slate-50/50 p-1.5">
+              {popoverValues.length === 0 ? (
+                <p className="p-2 text-center text-xs text-slate-500">Tidak ada nilai</p>
+              ) : (
+                popoverValues.map((value) => (
+                  <label
+                    key={value}
+                    className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-xs text-slate-900 hover:bg-white"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={popover.selected.includes(value)}
+                      onChange={() => togglePopoverValue(value)}
+                      className="h-3.5 w-3.5 rounded border-slate-300 accent-[#1E3A8A]"
+                    />
+                    <span className="truncate">{value || '—'}</span>
+                  </label>
+                ))
+              )}
+            </div>
+
+            <div className="flex items-center justify-between gap-2 border-t border-slate-200 pt-1.5">
+              <button
+                type="button"
+                onClick={clearColumnFilter}
+                className="rounded border border-slate-300 px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-50"
+              >
+                Hapus Filter
               </button>
               <button
                 type="button"
-                onClick={() => void handleArchive()}
-                disabled={isArchiving}
-                className="h-12 rounded-md border border-red-600 bg-white px-5 text-sm font-semibold text-red-600 hover:bg-red-600 hover:text-white disabled:opacity-50"
+                onClick={applyPopover}
+                className="rounded bg-[#1E3A8A] px-3 py-1 text-[11px] font-semibold text-white hover:bg-blue-700"
               >
-                {isArchiving ? 'Memproses...' : 'Arsipkan'}
+                Terapkan
               </button>
             </div>
           </div>
-        </div>
+        </>
       )}
     </div>
   )

@@ -436,6 +436,31 @@ export async function getExportData(locatorId?: string): Promise<ExportRow[]> {
   return (data ?? []).map((row: any) => mapExportRow(row, today))
 }
 
+export async function getLogData(params: {
+  from?: string
+  to?: string
+} = {}): Promise<ExportRow[]> {
+  let query = fromTable('items')
+    .select('*, locators(code)')
+    .is('deleted_at', null)
+    .order('created_at', { ascending: true })
+
+  if (params.from) {
+    query = query.gte('created_at', params.from)
+  }
+  if (params.to) {
+    query = query.lte('created_at', params.to)
+  }
+
+  const { data, error } = await query
+  if (error) throw error
+
+  const today = new Date()
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  return (data ?? []).map((row: any) => mapExportRow(row, today))
+}
+
 export interface InventoryRow {
   id: string
   locator: string
@@ -469,6 +494,51 @@ export async function getInventoryRows(params?: {
     is_manual: row.is_manual,
     status: row.status,
   }))
+}
+
+export interface InventoryListingRow {
+  id: string
+  locator: string
+  part: string
+  description: string
+  qty: number
+  keterangan: string
+  md: string
+  unique_code: string
+  is_manual: boolean
+  time: string
+}
+
+export async function getInventoryListing(): Promise<InventoryListingRow[]> {
+  const { data, error } = await (supabase as any).rpc('get_inventory_listing')
+  if (error) throw error
+  const rows = (data ?? []) as Database['public']['Functions']['get_inventory_listing']['Returns']
+  return rows.map((row) => ({
+    id: row.id,
+    locator: row.locator ?? '',
+    part: row.part ?? '',
+    description: row.description ?? '',
+    qty: row.qty ?? 0,
+    keterangan: row.keterangan ?? '',
+    md:
+      getMdToken({
+        item_name: row.part ?? '',
+        unique_id: row.unique_code ?? null,
+        md_date: row.md_date ?? null,
+      }) ?? '',
+    unique_code: row.unique_code ?? '',
+    is_manual: row.is_manual,
+    time: formatExportTime(row.created_at),
+  }))
+}
+
+export async function markItemThrow(itemId: string, note?: string): Promise<string> {
+  const { data, error } = await (supabase as any).rpc('mark_item_throw', {
+    p_item_id: itemId,
+    p_note: note ?? null,
+  })
+  if (error) throw error
+  return data as string
 }
 
 export async function throwLot(params: {

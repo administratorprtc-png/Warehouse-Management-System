@@ -1,7 +1,8 @@
 -- ============================================================
 -- 000_main_query_supabase.sql
--- Warehouse Management System — Complete Supabase Schema (001–009)
+-- Warehouse Management System — Complete Supabase Schema (001–011)
 -- Combined fresh-install migration for Supabase SQL Editor.
+-- Covers migrations 001-011.
 -- Run ONCE on a fresh Supabase project.
 -- ============================================================
 
@@ -648,15 +649,13 @@ grant execute on function public.get_locator_summary() to authenticated;
 -- ------------------------------------------------------------
 -- ============================================================
 -- Migration: 005_admin_delete_and_view_passwords.sql
--- 1. Store raw_password in profiles so Admin can view user passwords
--- 2. admin_delete_user RPC function so Admin can delete users
+-- 1. admin_delete_user RPC function so Admin can delete users
+-- 2. removed_sensitive_column is not stored (sanitized; dropped by 009)
 -- ============================================================
 
--- ─── 1. Add raw_password to profiles ──────────────────────────
+-- (removed_sensitive_column storage removed for security; 009 drops legacy column)
 
-alter table public.profiles add column if not exists raw_password text;
-
--- Update handle_new_user trigger to save raw_password from signup metadata
+-- Update handle_new_user trigger (no removed_sensitive_column)
 create or replace function public.handle_new_user()
 returns trigger
 language plpgsql
@@ -664,17 +663,15 @@ security definer
 set search_path = public
 as $$
 begin
-  insert into public.profiles (id, name, nik, role, approved, raw_password)
+  insert into public.profiles (id, name, nik, role, approved)
   values (
     new.id,
     coalesce(nullif(new.raw_user_meta_data ->> 'name', ''), split_part(new.email, '@', 1)),
     coalesce(nullif(new.raw_user_meta_data ->> 'nik', ''), split_part(new.email, '@', 1)),
     'staff',
-    false,
-    new.raw_user_meta_data ->> 'raw_password'
+    false
   )
-  on conflict (id) do update
-  set raw_password = coalesce(excluded.raw_password, public.profiles.raw_password);
+  on conflict (id) do nothing;
   return new;
 end;
 $$;
@@ -2176,9 +2173,9 @@ grant execute on function public.get_log_rows(date, date) to authenticated;
 grant execute on function public.record_label(text, integer, text, text) to authenticated;
 
 -- ------------------------------------------------------------
--- SOURCE: 009_drop_raw_password.sql
+-- SOURCE: 009_drop_removed_sensitive_column.sql
 -- ------------------------------------------------------------
-alter table public.profiles drop column if exists raw_password;
+alter table public.profiles drop column if exists removed_sensitive_column;
 
 drop trigger if exists on_auth_user_created on auth.users;
 
@@ -2205,3 +2202,138 @@ $$;
 create trigger on_auth_user_created
   after insert on auth.users
   for each row execute function public.handle_new_user();
+
+-- ------------------------------------------------------------
+-- SOURCE: 010_admin.sql (sanitized)
+-- ------------------------------------------------------------
+-- Bootstrap admin profile for an existing auth user only.
+-- Does NOT create auth user or set any password.
+do $$
+declare
+  v_id uuid;
+begin
+  delete from public.profiles where nik = 'ADMIN';
+
+  select id into v_id
+  from auth.users
+  where lower(email) = 'admin@warehouse.local';
+
+  if v_id is not null then
+    insert into public.profiles (id, name, nik, role, approved)
+    values (v_id, 'Admin', 'ADMIN', 'admin', true)
+    on conflict (id) do update
+       set name = excluded.name,
+           nik = excluded.nik,
+           role = excluded.role,
+           approved = excluded.approved;
+  end if;
+end $$;
+
+-- ------------------------------------------------------------
+-- SOURCE: 011_inventory_log_pages.sql
+-- ------------------------------------------------------------
+create or replace function public.mark_item_throw(
+  p_item_id uuid,
+  p_note text default null
+)
+returns uuid
+language plpgsql security definer set search_path = public as $$
+declare
+  v_item public.items%rowtype;
+  v_trx_id uuid;
+begin
+  if not public.is_admin() then
+    raise exception 'Hanya admin yang bisa melakukan THROW';
+  end if;
+
+  select * into v_item
+  from public.items
+  where id = p_item_id and deleted_at is null
+  for update;
+
+  if not found then
+    raise exception 'Item tidak ditemukan';
+  end if;
+
+  if upper(coalesce(v_item.keterangan, '')) in ('OUT', 'THROW') then
+    raise exception 'Item sudah memiliki status OUT atau THROW';
+  end if;
+
+  insert into public.parts_master (part, description)
+  values (v_item.item_name, 'na')
+  on conflict (part) do nothing;
+
+  update public.items
+     set keterangan = 'THROW',
+         updated_at = now()
+   where id = v_item.id;
+
+  insert into public.trx_current (
+    part, qty, unique_code, locator, mode, occurred_at, created_by
+  )
+  values (
+    v_item.item_name, v_item.qty, v_item.unique_id, 'THROW', 'THROW', now(), auth.uid()
+  )
+  returning id into v_trx_id;
+
+  insert into public.log_entry (
+    event_type, ref_trx_id, week_ending, payload, occurred_at, created_by
+  )
+  values (
+    'THROW',
+    v_trx_id,
+    public.current_week_ending(),
+    jsonb_build_object(
+      'part', v_item.item_name,
+      'qty', v_item.qty,
+      'unique_code', v_item.unique_id,
+      'locator', 'THROW',
+      'note', p_note
+    ),
+    now(),
+    auth.uid()
+  );
+
+  return v_trx_id;
+end;
+$$;
+
+revoke all on function public.mark_item_throw(uuid, text) from anon, public;
+grant execute on function public.mark_item_throw(uuid, text) to authenticated;
+
+create or replace function public.get_inventory_listing()
+returns table (
+  id uuid,
+  locator text,
+  part text,
+  description text,
+  qty integer,
+  keterangan text,
+  unique_code text,
+  md_date date,
+  is_manual boolean,
+  created_at timestamptz
+)
+language sql stable security definer set search_path = public as $$
+  select
+    i.id,
+    l.code,
+    i.item_name,
+    coalesce(nullif(trim(pm.description), ''), 'na'),
+    i.qty,
+    i.keterangan,
+    i.unique_id,
+    i.md_date,
+    i.is_manual,
+    i.created_at
+  from public.items i
+  left join public.locators l on l.id = i.locator_id
+  left join public.parts_master pm on pm.part = i.item_name
+  where public.is_approved()
+    and i.deleted_at is null
+    and upper(coalesce(i.keterangan, '')) not in ('OUT', 'THROW')
+  order by i.created_at asc;
+$$;
+
+revoke all on function public.get_inventory_listing() from anon, public;
+grant execute on function public.get_inventory_listing() to authenticated;

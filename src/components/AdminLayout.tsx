@@ -4,9 +4,8 @@ import { useAuth } from '../contexts/AuthContext'
 
 const ADMIN_NAV_ITEMS = [
   { to: '/admin', label: 'Admin Database', icon: 'database', end: true, iconClass: 'text-[#1E3A8A]' },
-  { to: '/admin/table-data', label: 'Data Table', icon: 'table_chart', end: false, iconClass: 'text-[#1E3A8A]' },
   { to: '/admin/inventory', label: 'Inventory', icon: 'inventory_2', end: false, iconClass: 'text-[#1E3A8A]' },
-  { to: '/admin/log-output', label: 'Log & Output', icon: 'receipt_long', end: false, iconClass: 'text-[#1E3A8A]' },
+  { to: '/admin/log', label: 'Log', icon: 'receipt_long', end: false, iconClass: 'text-[#1E3A8A]' },
   { to: '/admin/buat-label', label: 'Buat Label', icon: 'qr_code_2', end: false, iconClass: 'text-[#1E3A8A]' },
   { to: '/admin/md', label: 'Daftar MD', icon: 'event_busy', end: false, iconClass: 'text-red-600' },
   { to: '/admin/pengguna', label: 'Kelola Pengguna', icon: 'group', end: false, iconClass: 'text-[#1E3A8A]' },

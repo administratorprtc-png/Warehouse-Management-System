@@ -17,9 +17,8 @@ interface DrawerContextValue {
 
 const ADMIN_DRAWER_ITEMS = [
   { to: '/admin', label: 'Admin Database', icon: 'admin_panel_settings', end: true },
-  { to: '/admin/table-data', label: 'Data Table', icon: 'table_chart', end: false },
   { to: '/admin/inventory', label: 'Inventory', icon: 'inventory_2', end: false },
-  { to: '/admin/log-output', label: 'Log & Output', icon: 'receipt_long', end: false },
+  { to: '/admin/log', label: 'Log', icon: 'receipt_long', end: false },
   { to: '/admin/buat-label', label: 'Buat Label', icon: 'qr_code_2', end: false },
   { to: '/admin/md', label: 'Daftar MD', icon: 'event_busy', end: false },
   { to: '/admin/pengguna', label: 'Kelola Pengguna', icon: 'group', end: false },

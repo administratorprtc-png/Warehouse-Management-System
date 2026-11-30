@@ -11,7 +11,6 @@ import { QRPage } from './pages/QRPage'
 import { AdminPage } from './pages/AdminPage'
 import { DaftarMdPage } from './pages/DaftarMdPage'
 import { ManageUsersPage } from './pages/ManageUsersPage'
-import { TableDataPage } from './pages/TableDataPage'
 import { InventoryPage } from './pages/InventoryPage'
 import { LogOutputPage } from './pages/LogOutputPage'
 import { BuatLabelPage } from './pages/BuatLabelPage'
@@ -83,9 +82,10 @@ export default function App() {
               }
             >
               <Route path="/admin" element={<AdminPage />} />
-              <Route path="/admin/table-data" element={<TableDataPage />} />
+              <Route path="/admin/table-data" element={<Navigate to="/admin/inventory" replace />} />
               <Route path="/admin/inventory" element={<InventoryPage />} />
-              <Route path="/admin/log-output" element={<LogOutputPage />} />
+              <Route path="/admin/log" element={<LogOutputPage />} />
+              <Route path="/admin/log-output" element={<Navigate to="/admin/log" replace />} />
               <Route path="/admin/buat-label" element={<BuatLabelPage />} />
               <Route path="/admin/md" element={<DaftarMdPage />} />
               <Route path="/admin/pengguna" element={<ManageUsersPage />} />
