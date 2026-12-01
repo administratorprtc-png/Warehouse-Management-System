@@ -12,6 +12,8 @@ import {
   isManualItem,
 } from '../lib/md'
 import { useToday } from '../hooks/useToday'
+import { useThermalPrint } from '../hooks/useThermalPrint'
+import { ThermalPrintRoot } from '../components/ThermalPrintRoot'
 import { ProfileButton } from '../components/ProfileDrawer'
 
 interface GalleryState {
@@ -31,6 +33,8 @@ export function QRPage() {
   const [isLoading, setIsLoading] = useState(!snapshot?.items)
   const [error, setError] = useState<string | null>(null)
   const [activeIndex, setActiveIndex] = useState(0)
+  const [printNotice, setPrintNotice] = useState<string | null>(null)
+  const { print, job } = useThermalPrint()
 
   const scrollerRef = useRef<HTMLDivElement>(null)
   const touchStartRef = useRef<{ x: number; y: number } | null>(null)
@@ -155,6 +159,25 @@ export function QRPage() {
     return () => window.removeEventListener('keydown', handleKey)
   }, [goTo])
 
+  const handlePrint = useCallback(async () => {
+    setPrintNotice(null)
+    const printable = items.map((item) => {
+      const manual = isManualItem(item)
+      const mdDate = getMdDate(item, today)
+      return {
+        item_name: item.item_name,
+        qty: item.qty,
+        unique_id: manual ? null : item.unique_id,
+        md_label: mdDate ? formatMdDate(mdDate) : null,
+        expired: isExpired(item, today),
+      }
+    })
+    const started = await print({ locatorCode, items: printable })
+    if (!started) {
+      setPrintNotice('Tidak ada item dengan Unique ID yang bisa dicetak.')
+    }
+  }, [items, locatorCode, print, today])
+
   const handleBack = () => {
     if (id) navigate(`/lokator/${id}`)
     else navigate('/')
@@ -219,6 +242,15 @@ export function QRPage() {
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={handlePrint}
+              aria-label="Cetak thermal"
+              title="Cetak label ke printer thermal"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[#1E3A8A] active:bg-[#F8FAFC]"
+            >
+              <span className="material-symbols-rounded text-xl">print</span>
+            </button>
             <span className="rounded-full bg-[#DBEAFE] px-2.5 py-1 font-mono text-[11px] font-semibold tabular-nums text-[#1E3A8A] whitespace-nowrap">
               {activeIndex + 1} / {items.length}
             </span>
@@ -229,6 +261,11 @@ export function QRPage() {
 
       {/* Main Content */}
       <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-3.5 px-4 py-3.5">
+        {printNotice && (
+          <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800">
+            {printNotice}
+          </div>
+        )}
         {/* Compact Locator Barcode Card (fixed above QR gallery) */}
         <section
           aria-label="Barcode Lokator"
@@ -372,6 +409,8 @@ export function QRPage() {
           </p>
         </div>
       </main>
+
+      <ThermalPrintRoot job={job} />
     </div>
   )
 }

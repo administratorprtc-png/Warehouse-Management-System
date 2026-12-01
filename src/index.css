@@ -41,7 +41,8 @@
   }
 }
 
-.print-labels-root {
+.print-labels-root,
+#print-root {
   display: none;
 }
 
@@ -63,8 +64,14 @@
     display: none !important;
   }
 
-  .print-labels-root {
+  .print-labels-root,
+  #print-root {
     display: block !important;
+  }
+
+  #print-root img.qr {
+    display: block;
+    image-rendering: pixelated;
   }
 
   .thermal-label {
