@@ -3,17 +3,40 @@ import QRCode from 'qrcode'
 import { formatScan } from '../lib/parser'
 import type { ThermalPrintJob } from '../components/ThermalPrintRoot'
 
+export type ThermalLabelSize = '58x40' | '80x80'
+
 export interface ThermalPrintItemInput {
   item_name: string
   qty: number
   unique_id: string | null
   md_label?: string | null
   expired?: boolean
+  payload?: string
 }
 
 interface ThermalPrintInput {
   locatorCode: string
+  headerLabel?: string
+  labelSize?: ThermalLabelSize
   items: ThermalPrintItemInput[]
+}
+
+const PAGE_STYLE_ID = 'thermal-page-size'
+
+function applyPageSize(size: ThermalLabelSize) {
+  if (typeof document === 'undefined') return
+  document.getElementById(PAGE_STYLE_ID)?.remove()
+  if (size !== '80x80') return
+
+  const style = document.createElement('style')
+  style.id = PAGE_STYLE_ID
+  style.textContent = '@media print { @page { size: 80mm 80mm; margin: 0; } }'
+  document.head.appendChild(style)
+}
+
+function clearPageSize() {
+  if (typeof document === 'undefined') return
+  document.getElementById(PAGE_STYLE_ID)?.remove()
 }
 
 function decodeImage(src: string): Promise<void> {
@@ -26,15 +49,15 @@ function decodeImage(src: string): Promise<void> {
 }
 
 /**
- * Logika cetak thermal murni lewat window.print() + driver printer di OS.
- * Tidak butuh print agent / koneksi lokal.
+ * Pure thermal printing logic via window.print() and the OS printer driver.
+ * No print agent or local connection is required.
  *
- * Urutan (sesuai newQRcode.md):
- *  1. Render semua QR ke data URL
- *  2. Tunggu gambar QR benar-benar ter-decode
- *  3. Render print root ke <body> (portal)
- *  4. Tunggu React commit + browser paint (2x requestAnimationFrame)
- *  5. window.print(), lalu bersihkan setelah `afterprint`
+ * Sequence (per newQRcode.md):
+ *  1. Render all QR codes to data URLs
+ *  2. Wait for the QR images to finish decoding
+ *  3. Render the print root into <body> (portal)
+ *  4. Wait for the React commit and browser paint (2x requestAnimationFrame)
+ *  5. Call window.print(), then clean up after `afterprint`
  */
 export function useThermalPrint(onAfterPrint?: (job: ThermalPrintJob) => void) {
   const [job, setJob] = useState<ThermalPrintJob | null>(null)
@@ -43,29 +66,39 @@ export function useThermalPrint(onAfterPrint?: (job: ThermalPrintJob) => void) {
 
   useEffect(() => {
     const handler = () => {
+      clearPageSize()
       const current = jobRef.current
       if (!current) return
       setJob(null)
       onAfterPrint?.(current)
     }
     window.addEventListener('afterprint', handler)
-    return () => window.removeEventListener('afterprint', handler)
+    return () => {
+      window.removeEventListener('afterprint', handler)
+      clearPageSize()
+    }
   }, [onAfterPrint])
 
-  const print = useCallback(async ({ locatorCode, items }: ThermalPrintInput): Promise<boolean> => {
+  const print = useCallback(async ({ locatorCode, headerLabel, labelSize = '58x40', items }: ThermalPrintInput): Promise<boolean> => {
     const printable = items
       .filter((item): item is ThermalPrintItemInput & { unique_id: string } => Boolean(item.unique_id))
 
     if (printable.length === 0) return false
 
+    const qrWidth = labelSize === '80x80' ? 360 : 176
     const qrUrls = await Promise.all(
       printable.map((item) =>
         QRCode.toDataURL(
-          formatScan({ item_name: item.item_name, qty: item.qty, unique_id: item.unique_id }),
+          item.payload ??
+            formatScan({
+              item_name: item.item_name,
+              qty: item.qty,
+              parse_version: 'canonical',
+            }),
           {
             errorCorrectionLevel: 'M',
             margin: 1,
-            width: 176,
+            width: qrWidth,
             color: { dark: '#000000', light: '#FFFFFF' },
           }
         )
@@ -74,8 +107,12 @@ export function useThermalPrint(onAfterPrint?: (job: ThermalPrintJob) => void) {
 
     await Promise.all(qrUrls.map(decodeImage))
 
+    applyPageSize(labelSize)
+
     setJob({
       locatorCode,
+      headerLabel: headerLabel ?? 'LOCATOR',
+      labelSize,
       items: printable.map((item) => ({
         item_name: item.item_name,
         qty: item.qty,

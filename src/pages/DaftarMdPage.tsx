@@ -158,7 +158,7 @@ export function DaftarMdPage() {
               {expiredItems.map((it) => (
                 <div
                   key={it.id}
-                  onClick={() => navigate(`/admin?lokator=${it.locatorId}`)}
+                  onClick={() => navigate(`/admin?locator=${it.locatorId}`)}
                   className="px-5 py-3.5 flex items-center justify-between gap-4 hover:bg-red-50/70 cursor-pointer transition-colors"
                 >
                   <div className="min-w-0">

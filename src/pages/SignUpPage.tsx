@@ -40,7 +40,7 @@ export function SignUpPage() {
     try {
       const result = await signUp(name, nik, password)
       if (result.needsConfirmation) {
-        setNotice('Pendaftaran berhasil. Tunggu persetujuan admin sebelum login.')
+        setNotice('Registration successful. Wait for admin approval before signing in.')
         return
       }
       navigate('/', { replace: true })
@@ -126,11 +126,11 @@ export function SignUpPage() {
           </div>
 
           <div>
-            <label className="text-xs font-semibold text-[#475569] block mb-1">Konfirmasi</label>
+            <label className="text-xs font-semibold text-[#475569] block mb-1">Confirm Password</label>
             <input
               type={showPassword ? 'text' : 'password'}
               className="w-full h-11 px-3.5 bg-white border border-[#CBD5E1] rounded-xl text-sm font-medium text-[#0F172A] focus:outline-none focus:border-[#1E3A8A] focus:ring-1 focus:ring-[#1E3A8A]"
-              placeholder="Konfirmasi Password"
+              placeholder="Confirm Password"
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
               disabled={isLoading}
@@ -145,15 +145,15 @@ export function SignUpPage() {
             {isLoading ? (
               <span className="material-symbols-outlined animate-spin text-lg">progress_activity</span>
             ) : (
-              <span>Daftar</span>
+              <span>Sign Up</span>
             )}
           </button>
         </form>
 
         <div className="mt-6 text-xs text-[#64748B]">
-          Sudah punya akun?{' '}
-          <Link to="/masuk" className="font-semibold text-[#1E3A8A] hover:underline">
-            Masuk
+          Already have an account?{' '}
+          <Link to="/login" className="font-semibold text-[#1E3A8A] hover:underline">
+            Sign In
           </Link>
         </div>
       </div>

@@ -2,8 +2,12 @@ import { useCallback, useEffect, useRef, useState, type TouchEvent } from 'react
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { CrispQRCode } from '../components/CrispQRCode'
 import { LinearBarcode } from '../components/LinearBarcode'
-import { getItemsByLocator, getLocatorById, type Item } from '../lib/api'
-import { formatScan } from '../lib/parser'
+import {
+  getItemsByLocator,
+  getLocatorById,
+  getPartsMaster,
+  type Item,
+} from '../lib/api'
 import {
   EXPIRED_LABEL,
   formatMdDate,
@@ -13,12 +17,29 @@ import {
 } from '../lib/md'
 import { useToday } from '../hooks/useToday'
 import { useThermalPrint } from '../hooks/useThermalPrint'
-import { ThermalPrintRoot } from '../components/ThermalPrintRoot'
+import { generateLabelUnique } from '../lib/label'
+import { QrThermalPrintRoot } from '../components/QrThermalPrintRoot'
 import { ProfileButton } from '../components/ProfileDrawer'
 
 interface GalleryState {
   items: Item[]
   locatorCode: string
+}
+
+function buildQrPayload(item: Item, unique: string): string {
+  const part = item.item_name.trim()
+  return `${part}.${item.qty}.${unique}`
+}
+
+function makeUniqueMap(items: Item[]): Record<string, string> {
+  const used = new Set<string>()
+  const map: Record<string, string> = {}
+  for (const item of items) {
+    const unique = generateLabelUnique(used)
+    used.add(unique)
+    map[item.id] = unique
+  }
+  return map
 }
 
 export function QRPage() {
@@ -30,6 +51,10 @@ export function QRPage() {
 
   const [items, setItems] = useState<Item[]>(snapshot?.items ?? [])
   const [locatorCode, setLocatorCode] = useState(snapshot?.locatorCode ?? '')
+  const [uniqueById, setUniqueById] = useState<Record<string, string>>(() =>
+    makeUniqueMap(snapshot?.items ?? [])
+  )
+  const [bomParts, setBomParts] = useState<Set<string>>(new Set())
   const [isLoading, setIsLoading] = useState(!snapshot?.items)
   const [error, setError] = useState<string | null>(null)
   const [activeIndex, setActiveIndex] = useState(0)
@@ -58,6 +83,7 @@ export function QRPage() {
           return
         }
         setLocatorCode(locator.code)
+        setUniqueById(makeUniqueMap(list))
         setItems(list)
       } catch (err: any) { // eslint-disable-line @typescript-eslint/no-explicit-any
         if (isCurrent) setError(err?.message || 'Failed to load QR')
@@ -71,6 +97,21 @@ export function QRPage() {
       isCurrent = false
     }
   }, [id, snapshot])
+
+  useEffect(() => {
+    let isCurrent = true
+    getPartsMaster()
+      .then((parts) => {
+        if (!isCurrent) return
+        setBomParts(new Set(parts.map((part) => part.part.trim().toUpperCase())))
+      })
+      .catch(() => {
+        if (isCurrent) setBomParts(new Set())
+      })
+    return () => {
+      isCurrent = false
+    }
+  }, [])
 
   useEffect(() => {
     let sentinel: WakeLockSentinel | null = null
@@ -161,25 +202,37 @@ export function QRPage() {
 
   const handlePrint = useCallback(async () => {
     setPrintNotice(null)
+    const freshUniques = makeUniqueMap(items)
+    setUniqueById(freshUniques)
+
+    let skipped = 0
     const printable = items.map((item) => {
       const manual = isManualItem(item)
+      const inBom =
+        bomParts.size === 0 || bomParts.has(item.item_name.trim().toUpperCase())
+      if (!manual && !inBom) skipped += 1
+
       const mdDate = getMdDate(item, today)
+      const unique = freshUniques[item.id]
       return {
         item_name: item.item_name,
         qty: item.qty,
-        unique_id: manual ? null : item.unique_id,
+        unique_id: manual || !inBom ? null : unique,
+        payload: manual || !inBom ? undefined : buildQrPayload(item, unique),
         md_label: mdDate ? formatMdDate(mdDate) : null,
         expired: isExpired(item, today),
       }
     })
-    const started = await print({ locatorCode, items: printable })
+    const started = await print({ locatorCode, labelSize: '80x80', items: printable })
     if (!started) {
-      setPrintNotice('Tidak ada item dengan Unique ID yang bisa dicetak.')
+      setPrintNotice('No items with printable QR codes available.')
+    } else if (skipped > 0) {
+      setPrintNotice(`${skipped} item(s) skipped because they are not listed in the BOM.`)
     }
-  }, [items, locatorCode, print, today])
+  }, [items, locatorCode, print, today, bomParts])
 
   const handleBack = () => {
-    if (id) navigate(`/lokator/${id}`)
+    if (id) navigate(`/locators/${id}`)
     else navigate('/')
   }
 
@@ -233,7 +286,7 @@ export function QRPage() {
             </button>
             <div className="min-w-0">
               <h1 className="truncate text-base font-semibold text-[#0F172A]">
-                Label QR
+                QR Labels
               </h1>
               <p className="truncate font-mono text-[11px] font-medium text-[#1E3A8A]">
                 Locator: {locatorCode}
@@ -245,8 +298,8 @@ export function QRPage() {
             <button
               type="button"
               onClick={handlePrint}
-              aria-label="Cetak thermal"
-              title="Cetak label ke printer thermal"
+              aria-label="Print Thermal"
+              title="Print labels to thermal printer"
               className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[#1E3A8A] active:bg-[#F8FAFC]"
             >
               <span className="material-symbols-rounded text-xl">print</span>
@@ -268,7 +321,7 @@ export function QRPage() {
         )}
         {/* Compact Locator Barcode Card (fixed above QR gallery) */}
         <section
-          aria-label="Barcode Lokator"
+          aria-label="Locator Barcode"
           className="flex shrink-0 flex-col items-center gap-2 rounded-xl border border-[#CBD5E1] bg-white px-4 py-3"
         >
           <div className="flex w-full items-center justify-between gap-2">
@@ -302,8 +355,11 @@ export function QRPage() {
           {items.map((item) => {
             const expired = isExpired(item, today)
             const manual = isManualItem(item)
-            const scanUniqueId = manual ? null : item.unique_id
             const mdDateValue = getMdDate(item, today)
+            const qrPayload = buildQrPayload(
+              item,
+              uniqueById[item.id] ?? item.id
+            )
 
             return (
               <section
@@ -326,14 +382,10 @@ export function QRPage() {
                     </div>
                   )}
 
-                  {scanUniqueId ? (
+                  {!manual ? (
                     <div className="flex aspect-square w-52 items-center justify-center rounded-lg bg-white p-1.5 sm:w-56">
                       <CrispQRCode
-                        payload={formatScan({
-                          item_name: item.item_name,
-                          qty: item.qty,
-                          unique_id: scanUniqueId,
-                        })}
+                        payload={qrPayload}
                         className="h-full w-full"
                       />
                     </div>
@@ -346,7 +398,7 @@ export function QRPage() {
                         No QR Scan
                       </p>
                       <p className="mt-1 text-[11px] text-[#475569]">
-                        Manual item has no unique ID.
+                        Manual item has no QR label.
                       </p>
                     </div>
                   )}
@@ -361,7 +413,7 @@ export function QRPage() {
                         {item.item_name}
                       </h2>
                       <p className="truncate font-mono text-[11px] font-medium text-[#475569]">
-                        {item.unique_id ?? 'No unique ID'}
+                        {manual ? 'Manual entry' : qrPayload}
                       </p>
                       {(manual || mdDateValue) && (
                         <div className="mt-1 flex flex-wrap items-center gap-1.5">
@@ -410,7 +462,7 @@ export function QRPage() {
         </div>
       </main>
 
-      <ThermalPrintRoot job={job} />
+      <QrThermalPrintRoot job={job} />
     </div>
   )
 }

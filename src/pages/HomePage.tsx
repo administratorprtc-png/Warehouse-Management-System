@@ -94,7 +94,7 @@ export function HomePage() {
         </div>
 
         <div className="flex items-center gap-1.5">
-          {/* Tombol Kembali ke Dashboard */}
+          {/* Back to Dashboard button */}
           <button
             type="button"
             onClick={() => navigate('/')}
@@ -152,6 +152,9 @@ export function HomePage() {
           <h2 className="text-xs font-bold uppercase tracking-wider text-ink-secondary">
             Locators ({filteredLocators.length})
           </h2>
+          <span className="text-[11px] font-medium text-ink-muted">
+            {mode === 'move' ? 'Select source locator' : 'Select target locator'}
+          </span>
         </div>
 
         {/* Loading state */}
@@ -200,10 +203,11 @@ export function HomePage() {
           <div className="space-y-3">
             {filteredLocators.map((loc) => {
               const hasExpired = loc.expired_count > 0
+              const isFull = loc.available_capacity <= 0
               return (
                 <div
                   key={loc.id}
-                  onClick={() => navigate(`/lokator/${loc.id}?mode=${mode}`)}
+                  onClick={() => navigate(`/locators/${loc.id}?mode=${mode}`)}
                   className={`card p-4 transition-all hover:shadow-card-hover active:scale-[0.99] cursor-pointer border ${
                     hasExpired
                       ? '!bg-red-50 !border-red-300'
@@ -256,6 +260,20 @@ export function HomePage() {
                         Safe
                       </span>
                     )}
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-mono text-[11px] font-semibold ${
+                        isFull
+                          ? 'bg-red-100 text-red-700 border border-red-200'
+                          : 'bg-slate-100 text-slate-700'
+                      }`}
+                    >
+                      Capacity: {loc.used_capacity} / {loc.max_capacity}
+                    </span>
+                    {isFull && (
+                      <span className="rounded-full bg-red-600 px-2 py-0.5 text-[10px] font-bold uppercase text-white">
+                        Full
+                      </span>
+                    )}
                     {loc.manual_count > 0 && (
                       <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600">
                         {loc.manual_count} manual
@@ -292,7 +310,7 @@ export function HomePage() {
         )}
       </main>
 
-      {/* Floating Action Button (+ Tambah) */}
+      {/* Floating Action Button (+ Add Locator) */}
       <div className="fixed bottom-6 right-6 z-20">
         <button
           type="button"

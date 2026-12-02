@@ -27,6 +27,9 @@ export interface LocatorSummary {
   last_updated: string
   expired_count: number
   manual_count: number
+  max_capacity: number
+  used_capacity: number
+  available_capacity: number
 }
 
 // Helper to access untyped table query builder when needed
@@ -130,6 +133,17 @@ export async function createLocator(
   return data as Locator
 }
 
+export async function setLocatorCapacity(
+  id: string,
+  maxCapacity: number
+): Promise<void> {
+  const { error } = await (supabase as any).rpc('set_locator_capacity', {
+    p_locator_id: id,
+    p_max_capacity: maxCapacity,
+  })
+  if (error) throw error
+}
+
 export async function softDeleteLocator(id: string): Promise<void> {
   const { error } = await fromTable('locators')
     .update({ deleted_at: new Date().toISOString() })
@@ -188,14 +202,12 @@ export async function createItem(
   locatorId: string,
   itemName: string,
   qty: number,
-  uniqueId: string,
   mdDate: string | null = null
 ): Promise<Item> {
   const { data, error } = await (supabase as any).rpc('scan_item', {
     p_locator_id: locatorId,
     p_item_name: itemName,
     p_qty: qty,
-    p_unique_id: uniqueId,
     p_md_date: mdDate,
   })
   if (error) throw error
@@ -208,17 +220,12 @@ export async function createManualItem(
   qty: number,
   mdDate: string | null
 ): Promise<Item> {
-  const { data, error } = await fromTable('items')
-    .insert({
-      locator_id: locatorId,
-      item_name: itemName,
-      qty,
-      unique_id: null,
-      is_manual: true,
-      md_date: mdDate,
-    })
-    .select()
-    .single()
+  const { data, error } = await (supabase as any).rpc('create_manual_item', {
+    p_locator_id: locatorId,
+    p_item_name: itemName,
+    p_qty: qty,
+    p_md_date: mdDate,
+  })
   if (error) throw error
   return data as Item
 }
@@ -271,7 +278,6 @@ export async function updateItem(
   fields: {
     item_name: string
     qty: number
-    unique_id?: string | null
     md_date?: string | null
     is_manual?: boolean
   }
@@ -279,9 +285,6 @@ export async function updateItem(
   const payload: Record<string, unknown> = {
     item_name: fields.item_name.trim(),
     qty: fields.qty,
-  }
-  if (fields.unique_id !== undefined) {
-    payload.unique_id = fields.unique_id === null ? null : fields.unique_id.trim()
   }
   if (fields.md_date !== undefined) payload.md_date = fields.md_date
   if (fields.is_manual !== undefined) payload.is_manual = fields.is_manual
@@ -295,15 +298,18 @@ export async function updateItem(
   return data as Item
 }
 
-export async function findItemByUniqueId(uniqueId: string): Promise<
+export async function findStockByPart(locatorId: string, part: string): Promise<
   (Item & { locators: { id: string; code: string } | null }) | null
 > {
   const { data, error } = await fromTable('items')
     .select('*, locators(id, code)')
-    .eq('unique_id', uniqueId)
+    .eq('locator_id', locatorId)
+    .eq('item_name', part)
     .eq('status', 'in_storage')
     .gt('qty', 0)
     .is('deleted_at', null)
+    .order('md_date', { ascending: true })
+    .limit(1)
     .maybeSingle()
   if (error) throw error
   return data as (Item & { locators: { id: string; code: string } | null }) | null
@@ -317,11 +323,11 @@ export interface ExportRow {
   Unique: string
   Locator: string
   Time: string
-  Keterangan: string
+  Notes: string
   MD: string
   Status: string
   NIK: string
-  'Nama User': string
+  'User Name': string
 }
 
 const EXPORT_DATE_FORMAT = new Intl.DateTimeFormat('en-US', {
@@ -358,32 +364,15 @@ export function mapExportRow(
     Unique: row.unique_id ?? '',
     Locator: row.locators?.code ?? '',
     Time: formatExportTime(row.created_at),
-    Keterangan: row.keterangan ?? '',
+    Notes: row.keterangan ?? '',
     MD: mdToken ?? '',
-    Status: expired ? EXPIRED_LABEL : 'Safe',
+    Status: expired ? EXPIRED_LABEL : 'Active',
     NIK: row.user_nik ?? '',
-    'Nama User': row.user_name ?? '',
+    'User Name': row.user_name ?? '',
   }
 }
 
 // ─── Outbound & Relocation Operations ─────────────────────────────────────────
-
-export async function dispatchItem(params: {
-  itemId: string
-  qty: number
-  orderNumber?: string
-  destination?: string
-  note?: string
-}): Promise<void> {
-  const { error } = await (supabase as any).rpc('dispatch_item', {
-    p_item_id: params.itemId,
-    p_qty: params.qty,
-    p_order_number: params.orderNumber || null,
-    p_destination: params.destination || null,
-    p_note: params.note || null,
-  })
-  if (error) throw error
-}
 
 export async function relocateItem(params: {
   itemId: string
@@ -588,6 +577,32 @@ export async function getLogRows(params?: {
   }))
 }
 
+export interface MonitoringEventRow {
+  operational_date: string
+  shift: number
+  event_type: 'IN' | 'MOVE' | 'OUT' | 'RE' | 'THROW'
+  total_qty: number
+  total_events: number
+}
+
+export async function getMonitoringEvents(params: {
+  from: string
+  to: string
+}): Promise<MonitoringEventRow[]> {
+  const { data, error } = await (supabase as any).rpc('get_monitoring_events', {
+    p_from: params.from,
+    p_to: params.to,
+  })
+  if (error) throw error
+  return ((data ?? []) as MonitoringEventRow[]).map((row) => ({
+    operational_date: row.operational_date,
+    shift: Number(row.shift),
+    event_type: row.event_type,
+    total_qty: Number(row.total_qty ?? 0),
+    total_events: Number(row.total_events ?? 0),
+  }))
+}
+
 export async function archiveWeek(weekEnding: string): Promise<void> {
   const { error } = await (supabase as any).rpc('archive_week', {
     p_week_ending: weekEnding,
@@ -643,7 +658,6 @@ export async function createPrintLabels(params: {
     mode: item.mode,
     unique_code: item.uniqueCode,
     payload: item.payload,
-    source_unique: item.sourceUnique ?? null,
     month_label: item.monthLabel ?? null,
     from_loc: item.fromLoc ?? null,
     to_loc: item.toLoc ?? null,
@@ -656,10 +670,12 @@ export async function createPrintLabels(params: {
   return (data ?? []) as PrintLabelRecord[]
 }
 
-export async function getLabelByUnique(uniqueCode: string): Promise<PrintLabelRecord | null> {
+export async function getLabelByPart(part: string): Promise<PrintLabelRecord | null> {
   const { data, error } = await fromTable('labels')
     .select('*')
-    .eq('unique_code', uniqueCode)
+    .eq('part', part)
+    .order('created_at', { ascending: false })
+    .limit(1)
     .maybeSingle()
   if (error) throw error
   return (data as PrintLabelRecord | null) ?? null
@@ -684,9 +700,9 @@ export interface PendingScanInput {
   part: string
   description?: string | null
   qty: number
-  uniqueCode: string
+  partCode: string
   mode?: string | null
-  parseVersion?: 'macro' | 'legacy'
+  parseVersion?: 'canonical' | 'legacy'
   labelId?: string | null
 }
 
@@ -697,9 +713,9 @@ export async function createPendingScan(params: PendingScanInput): Promise<strin
     p_part: params.part,
     p_description: params.description ?? null,
     p_qty: params.qty,
-    p_unique_code: params.uniqueCode,
+    p_unique_code: params.partCode,
     p_mode: params.mode ?? null,
-    p_parse_version: params.parseVersion ?? 'macro',
+    p_parse_version: params.parseVersion ?? 'canonical',
     p_label_id: params.labelId ?? null,
   })
   if (error) throw error
@@ -712,11 +728,4 @@ export async function submitPendingScan(pendingId: string): Promise<string | nul
   })
   if (error) throw error
   return (data as string | null) ?? null
-}
-
-export async function returnByUnique(uniqueCode: string): Promise<void> {
-  const { error } = await (supabase as any).rpc('return_by_unique', {
-    p_unique_code: uniqueCode,
-  })
-  if (error) throw error
 }

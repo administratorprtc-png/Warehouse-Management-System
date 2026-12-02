@@ -2,19 +2,16 @@ import type { ParsedScan, ScanDirective } from './parser'
 
 export interface ScanSessionState {
   locator: string | null
-  mode: '' | 'K'
 }
 
 export type ScanResolution =
   | { kind: 'locator'; state: ScanSessionState; message: string }
-  | { kind: 'return'; state: ScanSessionState; item: ParsedScan | null; message: string }
   | {
       kind: 'pending'
       state: ScanSessionState
       item: ParsedScan
       locator: string
-      mode: '' | 'K'
-      parseVersion: 'macro' | 'legacy'
+      parseVersion: ParsedScan['parse_version']
       message: string
     }
   | { kind: 'blocked'; state: ScanSessionState; message: string }
@@ -36,15 +33,10 @@ export function resolveDirective(
   if (directive.kind === 'locator') {
     const locator = normaliseScanLocator(directive.locator)
     if (!locator) {
-      return { kind: 'blocked', state, message: 'Locator scan tidak dikenali' }
+      return { kind: 'blocked', state, message: 'Locator scan not recognized' }
     }
-    const next = { locator, mode: '' as const }
-    return { kind: 'locator', state: next, message: `Locator ${locator} aktif` }
-  }
-
-  if (directive.kind === 'command' && directive.mode === 'K') {
-    const next = { locator: normaliseScanLocator(directive.locator) ?? 'RETURN', mode: 'K' as const }
-    return { kind: 'return', state: next, item: null, message: 'Mode RETURN (K) aktif' }
+    const next = { locator }
+    return { kind: 'locator', state: next, message: `Locator ${locator} active` }
   }
 
   const item = directive.item
@@ -52,16 +44,7 @@ export function resolveDirective(
     return {
       kind: 'blocked',
       state,
-      message: `Format scan tidak dikenali: "${directive.raw}"`,
-    }
-  }
-
-  if (state.mode === 'K') {
-    return {
-      kind: 'return',
-      state,
-      item,
-      message: `RETURN ${item.unique_id}`,
+      message: `Unrecognized scan format: "${directive.raw}"`,
     }
   }
 
@@ -69,7 +52,7 @@ export function resolveDirective(
     return {
       kind: 'blocked',
       state,
-      message: 'Scan locator dulu sebelum memindai tiket',
+      message: 'Select or scan a locator first',
     }
   }
 
@@ -78,8 +61,7 @@ export function resolveDirective(
     state,
     item,
     locator: state.locator,
-    mode: state.mode,
-    parseVersion: item.parse_version ?? 'macro',
-    message: `Locator ${state.locator} siap untuk submit`,
+    parseVersion: item.parse_version,
+    message: `Locator ${state.locator} ready to submit`,
   }
 }

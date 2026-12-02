@@ -77,8 +77,9 @@ export function isExpired(item: MdItemLike, today = new Date()): boolean {
 }
 
 export function isManualItem(item: MdItemLike): boolean {
-  if (item.is_manual === true || item.unique_id === null) return true
-  const uniqueId = item.unique_id.toUpperCase()
+  if (item.is_manual === true) return true
+  if (item.is_manual === undefined && item.unique_id === null) return true
+  const uniqueId = (item.unique_id ?? '').toUpperCase()
   return (
     uniqueId.startsWith('MANUAL-') ||
     uniqueId.startsWith('-VACUM') ||

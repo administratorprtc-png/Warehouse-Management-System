@@ -1,32 +1,25 @@
-import { useEffect, useMemo, useState, type ChangeEvent } from 'react'
-import { PrintableThermalLabel, ThermalPrintSheet } from '../components/PrintableThermalLabel'
+import { useEffect, useMemo, useState } from 'react'
+import { PrintableThermalLabel } from '../components/PrintableThermalLabel'
+import { ThermalPrintRoot } from '../components/ThermalPrintRoot'
+import { useThermalPrint } from '../hooks/useThermalPrint'
 import {
   createPrintLabels,
-  getLabelByUnique,
+  getLabelByPart,
   getPartsMaster,
-  updatePrintLabelStatus,
   type PartMaster,
 } from '../lib/api'
 import {
   buildLabelPayload,
   buildPrintPlan,
-  formatExcelUnique,
   formatMonthLabel,
+  generateLabelUnique,
   getStationCode,
   setStationCode,
   validatePrintItem,
   type LabelMode,
   type PlannedLabel,
 } from '../lib/label'
-import {
-  getPrintAgentInfo,
-  getPrinterNames,
-  getSavedPrinterName,
-  renderThermalLabelPng,
-  sendPrintJob,
-  setSavedPrinterName,
-  type LabelForPrint,
-} from '../lib/printAgent'
+import type { LabelForPrint } from '../lib/printAgent'
 
 type QueueStatus = 'ready' | 'sent' | 'failed'
 
@@ -63,16 +56,12 @@ export function BuatLabelPage() {
   const [qty, setQty] = useState('400')
   const [copies, setCopies] = useState('1')
   const [mode, setMode] = useState<LabelMode>('Normal')
-  const [sourceUnique, setSourceUnique] = useState('')
   const [stationCode, setStationCodeState] = useState(() => getStationCode())
   const [monthLabel, setMonthLabel] = useState(() => formatMonthLabel())
   const [queue, setQueue] = useState<QueueRow[]>([])
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [agentOnline, setAgentOnline] = useState(false)
-  const [printers, setPrinters] = useState<string[]>([])
-  const [printerName, setPrinterNameState] = useState(() => getSavedPrinterName())
-  const [printSheetLabels, setPrintSheetLabels] = useState<LabelForPrint[]>([])
+  const { print, job } = useThermalPrint()
 
   useEffect(() => {
     let isCurrent = true
@@ -84,18 +73,8 @@ export function BuatLabelPage() {
       })
       .catch((err: unknown) => {
         if (!isCurrent) return
-        setError(err instanceof Error ? err.message : 'Gagal memuat parts master')
+        setError(err instanceof Error ? err.message : 'Failed to load parts master')
       })
-    Promise.all([getPrintAgentInfo(), getPrinterNames()]).then(([info, names]) => {
-      if (!isCurrent) return
-      setAgentOnline(Boolean(info?.ok))
-      setPrinters(names)
-      setPrinterNameState((previous) => {
-        if (previous && names.includes(previous)) return previous
-        if (info?.printer && names.includes(info.printer)) return info.printer
-        return names[0] ?? ''
-      })
-    })
     return () => {
       isCurrent = false
     }
@@ -118,23 +97,22 @@ export function BuatLabelPage() {
     )
   }, [parts, partSearch])
 
-  const lastUnique = queue[queue.length - 1]?.uniqueCode ?? ''
-  const previewCode = formatExcelUnique(stationCode, new Date(), lastUnique)
+  const previewPart = selectedPart ? selectedPart.trim().toUpperCase() : '-'
+  const previewUnique = useMemo(
+    () => generateLabelUnique(),
+    [previewPart, qty, copies, mode, monthLabel]
+  )
   const previewRow: QueueRow = queue[0] ?? {
     id: 'preview',
-    part: selectedPart || '-',
+    part: previewPart,
     qty: Number(qty) || 0,
     copies: Number(copies) || 1,
     mode,
-    sourceUnique: sourceUnique || null,
     fromLoc: selected?.from_loc ?? null,
     toLoc: selected?.to_loc ?? null,
     monthLabel,
-    uniqueCode: previewCode,
-    payload: buildLabelPayload(
-      { part: selectedPart || '-', qty: Number(qty) || 0 },
-      previewCode
-    ),
+    uniqueCode: previewUnique,
+    payload: buildLabelPayload({ part: previewPart, qty: Number(qty) || 0 }, previewUnique),
     copyIndex: 1,
     description: selected?.description ?? null,
     status: 'ready',
@@ -155,7 +133,6 @@ export function BuatLabelPage() {
       qty: Number(qty),
       copies: Number(copies),
       mode,
-      sourceUnique: mode === 'RE' ? sourceUnique.trim() : null,
       fromLoc: selected?.from_loc ?? null,
       toLoc: selected?.to_loc ?? null,
       monthLabel,
@@ -166,14 +143,14 @@ export function BuatLabelPage() {
       return
     }
     if (mode === 'RE') {
-      const parent = await getLabelByUnique(item.sourceUnique ?? '')
-      if (!parent) {
-        setError('Unique induk tidak ditemukan di database label')
+      const existing = await getLabelByPart(item.part.trim().toUpperCase())
+      if (!existing) {
+        setError('No existing canonical label found for this Part Number yet')
         return
       }
     }
 
-    const planned = buildPrintPlan([item], stationCode, new Date(), lastUnique)
+    const planned = buildPrintPlan([item], new Set(queue.map((row) => row.uniqueCode)))
     const rows = planned.map((row) => ({
       ...row,
       id: makeId(),
@@ -189,130 +166,83 @@ export function BuatLabelPage() {
   }
 
   function duplicateRow(row: QueueRow) {
-    const uniqueCode = formatExcelUnique(stationCode, new Date(), lastUnique)
-    setQueue((previous) => [
-      ...previous,
-      {
-        ...row,
-        id: makeId(),
-        uniqueCode,
-        payload: buildLabelPayload(row, uniqueCode),
-        status: 'ready' as const,
-      },
-    ])
-  }
-
-  function handlePrinterChange(event: ChangeEvent<HTMLSelectElement>) {
-    const nextPrinter = event.target.value
-    setPrinterNameState(nextPrinter)
-    setSavedPrinterName(nextPrinter)
+    setQueue((previous) => {
+      const uniqueCode = generateLabelUnique(new Set(previous.map((entry) => entry.uniqueCode)))
+      return [
+        ...previous,
+        {
+          ...row,
+          id: makeId(),
+          uniqueCode,
+          payload: buildLabelPayload(row, uniqueCode),
+          status: 'ready' as const,
+        },
+      ]
+    })
   }
 
   async function handlePrint() {
     if (queue.length === 0) {
-      setError('Tambahkan minimal satu label ke daftar sebelum mencetak')
+      setError('Add at least one label to the list before printing')
       return
     }
     setError(null)
     setBusy(true)
+
+    const used = new Set<string>()
+    const freshQueue: QueueRow[] = queue.map((row) => {
+      const uniqueCode = generateLabelUnique(used)
+      used.add(uniqueCode)
+      return {
+        ...row,
+        uniqueCode,
+        payload: buildLabelPayload(row, uniqueCode),
+        status: 'ready',
+      }
+    })
+    setQueue(freshQueue)
+
     try {
-      const info = await getPrintAgentInfo()
-      const online = Boolean(info?.ok)
-      setAgentOnline(online)
-      if (!online) {
-        throw new Error('Print agent tidak aktif. Jalankan agent di PC yang terhubung ke printer.')
-      }
-      if (!printerName) {
-        throw new Error('Pilih printer thermal yang terpasang sebelum mencetak')
-      }
-
-      const storedLabels = await createPrintLabels({ stationCode, items: queue })
-      const queueByUnique = new Map(queue.map((row) => [row.uniqueCode, row]))
-      const labelsForPrint: LabelForPrint[] = storedLabels.map((label) => {
-        const row = queueByUnique.get(label.unique_code)
-        return {
-          uniqueCode: label.unique_code,
-          payload: label.payload ?? row?.payload ?? buildLabelPayload(label, label.unique_code),
-          part: label.part,
-          qty: label.qty,
-          description: row?.description ?? null,
-          monthLabel: label.month_label ?? row?.monthLabel ?? null,
-          fromLoc: label.from_loc ?? row?.fromLoc ?? null,
-          toLoc: label.to_loc ?? row?.toLoc ?? null,
-        }
-      })
-      const labelsWithImage = await Promise.all(
-        labelsForPrint.map(async (label) => ({
-          ...label,
-          imageDataUrl: await renderThermalLabelPng(label),
-        }))
-      )
-      const result = await sendPrintJob({
-        jobId: storedLabels[0]?.batch_id ?? makeId(),
-        printerName,
-        labels: labelsWithImage,
-      })
-      const batchId = storedLabels[0]?.batch_id
-      if (batchId) {
-        await updatePrintLabelStatus(batchId, printerName, result.failedUniqueCodes)
-      }
-
-      setPrintSheetLabels(labelsWithImage)
-      setQueue((previous) =>
-        previous.map((row) => ({
-          ...row,
-          status: result.failedUniqueCodes.includes(row.uniqueCode) ? 'failed' : 'sent',
-        }))
-      )
-      if (!result.ok) setError(result.error ?? 'Sebagian label gagal dicetak')
+      await createPrintLabels({ stationCode, items: freshQueue })
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Cetak label gagal')
+      setError(
+        `Label printed, but failed to save: ${err instanceof Error ? err.message : 'unknown error'}`
+      )
+    }
+
+    try {
+      const started = await print({
+        locatorCode: stationCode,
+        headerLabel: 'STATION',
+        items: freshQueue.map((row) => ({
+          item_name: row.part,
+          qty: row.qty,
+          unique_id: row.uniqueCode,
+          payload: row.payload,
+          md_label: row.monthLabel ?? null,
+        })),
+      })
+      if (!started) {
+        setError('No label with a Unique Code available to print')
+      }
+      setQueue((previous) => previous.map((row) => ({ ...row, status: 'sent' })))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to print labels')
     } finally {
       setBusy(false)
     }
-  }
-
-  function handleBrowserPrint() {
-    if (printSheetLabels.length === 0) {
-      setError('Cetak ke agent dulu untuk menyiapkan label')
-      return
-    }
-    window.setTimeout(() => window.print(), 0)
   }
 
   return (
     <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900">
       <header className="sticky top-0 z-20 flex items-center justify-between gap-4 border-b border-slate-200 bg-white px-6 py-3 shadow-xs">
         <div className="flex items-center gap-3">
-          <h2 className="text-xl font-semibold text-slate-900">Buat Label Thermal</h2>
+          <h2 className="text-xl font-semibold text-slate-900">Create Thermal Labels</h2>
           <span className="rounded bg-blue-100 px-2.5 py-0.5 text-[11px] font-bold text-[#1E3A8A]">
             ADMIN
           </span>
         </div>
         <div className="flex items-center gap-3">
-          <span
-            className={`flex items-center gap-1.5 rounded px-2.5 py-1 text-[11px] font-bold ${
-              agentOnline ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'
-            }`}
-          >
-            <span className="material-symbols-outlined text-sm">
-              {agentOnline ? 'check_circle' : 'error'}
-            </span>
-            {agentOnline ? 'Agent aktif' : 'Agent tidak aktif'}
-          </span>
-          <select
-            value={printerName}
-            onChange={handlePrinterChange}
-            title="Printer thermal"
-            className="h-10 w-52 rounded-md border border-slate-300 bg-slate-50 px-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
-          >
-            <option value="">{printers.length ? 'Pilih printer' : 'Tidak ada printer'}</option>
-            {printers.map((name) => (
-              <option key={name} value={name}>
-                {name}
-              </option>
-            ))}
-          </select>
           <div className="relative w-64">
             <span className="material-symbols-outlined pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-lg text-slate-500">
               search
@@ -321,7 +251,7 @@ export function BuatLabelPage() {
               type="search"
               value={partSearch}
               onChange={(event) => setPartSearch(event.target.value)}
-              placeholder="Cari Part Master..."
+              placeholder="Search Parts Master..."
               className="h-10 w-full rounded-md border border-slate-300 bg-slate-50 pl-9 pr-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
             />
           </div>
@@ -330,7 +260,7 @@ export function BuatLabelPage() {
 
       <main className="grid flex-1 grid-cols-12 items-start gap-5 p-5 pb-24">
         <section className="col-span-12 flex flex-col gap-4 rounded-md border border-slate-300 bg-white p-5 lg:col-span-5">
-          <h3 className="text-base font-semibold">Parameter Label</h3>
+          <h3 className="text-base font-semibold">Label Parameters</h3>
           {error && (
             <div className="flex items-center gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">
               <span className="material-symbols-outlined text-base">error</span>
@@ -345,10 +275,10 @@ export function BuatLabelPage() {
               onChange={(event) => setSelectedPart(event.target.value)}
               className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 font-mono text-xs focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
             >
-              {visibleParts.length === 0 && <option value="">Tidak ada part</option>}
+              {visibleParts.length === 0 && <option value="">No parts available</option>}
               {visibleParts.map((part) => (
                 <option key={part.part} value={part.part}>
-                  {part.part} — {part.description ?? 'Tanpa deskripsi'}
+                  {part.part} — {part.description ?? 'No description'}
                 </option>
               ))}
             </select>
@@ -371,7 +301,7 @@ export function BuatLabelPage() {
             </div>
             <div>
               <span className="text-slate-500">Include:</span>{' '}
-              <strong>{selected?.include ? 'Ya' : 'Tidak'}</strong>
+              <strong>{selected?.include ? 'Yes' : 'No'}</strong>
             </div>
           </div>
 
@@ -387,7 +317,7 @@ export function BuatLabelPage() {
               />
             </label>
             <label className="flex flex-col gap-1">
-              <span className="text-[11px] font-semibold text-slate-500">Jumlah Copy</span>
+              <span className="text-[11px] font-semibold text-slate-500">Copies</span>
               <input
                 type="number"
                 min={1}
@@ -398,7 +328,7 @@ export function BuatLabelPage() {
               />
             </label>
             <label className="flex flex-col gap-1">
-              <span className="text-[11px] font-semibold text-slate-500">Kode Station (6 char)</span>
+              <span className="text-[11px] font-semibold text-slate-500">Station Code (6 chars)</span>
               <input
                 value={stationCode}
                 maxLength={6}
@@ -407,7 +337,7 @@ export function BuatLabelPage() {
               />
             </label>
             <label className="flex flex-col gap-1">
-              <span className="text-[11px] font-semibold text-slate-500">Bulan Label</span>
+              <span className="text-[11px] font-semibold text-slate-500">Label Month</span>
               <input
                 value={monthLabel}
                 onChange={(event) => setMonthLabel(event.target.value)}
@@ -443,18 +373,12 @@ export function BuatLabelPage() {
           </div>
 
           {mode === 'RE' && (
-            <div className="flex flex-col gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2">
-              <label className="flex flex-col gap-1">
-                <span className="text-[11px] font-semibold text-amber-900">Unique Induk</span>
-                <input
-                  value={sourceUnique}
-                  onChange={(event) => setSourceUnique(event.target.value)}
-                  placeholder="Unique label lama yang dipotong"
-                  className="rounded-md border border-amber-300 bg-white px-3 py-2 font-mono text-xs focus:outline-none focus:ring-2 focus:ring-amber-400"
-                />
-              </label>
+            <div className="flex flex-col gap-1 rounded-md border border-amber-200 bg-amber-50 px-3 py-2">
+              <span className="text-[11px] font-semibold text-amber-900">
+                Canonical Reprint (1 Part Number = 1 QR Code)
+              </span>
               <p className="text-xs text-amber-900">
-                RE membuat Unique baru dan mencatat label induk. Tidak memakai Unique lama.
+                RE reprints the existing canonical QR label for the selected Part Number and records an RE log entry.
               </p>
             </div>
           )}
@@ -465,7 +389,7 @@ export function BuatLabelPage() {
             className="flex h-10 items-center justify-center gap-2 rounded-md border border-[#1E3A8A] bg-white text-sm font-semibold text-[#1E3A8A] hover:bg-blue-50"
           >
             <span className="material-symbols-outlined text-base">add</span>
-            Tambah ke Daftar
+            Add to List
           </button>
         </section>
 
@@ -480,33 +404,33 @@ export function BuatLabelPage() {
             <PrintableThermalLabel label={toLabelForPrint(previewRow)} />
           </div>
           <p className="text-xs text-slate-500">
-            Station {stationCode} • Mode {mode} • {queue.length} label dalam daftar • Ukuran awal
+            Station {stationCode} • Mode {mode} • {queue.length} labels in list • Initial size
             58×40 mm
           </p>
         </section>
 
         <section className="col-span-12 rounded-md border border-slate-300 bg-white p-5">
           <div className="mb-3 flex items-center justify-between">
-            <h3 className="text-base font-semibold">Daftar Cetak</h3>
+            <h3 className="text-base font-semibold">Print Queue</h3>
             <span className="text-xs text-slate-500">{queue.length} label</span>
           </div>
           {queue.length === 0 ? (
             <p className="rounded-md border border-dashed border-slate-300 bg-slate-50 p-6 text-center text-sm text-slate-500">
-              Belum ada label. Pilih part lalu klik Tambah ke Daftar.
+              No labels yet. Select a part, then click Add to List.
             </p>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full min-w-[900px] text-left text-xs">
                 <thead className="border-b border-slate-300 bg-slate-50 text-[11px] uppercase text-slate-500">
                   <tr>
-                    <th className="px-3 py-2">No</th>
+                    <th className="px-3 py-2">No.</th>
                     <th className="px-3 py-2">Part</th>
                     <th className="px-3 py-2">Qty</th>
-                    <th className="px-3 py-2">Copy</th>
+                    <th className="px-3 py-2">Copies</th>
                     <th className="px-3 py-2">Mode</th>
                     <th className="px-3 py-2">Unique / Payload</th>
                     <th className="px-3 py-2">Status</th>
-                    <th className="px-3 py-2">Aksi</th>
+                    <th className="px-3 py-2">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200">
@@ -546,14 +470,14 @@ export function BuatLabelPage() {
                             onClick={() => duplicateRow(row)}
                             className="rounded border border-slate-300 px-2 py-1 text-[11px] font-semibold hover:bg-slate-50"
                           >
-                            Duplikat
+                            Duplicate
                           </button>
                           <button
                             type="button"
                             onClick={() => removeRow(row.id)}
                             className="rounded border border-red-200 px-2 py-1 text-[11px] font-semibold text-red-700 hover:bg-red-50"
                           >
-                            Hapus
+                            Remove
                           </button>
                         </div>
                       </td>
@@ -567,13 +491,9 @@ export function BuatLabelPage() {
       </main>
 
       <div className="sticky bottom-0 z-20 flex items-center justify-between gap-4 border-t border-slate-200 bg-white px-6 py-3">
-        <button
-          type="button"
-          onClick={handleBrowserPrint}
-          className="rounded-md border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-        >
-          Cetak via Browser
-        </button>
+        <p className="hidden text-xs text-slate-500 sm:block">
+          Printing uses the browser dialog — select the thermal printer in the dialog, do not choose “Save as PDF”.
+        </p>
         <button
           type="button"
           onClick={handlePrint}
@@ -581,11 +501,11 @@ export function BuatLabelPage() {
           className="flex h-12 items-center gap-2 rounded-md bg-[#1E3A8A] px-6 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
         >
           <span className="material-symbols-outlined text-lg">print</span>
-          <span>{busy ? 'Mencetak...' : 'Cetak Label'}</span>
+          <span>{busy ? 'Preparing...' : 'Print Labels'}</span>
         </button>
       </div>
 
-      <ThermalPrintSheet labels={printSheetLabels} />
+      <ThermalPrintRoot job={job} />
     </div>
   )
 }

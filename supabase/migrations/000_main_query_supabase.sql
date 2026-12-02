@@ -28,6 +28,10 @@ create table if not exists public.locators (
   deleted_at  timestamptz             -- null = active; non-null = soft-deleted
 );
 
+-- Every locator has the same uniform maximum capacity.
+alter table public.locators
+  add column if not exists max_capacity integer not null default 10000;
+
 -- Unique active locator code (partial index ignores soft-deleted rows)
 create unique index if not exists uq_locators_code_active
   on public.locators (code)
@@ -60,11 +64,6 @@ create table if not exists public.items (
   deleted_at  timestamptz
 );
 
--- Unique active unique_id globally
-create unique index if not exists uq_items_unique_id_active
-  on public.items (unique_id)
-  where deleted_at is null;
-
 -- Fast lookup by locator
 create index if not exists idx_items_locator_id
   on public.items (locator_id);
@@ -82,6 +81,8 @@ grant select, insert, update on table public.items to anon, authenticated;
 
 -- ─── Home list RPC ───────────────────────────────────────────
 -- Returns one row per active locator with computed aggregates.
+
+drop function if exists public.get_locator_summary();
 
 create or replace function public.get_locator_summary()
 returns table (
@@ -253,7 +254,7 @@ begin
      and (new.role is distinct from old.role
           or new.approved is distinct from old.approved
           or new.nik is distinct from old.nik) then
-    raise exception 'Anda tidak bisa mengubah role, persetujuan, atau NIK sendiri';
+    raise exception 'You cannot change your own role, approval, or NIK';
   end if;
   return new;
 end;
@@ -376,6 +377,8 @@ create policy profiles_update_admin on public.profiles
 -- ─── RPCs ────────────────────────────────────────────────────
 
 -- Home list must not leak to unapproved accounts (the function is security definer).
+drop function if exists public.get_locator_summary();
+
 create or replace function public.get_locator_summary()
 returns table (
   id             uuid,
@@ -430,22 +433,22 @@ declare
   admin_count   integer;
 begin
   if not public.is_admin() then
-    raise exception 'Hanya admin yang bisa mengubah pengguna';
+    raise exception 'Only admins can modify users';
   end if;
 
   if user_id = auth.uid() then
-    raise exception 'Admin tidak bisa mengubah akunnya sendiri';
+    raise exception 'Admin cannot modify their own account';
   end if;
 
   if role not in ('staff', 'admin') then
-    raise exception 'Role tidak valid';
+    raise exception 'Invalid role';
   end if;
 
   select p.role, p.approved into target_role, target_ok
   from public.profiles p where p.id = user_id;
 
   if not found then
-    raise exception 'Pengguna tidak ditemukan';
+    raise exception 'User not found';
   end if;
 
   if target_role = 'admin' and target_ok and (role <> 'admin' or approved = false) then
@@ -453,7 +456,7 @@ begin
     from public.profiles p where p.role = 'admin' and p.approved = true;
 
     if admin_count <= 1 then
-      raise exception 'Tidak bisa mencabut admin terakhir';
+      raise exception 'Cannot remove the last admin';
     end if;
   end if;
 
@@ -473,7 +476,7 @@ set search_path = public
 as $$
 begin
   if not public.is_admin() then
-    raise exception 'Hanya admin yang bisa menghapus lokator';
+    raise exception 'Only admins can delete locators';
   end if;
 
   update public.items i
@@ -504,7 +507,7 @@ begin
   from public.profiles p where p.id = auth.uid();
 
   if new.user_nik is null then
-    raise exception 'Profil pengguna tidak ditemukan';
+    raise exception 'User profile not found';
   end if;
 
   return new;
@@ -541,10 +544,11 @@ alter table public.items alter column unique_id drop not null;
 alter table public.items add column if not exists is_manual boolean not null default false;
 alter table public.items add column if not exists md_date date;
 
+-- One Part Number = one QR code: stock is aggregated per (locator, item).
 drop index if exists public.uq_items_unique_id_active;
-create unique index uq_items_unique_id_active
-  on public.items (unique_id)
-  where deleted_at is null and unique_id is not null;
+create index if not exists idx_items_locator_item_active
+  on public.items (locator_id, item_name)
+  where deleted_at is null;
 
 alter table public.items drop constraint if exists items_manual_has_no_unique_id;
 alter table public.items add constraint items_manual_has_no_unique_id
@@ -601,7 +605,10 @@ returns table (
   last_item_name text,
   last_updated   timestamptz,
   expired_count  bigint,
-  manual_count   bigint
+  manual_count   bigint,
+  max_capacity   integer,
+  used_capacity  bigint,
+  available_capacity bigint
 )
 language sql
 stable
@@ -631,7 +638,10 @@ as $$
         or upper(coalesce(i.unique_id, '')) like 'MANUAL-%'
         or upper(coalesce(i.unique_id, '')) like '%-VACUM%'
         or lower(i.item_name) like '%manual%'
-    ) as manual_count
+    ) as manual_count,
+    l.max_capacity,
+    coalesce(sum(i.qty), 0) as used_capacity,
+    (l.max_capacity - coalesce(sum(i.qty), 0)) as available_capacity
   from public.locators l
   left join public.items i
     on i.locator_id = l.id and i.deleted_at is null
@@ -699,18 +709,18 @@ declare
   admin_count integer;
 begin
   if not public.is_admin() then
-    raise exception 'Hanya admin yang berwenang menghapus pengguna';
+    raise exception 'Only admins are authorized to delete users';
   end if;
 
   if target_user_id = auth.uid() then
-    raise exception 'Admin tidak dapat menghapus akunnya sendiri';
+    raise exception 'Admin cannot delete their own account';
   end if;
 
   select p.role, p.approved into target_role, target_ok
   from public.profiles p where p.id = target_user_id;
 
   if not found then
-    raise exception 'Pengguna tidak ditemukan di database';
+    raise exception 'User not found in the database';
   end if;
 
   if target_role = 'admin' and target_ok then
@@ -718,7 +728,7 @@ begin
     from public.profiles p where p.role = 'admin' and p.approved = true;
 
     if admin_count <= 1 then
-      raise exception 'Tidak dapat menghapus admin terakhir yang aktif';
+      raise exception 'Cannot delete the last active admin';
     end if;
   end if;
 
@@ -738,10 +748,10 @@ grant execute on function public.admin_delete_user(uuid) to authenticated;
 -- ------------------------------------------------------------
 -- ============================================================
 -- Migration: 006_outbound_and_relocation.sql
--- Fitur: Barang Keluar (Outbound) & Moving (Relokasi Antar Lokator)
+-- Features: Outbound and Moving (Relocation Between Locators)
 -- ============================================================
 
--- ─── 1. Status & Attribution pada Tabel Items ───────────────
+-- ─── 1. Status & Attribution on the Items Table ─────────────
 alter table public.items
   add column if not exists status text not null default 'in_storage'
   check (status in ('in_storage', 'dispatched', 'transferred'));
@@ -754,7 +764,144 @@ alter table public.items
 create index if not exists idx_items_status on public.items (status)
   where deleted_at is null;
 
--- ─── 2. Tabel Outbound Transactions (Log Barang Keluar) ──────
+-- Refresh get_locator_summary() now that items.status exists so capacity and
+-- counts reflect active in-storage items accurately.
+drop function if exists public.get_locator_summary();
+
+create or replace function public.get_locator_summary()
+returns table (
+  id             uuid,
+  code           text,
+  description    text,
+  item_count     bigint,
+  total_qty      bigint,
+  last_item_name text,
+  last_updated   timestamptz,
+  expired_count  bigint,
+  manual_count   bigint,
+  max_capacity   integer,
+  used_capacity  bigint,
+  available_capacity bigint
+)
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select
+    l.id,
+    l.code,
+    l.description,
+    count(i.id) filter (where i.status = 'in_storage') as item_count,
+    coalesce(sum(i.qty) filter (where i.status = 'in_storage'), 0) as total_qty,
+    (
+      select i2.item_name
+      from public.items i2
+      where i2.locator_id = l.id
+        and i2.deleted_at is null
+        and i2.status = 'in_storage'
+      order by i2.created_at desc
+      limit 1
+    ) as last_item_name,
+    greatest(l.updated_at, max(i.updated_at)) as last_updated,
+    count(i.id) filter (
+      where i.status = 'in_storage'
+        and public.get_item_md_date(i.item_name, i.md_date) <= current_date
+    ) as expired_count,
+    count(i.id) filter (
+      where i.status = 'in_storage'
+        and (
+          i.is_manual
+          or upper(coalesce(i.unique_id, '')) like 'MANUAL-%'
+          or upper(coalesce(i.unique_id, '')) like '%-VACUM%'
+          or lower(i.item_name) like '%manual%'
+        )
+    ) as manual_count,
+    l.max_capacity,
+    coalesce(sum(i.qty) filter (where i.status = 'in_storage'), 0) as used_capacity,
+    (l.max_capacity - coalesce(sum(i.qty) filter (where i.status = 'in_storage'), 0)) as available_capacity
+  from public.locators l
+  left join public.items i
+    on i.locator_id = l.id and i.deleted_at is null
+  where public.is_approved()
+    and l.deleted_at is null
+  group by l.id
+  order by greatest(l.updated_at, max(i.updated_at)) desc nulls last;
+$$;
+
+revoke all on function public.get_locator_summary() from anon, public;
+grant execute on function public.get_locator_summary() to authenticated;
+
+-- Active occupancy for a locator (in-storage rows only).
+create or replace function public.locator_occupancy(p_locator_id uuid)
+returns integer
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_total integer;
+begin
+  select coalesce(sum(i.qty), 0)::integer into v_total
+  from public.items i
+  where i.locator_id = p_locator_id
+    and i.deleted_at is null
+    and i.status = 'in_storage';
+
+  return v_total;
+end;
+$$;
+
+revoke all on function public.locator_occupancy(uuid) from anon, public;
+grant execute on function public.locator_occupancy(uuid) to authenticated;
+
+-- Enforce the uniform locator capacity for all item writes.
+create or replace function public.enforce_item_capacity()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_max_capacity integer;
+  v_used integer;
+begin
+  if new.deleted_at is not null
+     or new.status <> 'in_storage'
+     or coalesce(new.qty, 0) <= 0 then
+    return new;
+  end if;
+
+  select l.max_capacity into v_max_capacity
+  from public.locators l
+  where l.id = new.locator_id;
+
+  if v_max_capacity is null then
+    return new;
+  end if;
+
+  select coalesce(sum(i.qty), 0)::integer into v_used
+  from public.items i
+  where i.locator_id = new.locator_id
+    and i.deleted_at is null
+    and i.status = 'in_storage'
+    and (tg_op = 'INSERT' or i.id <> new.id);
+
+  if v_used + new.qty > v_max_capacity then
+    raise exception 'Target locator is at full capacity';
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists items_capacity on public.items;
+create trigger items_capacity
+  before insert or update on public.items
+  for each row execute function public.enforce_item_capacity();
+
+-- ─── 2. Outbound Transactions Table (Outbound Log) ──────────
 create table if not exists public.outbound_transactions (
   id              uuid primary key default gen_random_uuid(),
   item_id         uuid not null references public.items(id) on delete cascade,
@@ -764,8 +911,8 @@ create table if not exists public.outbound_transactions (
   unique_id       text,
   md_date         date,
   is_expired      boolean not null default false,
-  order_number    text,                     -- Nomor Surat Jalan / DO / Work Order
-  destination     text,                     -- Lokasi Produksi / Konsumen / Tujuan
+  order_number    text,                     -- Delivery Note / DO / Work Order Number
+  destination     text,                     -- Production / Customer / Destination Location
   note            text,
   user_nik        text not null,
   user_name       text not null,
@@ -776,7 +923,7 @@ create index if not exists idx_outbound_locator_id on public.outbound_transactio
 create index if not exists idx_outbound_user_nik on public.outbound_transactions (user_nik);
 create index if not exists idx_outbound_created_at on public.outbound_transactions (created_at desc);
 
--- ─── 3. Tabel Item Relocations (Log Pemindahan Rak) ─────────
+-- ─── 3. Item Relocations Table (Rack Transfer Log) ──────────
 create table if not exists public.item_relocations (
   id              uuid primary key default gen_random_uuid(),
   item_id         uuid not null references public.items(id) on delete cascade,
@@ -805,7 +952,7 @@ grant select, insert on public.item_relocations to authenticated;
 alter table public.outbound_transactions enable row level security;
 alter table public.item_relocations enable row level security;
 
--- Policies: pengguna yang sudah di-approve bisa membaca & mencatat transaksi
+-- Policies: approved users can read and record transactions
 create policy outbound_approved_read on public.outbound_transactions
   for select to authenticated using (public.is_approved());
 
@@ -818,8 +965,8 @@ create policy relocations_approved_read on public.item_relocations
 create policy relocations_approved_insert on public.item_relocations
   for insert to authenticated with check (public.is_approved());
 
--- ─── 5. RPC: Dispatch Item (Keluar Barang) ────────────────────
--- Mengurangi kuantitas item atau menandai 'dispatched' jika habis
+-- ─── 5. RPC: Dispatch Item (Stock Out) ───────────────────────
+-- Decreases item quantity or marks it 'dispatched' when depleted
 create or replace function public.dispatch_item(
   p_item_id uuid,
   p_qty integer,
@@ -839,7 +986,7 @@ declare
   v_is_expired boolean;
 begin
   if not public.is_approved() then
-    raise exception 'Akses ditolak: akun belum disetujui';
+    raise exception 'Access denied: account not approved';
   end if;
 
   select p.nik, p.name into v_user_nik, v_user_name
@@ -851,16 +998,16 @@ begin
   for update;
 
   if not found then
-    raise exception 'Item tidak ditemukan atau sudah keluar dari lokator';
+    raise exception 'Item not found or already left the locator';
   end if;
 
   if p_qty <= 0 or p_qty > v_item.qty then
-    raise exception 'Jumlah kuantitas pengeluaran tidak valid (tersedia: %)', v_item.qty;
+    raise exception 'Invalid outbound quantity (available: %)', v_item.qty;
   end if;
 
   v_is_expired := (public.get_item_md_date(v_item.item_name, v_item.md_date) <= current_date);
 
-  -- Catat transaksi outbound
+  -- Record outbound transaction
   insert into public.outbound_transactions (
     item_id, locator_id, item_name, qty, unique_id, md_date, is_expired,
     order_number, destination, note, user_nik, user_name
@@ -869,7 +1016,7 @@ begin
     v_is_expired, p_order_number, p_destination, p_note, v_user_nik, v_user_name
   );
 
-  -- Update stok item
+  -- Update item stock
   if p_qty = v_item.qty then
     update public.items
     set qty = 0,
@@ -888,7 +1035,7 @@ begin
 end;
 $$;
 
--- ─── 6. RPC: Relocate Item (Pindah Lokator) ───────────────────
+-- ─── 6. RPC: Relocate Item (Move Between Locators) ───────────
 create or replace function public.relocate_item(
   p_item_id uuid,
   p_to_locator_id uuid,
@@ -903,11 +1050,13 @@ as $$
 declare
   v_item record;
   v_to_locator record;
+  v_dest_item record;
+  v_used integer;
   v_user_nik text;
   v_user_name text;
 begin
   if not public.is_approved() then
-    raise exception 'Akses ditolak: akun belum disetujui';
+    raise exception 'Access denied: account not approved';
   end if;
 
   select p.nik, p.name into v_user_nik, v_user_name
@@ -915,10 +1064,11 @@ begin
 
   select * into v_to_locator
   from public.locators
-  where id = p_to_locator_id and deleted_at is null;
+  where id = p_to_locator_id and deleted_at is null
+  for update;
 
   if not found then
-    raise exception 'Lokator tujuan tidak ditemukan atau tidak aktif';
+    raise exception 'Target locator not found or inactive';
   end if;
 
   select * into v_item
@@ -927,18 +1077,23 @@ begin
   for update;
 
   if not found then
-    raise exception 'Item asal tidak ditemukan atau tidak aktif';
+    raise exception 'Source item not found or inactive';
   end if;
 
   if v_item.locator_id = p_to_locator_id then
-    raise exception 'Lokator tujuan sama dengan lokator asal';
+    raise exception 'Target locator is the same as the source locator';
   end if;
 
   if p_qty <= 0 or p_qty > v_item.qty then
-    raise exception 'Kuantitas perpindahan tidak valid (tersedia: %)', v_item.qty;
+    raise exception 'Invalid move quantity (available: %)', v_item.qty;
   end if;
 
-  -- Catat log relokasi
+  v_used := public.locator_occupancy(p_to_locator_id);
+  if v_used + p_qty > v_to_locator.max_capacity then
+    raise exception 'Target locator is at full capacity';
+  end if;
+
+  -- Record relocation log
   insert into public.item_relocations (
     item_id, from_locator_id, to_locator_id, item_name, unique_id, qty,
     user_nik, user_name, note
@@ -947,26 +1102,41 @@ begin
     p_qty, v_user_nik, v_user_name, p_note
   );
 
-  -- Jika pindah seluruhnya: cukup update locator_id
+  -- Full move: just update locator_id
   if p_qty = v_item.qty then
     update public.items
     set locator_id = p_to_locator_id,
         updated_at = now()
     where id = v_item.id;
   else
-    -- Jika pindah sebagian (misal item manual): potong stok lama dan buat row item baru di lokator baru
+    -- Partial move: reduce the source and update or create the destination aggregate row.
     update public.items
     set qty = v_item.qty - p_qty,
         updated_at = now()
     where id = v_item.id;
 
-    insert into public.items (
-      locator_id, item_name, qty, unique_id, is_manual, md_date,
-      user_nik, user_name, status
-    ) values (
-      p_to_locator_id, v_item.item_name, p_qty, null, true, v_item.md_date,
-      v_user_nik, v_user_name, 'in_storage'
-    );
+    select * into v_dest_item
+    from public.items
+    where locator_id = p_to_locator_id
+      and item_name = v_item.item_name
+      and deleted_at is null
+      and status = 'in_storage'
+    for update;
+
+    if found then
+      update public.items
+      set qty = v_dest_item.qty + p_qty,
+          updated_at = now()
+      where id = v_dest_item.id;
+    else
+      insert into public.items (
+        locator_id, item_name, qty, unique_id, is_manual, md_date,
+        user_nik, user_name, status
+      ) values (
+        p_to_locator_id, v_item.item_name, p_qty, null, v_item.is_manual, v_item.md_date,
+        v_user_nik, v_user_name, 'in_storage'
+      );
+    end if;
   end if;
 end;
 $$;
@@ -985,16 +1155,17 @@ grant execute on function public.relocate_item(uuid, uuid, integer, text) to aut
 -- and updates dispatch_item / relocate_item to maintain keterangan.
 -- ============================================================
 
--- ─── 1. Kolom keterangan pada tabel items ───────────────────
+-- ─── 1. Notes column on the items table ─────────────────────
 alter table public.items
   add column if not exists keterangan text;
 
--- ─── 2. RPC: scan_item (Insert baru atau MOVE antar lokator) ─
+-- ─── 2. RPC: scan_item (Increment aggregate or insert new stock) ─
+drop function if exists public.scan_item(uuid, text, integer, text, date);
+
 create or replace function public.scan_item(
   p_locator_id uuid,
   p_item_name text,
   p_qty integer,
-  p_unique_id text,
   p_md_date date default null
 )
 returns public.items
@@ -1006,94 +1177,62 @@ declare
   v_to_locator public.locators%ROWTYPE;
   v_existing   public.items%ROWTYPE;
   v_result     public.items%ROWTYPE;
-  v_old_code   text;
-  v_move_note  text;
-  v_user_nik   text;
-  v_user_name  text;
+  v_used       integer;
 begin
   if not public.is_approved() then
-    raise exception 'Akses ditolak: akun belum disetujui';
+    raise exception 'Access denied: account not approved';
   end if;
 
-  -- Lock lokator tujuan terlebih dahulu
+  if p_qty is null or p_qty <= 0 then
+    raise exception 'Scan quantity must be greater than zero';
+  end if;
+
+  -- Lock the target locator first.
   select * into v_to_locator
   from public.locators
   where id = p_locator_id and deleted_at is null
   for update;
 
   if not found then
-    raise exception 'Lokator tujuan tidak ditemukan atau tidak aktif';
+    raise exception 'Target locator not found or inactive';
   end if;
 
-  begin
-    insert into public.items (
-      locator_id, item_name, qty, unique_id, is_manual, md_date, keterangan
-    ) values (
-      p_locator_id, p_item_name, p_qty, p_unique_id, false, p_md_date, null
-    )
-    returning * into v_result;
+  v_used := public.locator_occupancy(p_locator_id);
+  if v_used + p_qty > v_to_locator.max_capacity then
+    raise exception 'Target locator is at full capacity';
+  end if;
 
-    return v_result;
-  exception when unique_violation then
-    -- Lock baris lama yang aktif dengan unique_id yang sama
-    select * into v_existing
-    from public.items
-    where unique_id = p_unique_id
-      and deleted_at is null
-    for update;
+  select * into v_existing
+  from public.items
+  where locator_id = p_locator_id
+    and item_name = p_item_name
+    and deleted_at is null
+    and status = 'in_storage'
+  for update;
 
-    if not found or v_existing.status <> 'in_storage' or v_existing.qty <= 0 then
-      raise exception 'Item dengan unique_id ini sudah tidak tersedia untuk dipindahkan'
-        using errcode = '23505';
-    end if;
-
-    -- Jika lokator sama: lempar duplicate 23505 seperti sebelumnya
-    if v_existing.locator_id = p_locator_id then
-      raise exception 'Item sudah ada di lokator ini'
-        using errcode = '23505';
-    end if;
-
-    -- Jika lokator beda: MOVE (update locator_id + keterangan, unique/qty/part tidak diubah)
-    select l.code into v_old_code
-    from public.locators l
-    where l.id = v_existing.locator_id;
-
-    v_move_note := 'MOVE dari ' || coalesce(v_old_code, '-') || ' ke ' || v_to_locator.code;
-
-    select p.nik, p.name into v_user_nik, v_user_name
-    from public.profiles p
-    where p.id = auth.uid();
-
-    if v_user_nik is null then
-      raise exception 'Profil pengguna tidak ditemukan';
-    end if;
-
+  if found then
     update public.items
-    set locator_id = p_locator_id,
-        keterangan = v_move_note,
+    set qty = v_existing.qty + p_qty,
         updated_at = now()
     where id = v_existing.id
     returning * into v_result;
-
-    insert into public.item_relocations (
-      item_id, from_locator_id, to_locator_id,
-      item_name, unique_id, qty,
-      user_nik, user_name, note
+  else
+    insert into public.items (
+      locator_id, item_name, qty, unique_id, is_manual, md_date, keterangan
     ) values (
-      v_existing.id, v_existing.locator_id, p_locator_id,
-      v_existing.item_name, v_existing.unique_id, v_existing.qty,
-      v_user_nik, v_user_name, v_move_note
-    );
+      p_locator_id, p_item_name, p_qty, null, false, p_md_date, null
+    )
+    returning * into v_result;
+  end if;
 
-    return v_result;
-  end;
+  return v_result;
 end;
 $$;
 
-revoke all on function public.scan_item(uuid, text, integer, text, date) from anon, public;
-grant execute on function public.scan_item(uuid, text, integer, text, date) to authenticated;
+revoke all on function public.scan_item(uuid, text, integer, date) from anon, public;
+grant execute on function public.scan_item(uuid, text, integer, date) to authenticated;
 
--- ─── 3. RPC: dispatch_item menimpa keterangan = 'OUT' ────────
+-- ─── 3. RPC: dispatch_item overwrites notes with 'OUT' ────────
 create or replace function public.dispatch_item(
   p_item_id uuid,
   p_qty integer,
@@ -1113,7 +1252,7 @@ declare
   v_is_expired boolean;
 begin
   if not public.is_approved() then
-    raise exception 'Akses ditolak: akun belum disetujui';
+    raise exception 'Access denied: account not approved';
   end if;
 
   select p.nik, p.name into v_user_nik, v_user_name
@@ -1125,16 +1264,16 @@ begin
   for update;
 
   if not found then
-    raise exception 'Item tidak ditemukan atau sudah keluar dari lokator';
+    raise exception 'Item not found or already left the locator';
   end if;
 
   if p_qty <= 0 or p_qty > v_item.qty then
-    raise exception 'Jumlah kuantitas pengeluaran tidak valid (tersedia: %)', v_item.qty;
+    raise exception 'Invalid outbound quantity (available: %)', v_item.qty;
   end if;
 
   v_is_expired := (public.get_item_md_date(v_item.item_name, v_item.md_date) <= current_date);
 
-  -- Catat transaksi outbound
+  -- Record outbound transaction
   insert into public.outbound_transactions (
     item_id, locator_id, item_name, qty, unique_id, md_date, is_expired,
     order_number, destination, note, user_nik, user_name
@@ -1143,7 +1282,7 @@ begin
     v_is_expired, p_order_number, p_destination, p_note, v_user_nik, v_user_name
   );
 
-  -- Update stok item + menimpa keterangan = 'OUT'
+  -- Update item stock and overwrite notes with 'OUT'
   if p_qty = v_item.qty then
     update public.items
     set qty = 0,
@@ -1164,7 +1303,7 @@ begin
 end;
 $$;
 
--- ─── 4. RPC: relocate_item menimpa keterangan dengan teks MOVE ─
+-- ─── 4. RPC: relocate_item overwrites notes with the MOVE text ─
 create or replace function public.relocate_item(
   p_item_id uuid,
   p_to_locator_id uuid,
@@ -1179,13 +1318,15 @@ as $$
 declare
   v_item record;
   v_to_locator record;
+  v_dest_item record;
   v_from_code text;
   v_move_note text;
+  v_used integer;
   v_user_nik text;
   v_user_name text;
 begin
   if not public.is_approved() then
-    raise exception 'Akses ditolak: akun belum disetujui';
+    raise exception 'Access denied: account not approved';
   end if;
 
   select p.nik, p.name into v_user_nik, v_user_name
@@ -1197,7 +1338,7 @@ begin
   for update;
 
   if not found then
-    raise exception 'Lokator tujuan tidak ditemukan atau tidak aktif';
+    raise exception 'Target locator not found or inactive';
   end if;
 
   select * into v_item
@@ -1206,24 +1347,29 @@ begin
   for update;
 
   if not found then
-    raise exception 'Item asal tidak ditemukan atau tidak aktif';
+    raise exception 'Source item not found or inactive';
   end if;
 
   if v_item.locator_id = p_to_locator_id then
-    raise exception 'Lokator tujuan sama dengan lokator asal';
+    raise exception 'Target locator is the same as the source locator';
   end if;
 
   if p_qty <= 0 or p_qty > v_item.qty then
-    raise exception 'Kuantitas perpindahan tidak valid (tersedia: %)', v_item.qty;
+    raise exception 'Invalid move quantity (available: %)', v_item.qty;
+  end if;
+
+  v_used := public.locator_occupancy(p_to_locator_id);
+  if v_used + p_qty > v_to_locator.max_capacity then
+    raise exception 'Target locator is at full capacity';
   end if;
 
   select l.code into v_from_code
   from public.locators l
   where l.id = v_item.locator_id;
 
-  v_move_note := 'MOVE dari ' || coalesce(v_from_code, '-') || ' ke ' || v_to_locator.code;
+  v_move_note := 'Moved from ' || coalesce(v_from_code, '-') || ' to ' || v_to_locator.code;
 
-  -- Catat log relokasi
+  -- Record relocation log
   insert into public.item_relocations (
     item_id, from_locator_id, to_locator_id, item_name, unique_id, qty,
     user_nik, user_name, note
@@ -1232,7 +1378,7 @@ begin
     p_qty, v_user_nik, v_user_name, coalesce(nullif(trim(p_note), ''), v_move_note)
   );
 
-  -- Jika pindah seluruhnya: cukup update locator_id + keterangan MOVE
+  -- Full move: just update locator_id and the MOVE note
   if p_qty = v_item.qty then
     update public.items
     set locator_id = p_to_locator_id,
@@ -1240,19 +1386,35 @@ begin
         updated_at = now()
     where id = v_item.id;
   else
-    -- Jika pindah sebagian: potong stok lama dan buat row item baru di lokator baru
+    -- Partial move: reduce the source and update or create the destination aggregate row.
     update public.items
     set qty = v_item.qty - p_qty,
         updated_at = now()
     where id = v_item.id;
 
-    insert into public.items (
-      locator_id, item_name, qty, unique_id, is_manual, md_date,
-      user_nik, user_name, status, keterangan
-    ) values (
-      p_to_locator_id, v_item.item_name, p_qty, null, true, v_item.md_date,
-      v_user_nik, v_user_name, 'in_storage', v_move_note
-    );
+    select * into v_dest_item
+    from public.items
+    where locator_id = p_to_locator_id
+      and item_name = v_item.item_name
+      and deleted_at is null
+      and status = 'in_storage'
+    for update;
+
+    if found then
+      update public.items
+      set qty = v_dest_item.qty + p_qty,
+          keterangan = v_move_note,
+          updated_at = now()
+      where id = v_dest_item.id;
+    else
+      insert into public.items (
+        locator_id, item_name, qty, unique_id, is_manual, md_date,
+        user_nik, user_name, status, keterangan
+      ) values (
+        p_to_locator_id, v_item.item_name, p_qty, null, v_item.is_manual, v_item.md_date,
+        v_user_nik, v_user_name, 'in_storage', v_move_note
+      );
+    end if;
   end if;
 end;
 $$;
@@ -1266,7 +1428,7 @@ create table if not exists public.parts_master (
   part text primary key,
   description text,
   color text,
-  qty integer not null default 0 check (qty >= 0),
+  qty integer not null default 500 check (qty >= 0),
   from_loc text,
   to_loc text,
   packing text,
@@ -1327,7 +1489,7 @@ create table if not exists public.scan_pending (
   qty integer not null check (qty > 0),
   unique_code text not null,
   mode text,
-  parse_version text not null default 'macro' check (parse_version in ('macro', 'legacy')),
+  parse_version text not null default 'canonical' check (parse_version in ('canonical', 'legacy')),
   label_id uuid references public.labels (id) on delete set null,
   status text not null default 'pending' check (status in ('pending', 'committed', 'failed')),
   error text,
@@ -1403,7 +1565,7 @@ create index if not exists idx_throw_trx on public.throw_allocation (trx_id);
 
 create table if not exists public.log_entry (
   id uuid primary key default gen_random_uuid(),
-  event_type text not null check (event_type in ('IN', 'MOVE', 'OUT', 'OUT PREPARE', 'RETURN', 'RE', 'THROW', 'ARCHIVE')),
+  event_type text not null check (event_type in ('IN', 'MOVE', 'OUT', 'OUT PREPARE', 'RE', 'THROW', 'ARCHIVE')),
   ref_trx_id uuid references public.trx_current (id) on delete set null,
   ref_outbound_id uuid references public.outbound_transactions (id) on delete set null,
   ref_relocation_id uuid references public.item_relocations (id) on delete set null,
@@ -1597,7 +1759,7 @@ create or replace function public.create_scan_pending(
   p_locator_id uuid default null,
   p_description text default null,
   p_mode text default null,
-  p_parse_version text default 'macro',
+  p_parse_version text default 'canonical',
   p_label_id uuid default null
 )
 returns uuid
@@ -1611,7 +1773,7 @@ declare
   v_id uuid;
 begin
   if not public.is_approved() then
-    raise exception 'Akses ditolak: akun belum disetujui';
+    raise exception 'Access denied: account not approved';
   end if;
 
   v_locator := upper(trim(coalesce(p_locator, '')));
@@ -1620,24 +1782,24 @@ begin
   end if;
   v_locator := rtrim(ltrim(v_locator, '#'), '.');
   if v_locator = '' then
-    raise exception 'Scan locator wajib diisi';
+    raise exception 'Scan locator is required';
   end if;
 
   v_part := upper(trim(coalesce(p_part, '')));
   if v_part = '' then
-    raise exception 'Part scan tidak valid';
+    raise exception 'Invalid scanned part';
   end if;
 
   v_unique_code := trim(coalesce(p_unique_code, ''));
   if v_unique_code = '' then
-    raise exception 'Unique scan tidak valid';
+    raise exception 'Invalid scanned unique code';
   end if;
 
   if p_qty is null or p_qty <= 0 then
-    raise exception 'Qty scan harus lebih dari nol';
+    raise exception 'Scan quantity must be greater than zero';
   end if;
 
-  v_parse_version := case when p_parse_version = 'legacy' then 'legacy' else 'macro' end;
+  v_parse_version := case when p_parse_version = 'legacy' then 'legacy' else 'canonical' end;
 
   insert into public.parts_master (part, description)
   values (v_part, coalesce(nullif(trim(p_description), ''), 'na'))
@@ -1705,9 +1867,14 @@ declare
   v_raw_locator text;
   v_locator text;
   v_event_type text;
+  v_source_locator_id uuid;
+  v_remaining integer;
+  v_item record;
+  v_user_nik text;
+  v_user_name text;
 begin
   if not public.is_approved() then
-    raise exception 'Akses ditolak: akun belum disetujui';
+    raise exception 'Access denied: account not approved';
   end if;
 
   select * into v_pending
@@ -1716,36 +1883,13 @@ begin
   for update;
 
   if not found then
-    raise exception 'Antrean scan tidak ditemukan atau sudah diproses';
+    raise exception 'Scan queue entry not found or already processed';
   end if;
 
   v_raw_locator := upper(trim(coalesce(v_pending.locator_code, '')));
 
   if upper(coalesce(v_pending.mode, '')) in ('K', 'RETURN') or v_raw_locator = 'RETURN' then
-    update public.trx_current
-       set locator = 'RETURN', archived_at = null
-     where unique_code = v_pending.unique_code
-       and locator = 'OUT'
-       and archived_at is null;
-
-    if not found then
-      raise exception 'Transaksi OUT dengan Unique % tidak ditemukan', v_pending.unique_code;
-    end if;
-
-    insert into public.log_entry (event_type, week_ending, payload, occurred_at, created_by)
-    values (
-      'RETURN',
-      public.current_week_ending(),
-      jsonb_build_object('part', v_pending.part, 'qty', v_pending.qty, 'unique_code', v_pending.unique_code),
-      v_occurred,
-      auth.uid()
-    );
-
-    update public.scan_pending
-       set status = 'committed', error = null, updated_at = now()
-     where id = p_pending_id;
-
-    return null;
+    raise exception 'RETURN flow has been removed';
   end if;
 
   v_locator := v_raw_locator;
@@ -1772,6 +1916,73 @@ begin
     values (v_trx_id, v_pending.part, v_pending.qty, v_pending.unique_code, 'OUT PREPARE', v_occurred);
   end if;
 
+  if v_event_type in ('OUT', 'OUT PREPARE') then
+    select p.nik, p.name into v_user_nik, v_user_name
+    from public.profiles p where p.id = auth.uid();
+
+    if v_user_nik is null then
+      raise exception 'User profile not found';
+    end if;
+
+    v_source_locator_id := v_pending.locator_id;
+    if v_source_locator_id is null then
+      select i.locator_id into v_source_locator_id
+      from public.items i
+      where i.item_name = v_pending.part
+        and i.deleted_at is null
+        and i.status = 'in_storage'
+        and i.qty > 0
+      order by i.md_date asc nulls last, i.created_at asc
+      limit 1;
+    end if;
+
+    if v_source_locator_id is null then
+      raise exception 'Insufficient stock for part % in the source locator', v_pending.part;
+    end if;
+
+    v_remaining := v_pending.qty;
+
+    for v_item in
+      select i.*
+      from public.items i
+      where i.locator_id = v_source_locator_id
+        and i.item_name = v_pending.part
+        and i.deleted_at is null
+        and i.status = 'in_storage'
+        and i.qty > 0
+      order by i.md_date asc nulls last, i.created_at asc
+      for update
+    loop
+      exit when v_remaining <= 0;
+
+      if v_remaining >= v_item.qty then
+        update public.items
+        set qty = 0,
+            status = 'dispatched',
+            dispatched_at = now(),
+            dispatched_by = v_user_nik,
+            dispatch_note = coalesce(v_pending.mode, v_event_type),
+            keterangan = 'OUT',
+            updated_at = now()
+        where id = v_item.id;
+
+        v_remaining := v_remaining - v_item.qty;
+      else
+        update public.items
+        set qty = v_item.qty - v_remaining,
+            keterangan = 'OUT',
+            updated_at = now()
+        where id = v_item.id;
+
+        v_remaining := 0;
+      end if;
+    end loop;
+
+    if v_remaining > 0 then
+      raise exception 'Insufficient stock for part % in the source locator', v_pending.part;
+    end if;
+  end if;
+
   insert into public.log_entry (event_type, ref_trx_id, week_ending, payload, occurred_at, created_by)
   values (
     v_event_type,
@@ -1795,41 +2006,6 @@ begin
 end;
 $$;
 
-create or replace function public.return_by_unique(p_unique_code text)
-returns void
-language plpgsql security definer set search_path = public as $$
-declare
-  v_part text;
-  v_qty integer;
-begin
-  if not public.is_approved() then
-    raise exception 'Akses ditolak: akun belum disetujui';
-  end if;
-
-  select part, qty into v_part, v_qty
-  from public.trx_current
-  where unique_code = p_unique_code and locator = 'OUT' and archived_at is null
-  limit 1;
-
-  if not found then
-    raise exception 'Transaksi OUT dengan Unique % tidak ditemukan', p_unique_code;
-  end if;
-
-  update public.trx_current
-     set locator = 'RETURN', archived_at = null
-   where unique_code = p_unique_code and locator = 'OUT' and archived_at is null;
-
-  insert into public.log_entry (event_type, week_ending, payload, occurred_at, created_by)
-  values (
-    'RETURN',
-    public.current_week_ending(),
-    jsonb_build_object('part', v_part, 'qty', v_qty, 'unique_code', p_unique_code, 'locator', 'RETURN'),
-    now(),
-    auth.uid()
-  );
-end;
-$$;
-
 create or replace function public.throw_lot(
   p_part text,
   p_total_qty integer,
@@ -1849,15 +2025,15 @@ declare
   v_lot record;
 begin
   if not public.is_admin() then
-    raise exception 'Hanya admin yang bisa melakukan THROW';
+    raise exception 'Only admins can perform THROW';
   end if;
 
   if p_total_qty is null or p_total_qty <= 0 then
-    raise exception 'Jumlah THROW harus lebih dari nol';
+    raise exception 'THROW quantity must be greater than zero';
   end if;
 
   if not exists (select 1 from public.parts_master pm where pm.part = p_part) then
-    raise exception 'Part % tidak ditemukan di master', p_part;
+    raise exception 'Part % not found in master data', p_part;
   end if;
 
   insert into public.trx_current (part, qty, unique_code, locator, mode, occurred_at, created_by)
@@ -1893,7 +2069,7 @@ begin
   end loop;
 
   if v_remaining > 0 then
-    raise exception 'Stok lot tidak cukup, sisa % tidak bisa di-THROW', v_remaining;
+    raise exception 'Insufficient lot stock; the remaining % cannot be thrown', v_remaining;
   end if;
 
   insert into public.log_entry (event_type, ref_trx_id, week_ending, payload, occurred_at, created_by)
@@ -1913,7 +2089,7 @@ returns void
 language plpgsql security definer set search_path = public as $$
 begin
   if not public.is_admin() then
-    raise exception 'Hanya admin yang bisa mengarsipkan minggu';
+    raise exception 'Only admins can archive a week';
   end if;
 
   insert into public.log_archive (week_ending, log_entry_id)
@@ -2027,16 +2203,29 @@ create or replace function public.record_label(
 returns void
 language plpgsql security definer set search_path = public as $$
 declare
-  v_unique_code text := 'NER-WH'
-    || to_char(now() at time zone 'Asia/Jakarta', 'YYMMDDHH24MISS')
-    || lpad(to_hex(floor(random() * 65536)::integer), 4, '0');
+  v_part text := upper(trim(coalesce(p_part, '')));
+  v_unique_code text;
 begin
   if not public.is_approved() then
-    raise exception 'Akses ditolak: akun belum disetujui';
+    raise exception 'Access denied: account not approved';
   end if;
 
+  if v_part = '' then
+    raise exception 'Part is required';
+  end if;
+
+  if p_qty is null or p_qty <= 0 then
+    raise exception 'Quantity must be greater than zero';
+  end if;
+
+  v_unique_code := v_part;
+
   insert into public.labels (unique_code, part, qty, print_type, created_by)
-  values (v_unique_code, p_part, p_qty, p_print_type, auth.uid());
+  values (v_unique_code, v_part, p_qty, p_print_type, auth.uid())
+  on conflict (unique_code) do update
+     set part = excluded.part,
+         qty = excluded.qty,
+         print_type = excluded.print_type;
 
   if upper(coalesce(p_mode, '')) = 'RE' then
     insert into public.log_entry (event_type, week_ending, payload, occurred_at, created_by)
@@ -2044,7 +2233,7 @@ begin
       'RE',
       public.current_week_ending(),
       jsonb_build_object(
-        'part', p_part,
+        'part', v_part,
         'qty', p_qty,
         'unique_code', v_unique_code,
         'print_type', p_print_type
@@ -2153,7 +2342,7 @@ revoke all on function public.stamp_attribution() from anon, public;
 revoke all on function public.current_week_ending() from anon, public;
 revoke all on function public.create_scan_pending(text, text, integer, text, uuid, text, text, text, uuid) from anon, public;
 revoke all on function public.submit_scan(uuid) from anon, public;
-revoke all on function public.return_by_unique(text) from anon, public;
+
 revoke all on function public.throw_lot(text, integer, text) from anon, public;
 revoke all on function public.archive_week(date) from anon, public;
 revoke all on function public.get_inventory_lots(text, text) from anon, public;
@@ -2165,7 +2354,7 @@ grant execute on function public.stamp_attribution() to authenticated;
 grant execute on function public.current_week_ending() to authenticated;
 grant execute on function public.create_scan_pending(text, text, integer, text, uuid, text, text, text, uuid) to authenticated;
 grant execute on function public.submit_scan(uuid) to authenticated;
-grant execute on function public.return_by_unique(text) to authenticated;
+
 grant execute on function public.throw_lot(text, integer, text) to authenticated;
 grant execute on function public.archive_week(date) to authenticated;
 grant execute on function public.get_inventory_lots(text, text) to authenticated;
@@ -2243,7 +2432,7 @@ declare
   v_trx_id uuid;
 begin
   if not public.is_admin() then
-    raise exception 'Hanya admin yang bisa melakukan THROW';
+    raise exception 'Only admins can perform THROW';
   end if;
 
   select * into v_item
@@ -2252,11 +2441,11 @@ begin
   for update;
 
   if not found then
-    raise exception 'Item tidak ditemukan';
+    raise exception 'Item not found';
   end if;
 
   if upper(coalesce(v_item.keterangan, '')) in ('OUT', 'THROW') then
-    raise exception 'Item sudah memiliki status OUT atau THROW';
+    raise exception 'Item already has OUT or THROW status';
   end if;
 
   insert into public.parts_master (part, description)

@@ -7,7 +7,7 @@ import {
 } from 'react'
 import { getLogData, type ExportRow } from '../lib/api'
 import { EXPIRED_LABEL } from '../lib/md'
-import { exportToExcel } from '../lib/exportExcel'
+import { exportRowsToExcel } from '../lib/exportExcel'
 
 type ColumnKey = keyof ExportRow
 
@@ -27,11 +27,11 @@ const TABLE_COLUMNS: ReadonlyArray<ColumnKey> = [
   'Unique',
   'Locator',
   'Time',
-  'Keterangan',
+  'Notes',
   'MD',
   'Status',
   'NIK',
-  'Nama User',
+  'User Name',
 ]
 
 const COLUMN_LABELS: Record<ColumnKey, string> = {
@@ -40,11 +40,11 @@ const COLUMN_LABELS: Record<ColumnKey, string> = {
   Unique: 'UNIQUE',
   Locator: 'LOCATOR',
   Time: 'TIME',
-  Keterangan: 'KETERANGAN',
+  Notes: 'NOTES',
   MD: 'MD',
   Status: 'STATUS',
   NIK: 'NIK',
-  'Nama User': 'NAMA USER',
+  'User Name': 'USER NAME',
 }
 
 function formatNumber(value: number): string {
@@ -52,7 +52,7 @@ function formatNumber(value: number): string {
 }
 
 function statusLabel(row: ExportRow): string {
-  return row.Status === EXPIRED_LABEL ? 'Item sudah Expired' : row.Status || 'Aktif'
+  return row.Status === EXPIRED_LABEL ? 'Expired' : row.Status || 'Active'
 }
 
 function formatLocalDate(date: Date): string {
@@ -104,7 +104,7 @@ export function LogOutputPage() {
       })
       setRows(data)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal memuat log')
+      setError(err instanceof Error ? err.message : 'Failed to load log')
     } finally {
       setIsLoading(false)
     }
@@ -133,7 +133,7 @@ export function LogOutputPage() {
     const activeEntries = TABLE_COLUMNS.map((column) => ({
       column,
       allowed: filters[column],
-    })).filter((entry) => entry.allowed && entry.allowed.length > 0)
+    })).filter((entry) => entry.allowed !== undefined)
 
     return rows.filter((row) => {
       if (
@@ -142,7 +142,7 @@ export function LogOutputPage() {
           row.Part,
           row.Unique,
           row.Locator,
-          row['Nama User'],
+          row['User Name'],
           statusLabel(row),
         ].some((value) => value.toLowerCase().includes(globalQuery))
       ) {
@@ -207,33 +207,36 @@ export function LogOutputPage() {
     setPopover(null)
   }
 
-  const clearColumnFilter = () => {
-    if (!popover) return
-    setFilters((prev) => {
-      const next = { ...prev }
-      delete next[popover.column]
-      return next
+  const toggleSelectAllPopover = () => {
+    setPopover((prev) => {
+      if (!prev) return prev
+      const query = prev.search.trim().toLowerCase()
+      const visible = valuesForColumn(prev.column).filter((value) =>
+        value.toLowerCase().includes(query)
+      )
+      const allVisibleSelected =
+        visible.length > 0 && visible.every((value) => prev.selected.includes(value))
+      const selected = allVisibleSelected
+        ? prev.selected.filter((value) => !visible.includes(value))
+        : Array.from(new Set([...prev.selected, ...visible]))
+      return { ...prev, selected }
     })
-    setPopover(null)
   }
 
   const handleExport = async () => {
     if (filteredRows.length === 0) {
-      setToast({ kind: 'error', text: 'Tidak ada data untuk diekspor.' })
+      setToast({ kind: 'error', text: 'No data available to export.' })
       return
     }
     const now = new Date()
     const dateStr = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`
     try {
-      await (exportToExcel as unknown as (payload: ExportRow[], filename: string) => void | Promise<void>)(
-        filteredRows,
-        `log_${dateStr}.xlsx`
-      )
-      setToast({ kind: 'success', text: `log_${dateStr}.xlsx siap diunduh.` })
+      exportRowsToExcel(filteredRows, `log_${dateStr}.xlsx`)
+      setToast({ kind: 'success', text: `log_${dateStr}.xlsx is ready to download.` })
     } catch (err) {
       setToast({
         kind: 'error',
-        text: err instanceof Error ? err.message : 'Gagal mengekspor data.',
+        text: err instanceof Error ? err.message : 'Failed to export data.',
       })
     }
   }
@@ -243,6 +246,10 @@ export function LogOutputPage() {
         value.toLowerCase().includes(popover.search.trim().toLowerCase())
       )
     : []
+  const allPopoverValuesSelected =
+    popover !== null &&
+    popoverValues.length > 0 &&
+    popoverValues.every((value) => popover.selected.includes(value))
 
   return (
     <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900">
@@ -263,7 +270,7 @@ export function LogOutputPage() {
               type="search"
               value={globalSearch}
               onChange={(event) => setGlobalSearch(event.target.value)}
-              placeholder="Cari..."
+              placeholder="Search..."
               className="h-12 w-full rounded-md border border-slate-300 bg-slate-50 pl-9 pr-3 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
             />
           </div>
@@ -294,7 +301,7 @@ export function LogOutputPage() {
             className="flex h-12 shrink-0 items-center gap-2 rounded-md bg-[#1E3A8A] px-4 text-sm font-semibold text-white hover:bg-blue-700"
           >
             <span className="material-symbols-outlined text-lg">table_view</span>
-            <span>Unduh Excel (.xlsx)</span>
+            <span>Download Excel (.xlsx)</span>
           </button>
         </div>
       </header>
@@ -317,7 +324,7 @@ export function LogOutputPage() {
             <button
               type="button"
               onClick={() => setToast(null)}
-              aria-label="Tutup notifikasi"
+              aria-label="Close notification"
               className="text-lg leading-none"
             >
               <span className="material-symbols-outlined text-base">close</span>
@@ -336,7 +343,7 @@ export function LogOutputPage() {
               onClick={() => void loadData()}
               className="rounded-md bg-red-600 px-3 py-1.5 text-white hover:bg-red-700"
             >
-              Coba lagi
+              Retry
             </button>
           </div>
         )}
@@ -344,10 +351,10 @@ export function LogOutputPage() {
         <div className="flex flex-wrap items-center justify-between gap-4 rounded-md border border-slate-300 bg-white p-3">
           <div className="flex flex-wrap items-center gap-3">
             <span className="text-[11px] font-semibold text-slate-500">
-              Range Time (Sabtu):
+              Time Range (Saturday):
             </span>
             <label className="flex items-center gap-1.5 text-xs">
-              <span>Dari</span>
+              <span>From</span>
               <input
                 type="date"
                 value={from}
@@ -356,7 +363,7 @@ export function LogOutputPage() {
               />
             </label>
             <label className="flex items-center gap-1.5 text-xs">
-              <span>Sampai</span>
+              <span>To</span>
               <input
                 type="date"
                 value={to}
@@ -371,14 +378,14 @@ export function LogOutputPage() {
               onClick={() => setShortcut(0)}
               className="rounded border border-[#1E3A8A] bg-blue-100 px-2.5 py-1 text-[11px] font-semibold text-[#1E3A8A]"
             >
-              Minggu ini
+              This Week
             </button>
             <button
               type="button"
               onClick={() => setShortcut(-7)}
               className="rounded border border-slate-300 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-600"
             >
-              Minggu lalu
+              Last Week
             </button>
           </div>
         </div>
@@ -447,7 +454,7 @@ export function LogOutputPage() {
                         </span>
                         <p className="font-bold text-slate-700">
                           {rows.length === 0
-                            ? 'Belum ada log untuk rentang ini'
+                            ? 'No log entries for this range'
                             : 'No data matches your filters'}
                         </p>
                         {hasActiveFilter && (
@@ -490,7 +497,7 @@ export function LogOutputPage() {
                           {row.Time}
                         </td>
                         <td className="border-r border-slate-200 px-2.5 py-1 text-xs whitespace-nowrap">
-                          {row.Keterangan || '—'}
+                          {row.Notes || '—'}
                         </td>
                         <td className="border-r border-slate-200 px-2.5 py-1 font-mono text-[11px] whitespace-nowrap">
                           {row.MD || '—'}
@@ -510,7 +517,7 @@ export function LogOutputPage() {
                           {row.NIK || '—'}
                         </td>
                         <td className="px-2.5 py-1 text-xs whitespace-nowrap">
-                          {row['Nama User'] || '—'}
+                          {row['User Name'] || '—'}
                         </td>
                       </tr>
                     )
@@ -522,7 +529,7 @@ export function LogOutputPage() {
 
           <div className="mt-auto flex items-center justify-between border-t border-slate-200 bg-slate-50 px-4 py-2">
             <span className="text-xs text-slate-600 tabular-nums">
-              Menampilkan {filteredRows.length} / {rows.length} baris
+              Showing {filteredRows.length} / {rows.length} rows
             </span>
             <span className="font-mono text-[11px] font-semibold text-[#1E3A8A] tabular-nums">
               Total Qty: {formatNumber(totalQty)} pcs
@@ -535,7 +542,7 @@ export function LogOutputPage() {
         <>
           <button
             type="button"
-            aria-label="Tutup filter kolom"
+            aria-label="Close column filter"
             onClick={() => setPopover(null)}
             className="fixed inset-0 z-40 cursor-default"
           />
@@ -550,7 +557,7 @@ export function LogOutputPage() {
               <button
                 type="button"
                 onClick={() => setPopover(null)}
-                aria-label="Tutup filter"
+                aria-label="Close filter"
                 className="text-slate-500 hover:text-slate-900"
               >
                 <span className="material-symbols-outlined text-base">close</span>
@@ -567,14 +574,14 @@ export function LogOutputPage() {
                 onChange={(event) =>
                   setPopover((prev) => prev && { ...prev, search: event.target.value })
                 }
-                placeholder="Cari nilai..."
+                placeholder="Search values..."
                 className="w-full rounded border border-slate-300 bg-slate-50 py-1.5 pl-8 pr-2.5 text-xs focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
               />
             </div>
 
             <div className="flex max-h-44 flex-col gap-1 overflow-y-auto rounded border border-slate-200 bg-slate-50/50 p-1.5">
               {popoverValues.length === 0 ? (
-                <p className="p-2 text-center text-xs text-slate-500">Tidak ada nilai</p>
+                <p className="p-2 text-center text-xs text-slate-500">No values</p>
               ) : (
                 popoverValues.map((value) => (
                   <label
@@ -596,17 +603,17 @@ export function LogOutputPage() {
             <div className="flex items-center justify-between gap-2 border-t border-slate-200 pt-1.5">
               <button
                 type="button"
-                onClick={clearColumnFilter}
+                onClick={toggleSelectAllPopover}
                 className="rounded border border-slate-300 px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-50"
               >
-                Hapus Filter
+                {allPopoverValuesSelected ? 'Unselect All' : 'Select All'}
               </button>
               <button
                 type="button"
                 onClick={applyPopover}
                 className="rounded bg-[#1E3A8A] px-3 py-1 text-[11px] font-semibold text-white hover:bg-blue-700"
               >
-                Terapkan
+                Apply
               </button>
             </div>
           </div>

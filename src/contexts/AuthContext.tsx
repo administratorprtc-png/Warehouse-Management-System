@@ -129,7 +129,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         throw new Error(describeAuthError(error))
       }
       if (!data.session) {
-        throw new Error('Name, NIK, atau password salah')
+        throw new Error('Invalid name, NIK, or password')
       }
 
       const row = await loadProfile(data.user.id)
@@ -173,7 +173,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       if (error) {
         if (error.message.toLowerCase().includes('signups not allowed')) {
-          throw new Error('Pendaftaran tidak aktif di Supabase. Hubungi admin.')
+          throw new Error('Registration is disabled in Supabase. Contact an administrator.')
         }
         throw new Error(describeAuthError(error))
       }

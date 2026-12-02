@@ -24,6 +24,7 @@ npm-debug.log*
 *.njsproj
 *.sln
 *.sw?
+researchProposal/
 
 # OS
 .DS_Store

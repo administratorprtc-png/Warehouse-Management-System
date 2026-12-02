@@ -3,12 +3,13 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 
 const ADMIN_NAV_ITEMS = [
-  { to: '/admin', label: 'Admin Database', icon: 'database', end: true, iconClass: 'text-[#1E3A8A]' },
+  { to: '/admin', label: 'Monitoring Page', icon: 'monitoring', end: true, iconClass: 'text-[#1E3A8A]' },
   { to: '/admin/inventory', label: 'Inventory', icon: 'inventory_2', end: false, iconClass: 'text-[#1E3A8A]' },
   { to: '/admin/log', label: 'Log', icon: 'receipt_long', end: false, iconClass: 'text-[#1E3A8A]' },
-  { to: '/admin/buat-label', label: 'Buat Label', icon: 'qr_code_2', end: false, iconClass: 'text-[#1E3A8A]' },
-  { to: '/admin/md', label: 'Daftar MD', icon: 'event_busy', end: false, iconClass: 'text-red-600' },
-  { to: '/admin/pengguna', label: 'Kelola Pengguna', icon: 'group', end: false, iconClass: 'text-[#1E3A8A]' },
+  { to: '/admin/labels', label: 'Create Labels', icon: 'qr_code_2', end: false, iconClass: 'text-[#1E3A8A]' },
+  { to: '/admin/md', label: 'MD List', icon: 'event_busy', end: false, iconClass: 'text-red-600' },
+  { to: '/admin/locators', label: 'Manage Locator', icon: 'shelves', end: false, iconClass: 'text-[#1E3A8A]' },
+  { to: '/admin/users', label: 'Manage Users', icon: 'group', end: false, iconClass: 'text-[#1E3A8A]' },
 ]
 
 export function AdminLayout() {
@@ -29,7 +30,7 @@ export function AdminLayout() {
   const handleConfirmLogout = async () => {
     setIsLogoutConfirmOpen(false)
     await signOut()
-    navigate('/masuk')
+    navigate('/login')
   }
 
   return (

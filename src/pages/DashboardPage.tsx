@@ -4,12 +4,12 @@ import { Html5Qrcode } from 'html5-qrcode'
 import { useAuth } from '../contexts/AuthContext'
 import {
   createPendingScan,
-  findItemByUniqueId,
-  returnByUnique,
+  findStockByPart,
+  getLocatorByCode,
+  getPartsMaster,
   submitPendingScan,
-  Item,
 } from '../lib/api'
-import { parseDirective } from '../lib/parser'
+import { formatScan, parseDirective, type ParseVersion } from '../lib/parser'
 import { resolveDirective, type ScanSessionState } from '../lib/scanFlow'
 import { getMdDate, isExpired, formatMdDate } from '../lib/md'
 import { playSuccessBeep, playErrorTone, playDuplicateBuzz } from '../lib/audio'
@@ -19,15 +19,13 @@ interface ScannedOutItem {
   name: string
   part: string
   locator: string
-  targetLocator: string
-  scanMode: '' | 'K'
-  parseVersion: 'macro' | 'legacy'
+  locatorId: string
+  parseVersion: ParseVersion
   pendingId: string | null
   qty: number
-  uniqueId: string
+  partCode: string
   isExpired: boolean
   mdDate: string | null
-  originalItem: Item
 }
 
 export function DashboardPage() {
@@ -35,14 +33,14 @@ export function DashboardPage() {
   const { user, signOut } = useAuth()
   const today = new Date()
 
-  // Redirect admin langsung ke dashboard admin
+  // Redirect admin directly to admin dashboard
   useEffect(() => {
     if (user?.isAdmin) {
       navigate('/admin', { replace: true })
     }
   }, [user, navigate])
 
-  // 1 = Transaksi, 2 = Scan OUT, 3 = Profil
+  // 1 = Transactions, 2 = Scan OUT, 3 = Profile
   const [activeTab, setActiveTab] = useState<1 | 2 | 3>(1)
 
   // ─── STATE SCAN OUT ───────────────────────────────────────────────
@@ -54,7 +52,6 @@ export function DashboardPage() {
 
   const [scanSession, setScanSession] = useState<ScanSessionState>({
     locator: null,
-    mode: '',
   })
   const scanSessionRef = useRef(scanSession)
   useEffect(() => {
@@ -89,6 +86,31 @@ export function DashboardPage() {
     setScanToast({ kind, text })
     toastTimerRef.current = setTimeout(() => setScanToast(null), 3500)
   }
+
+  const [knownParts, setKnownParts] = useState<string[]>([])
+  const knownPartsRef = useRef<string[]>([])
+  useEffect(() => {
+    knownPartsRef.current = knownParts
+  }, [knownParts])
+
+  useEffect(() => {
+    let isCurrent = true
+    getPartsMaster()
+      .then((parts) => {
+        if (isCurrent) setKnownParts(parts.map((part) => part.part))
+      })
+      .catch((err: unknown) => {
+        if (isCurrent) {
+          showScanToast(
+            'error',
+            err instanceof Error ? err.message : 'Failed to load parts master'
+          )
+        }
+      })
+    return () => {
+      isCurrent = false
+    }
+  }, [])
 
   // Stop camera on tab switch
   useEffect(() => {
@@ -165,9 +187,12 @@ export function DashboardPage() {
       isProcessingRef.current = true
 
       try {
-        const resolution = resolveDirective(scanSessionRef.current, parseDirective(trimmed))
+        const resolution = resolveDirective(
+          scanSessionRef.current,
+          parseDirective(trimmed, knownPartsRef.current)
+        )
 
-        if (resolution.kind === 'locator' || (resolution.kind === 'return' && !resolution.item)) {
+        if (resolution.kind === 'locator') {
           setScanSession(resolution.state)
           playSuccessBeep()
           showScanToast('success', resolution.message)
@@ -180,40 +205,34 @@ export function DashboardPage() {
           return
         }
 
-        if (resolution.kind === 'return' && resolution.item) {
-          const targetUniqueId = resolution.item.unique_id
-          try {
-            await returnByUnique(targetUniqueId)
-            playSuccessBeep()
-            showScanToast('success', `RETURN ${targetUniqueId} berhasil`)
-          } catch (err: any) {
-            playErrorTone()
-            showScanToast(
-              'error',
-              `Gagal RETURN ${targetUniqueId}: ${err?.message || 'Failed to return item.'}`
-            )
-          }
-          return
-        }
-
-        if (resolution.kind !== 'pending') return
         const item = resolution.item
         const isDuplicate = queueRef.current.some(
-          (queued) => queued.uniqueId.toUpperCase() === item.unique_id.toUpperCase()
+          (queued) => queued.part.toUpperCase() === item.item_name.toUpperCase()
         )
         if (isDuplicate) {
           playDuplicateBuzz()
-          showScanToast('duplicate', `Item ${item.unique_id} sudah ada di antrean!`)
+          showScanToast('duplicate', `${item.item_name} is already in the queue!`)
           return
         }
 
-        const itemRecord = await findItemByUniqueId(item.unique_id)
+        const locatorRecord = await getLocatorByCode(resolution.locator)
+        if (!locatorRecord) {
+          playErrorTone()
+          showScanToast('error', `Locator "${resolution.locator}" was not found.`)
+          return
+        }
+
+        const itemRecord = await findStockByPart(locatorRecord.id, item.item_name)
         if (!itemRecord) {
           playErrorTone()
-          showScanToast('error', `ID "${item.unique_id}" tidak ditemukan.`)
+          showScanToast(
+            'error',
+            `Part "${item.item_name}" is not in stock in locator ${resolution.locator}.`
+          )
           return
         }
 
+        const partCode = formatScan(item)
         const expired = isExpired(itemRecord, today)
         const itemMd = getMdDate(itemRecord, today)
         let pendingId: string | null = null
@@ -222,12 +241,11 @@ export function DashboardPage() {
         try {
           pendingId = await createPendingScan({
             locator: resolution.locator,
-            locatorId: null,
+            locatorId: locatorRecord.id,
             part: item.item_name,
             description: itemRecord.item_name,
             qty: item.qty,
-            uniqueCode: item.unique_id,
-            mode: resolution.mode || null,
+            partCode,
             parseVersion: resolution.parseVersion,
           })
         } catch {
@@ -239,28 +257,26 @@ export function DashboardPage() {
           name: itemRecord.item_name,
           part: item.item_name,
           locator: resolution.locator,
-          targetLocator: resolution.locator,
-          scanMode: resolution.mode,
+          locatorId: locatorRecord.id,
           parseVersion: resolution.parseVersion,
           pendingId,
           qty: item.qty,
-          uniqueId: item.unique_id,
+          partCode,
           isExpired: expired,
           mdDate: formatMdDate(itemMd),
-          originalItem: itemRecord,
         }
 
         setQueue((prev) => [newItem, ...prev])
         if (pendingStoredLocally) {
           playErrorTone()
-          showScanToast('error', `Pending ${item.unique_id} disimpan lokal untuk retry`)
+          showScanToast('error', `Pending scan for ${item.item_name} saved locally for retry`)
         } else {
           playSuccessBeep()
-          showScanToast('success', `Item ${newItem.name} (${newItem.qty} pcs) → ${resolution.locator}`)
+          showScanToast('success', `${newItem.name} (${newItem.qty} pcs) → ${resolution.locator}`)
         }
-      } catch (err: any) {
+      } catch (err: unknown) {
         playErrorTone()
-        showScanToast('error', err?.message || 'Failed to process item.')
+        showScanToast('error', err instanceof Error ? err.message : 'Failed to process scan.')
       } finally {
         isProcessingRef.current = false
         scanInputRef.current?.focus()
@@ -345,25 +361,24 @@ export function DashboardPage() {
           let pendingId = item.pendingId
           if (!pendingId) {
             pendingId = await createPendingScan({
-              locator: item.targetLocator,
-              locatorId: null,
+              locator: item.locator,
+              locatorId: item.locatorId,
               part: item.part,
               description: item.name,
               qty: item.qty,
-              uniqueCode: item.uniqueId,
-              mode: item.scanMode || null,
+              partCode: item.partCode,
               parseVersion: item.parseVersion,
             })
             workingQueue[idx] = { ...item, pendingId }
           }
           await submitPendingScan(pendingId)
           succeededIndexes.push(idx)
-        } catch (err: any) {
+        } catch (err: unknown) {
           setQueue(workingQueue)
           playErrorTone()
           showScanToast(
             'error',
-            `Gagal submit ${item.name} (${item.uniqueId}): ${err?.message || 'Failed to save to database.'} Antrean tetap disimpan.`
+            `Failed to submit ${item.name}: ${err instanceof Error ? err.message : 'Failed to save to database.'} The queue has been kept.`
           )
           return
         }
@@ -373,7 +388,10 @@ export function DashboardPage() {
       setQueue(remaining)
       if (remaining.length === 0) setIsSubmitModalOpen(false)
       playSuccessBeep()
-      showScanToast('success', `${succeededIndexes.length} item berhasil disubmit!`)
+      showScanToast(
+        'success',
+        `${succeededIndexes.length} item${succeededIndexes.length === 1 ? '' : 's'} submitted!`
+      )
     } finally {
       setIsSubmitting(false)
     }
@@ -478,13 +496,13 @@ export function DashboardPage() {
           }`}
       >
         {/* ============================================================== */}
-        {/* PAGE 1: TRANSAKSI (3 TACTILE CARDS CENTERED & FIXED NO-SCROLL) */}
+        {/* PAGE 1: TRANSACTIONS (3 TACTILE CARDS CENTERED & NO-SCROLL)     */}
         {/* ============================================================== */}
         {activeTab === 1 && (
           <div className="flex flex-col gap-4 w-full animate-fadeIn my-auto">
             {/* 3 Clean Tactile Transaction Cards (Centered) */}
-            <section aria-label="Transaksi" className="flex flex-col gap-3.5">
-              {/* 1. IN — Barang Masuk */}
+            <section aria-label="Transactions" className="flex flex-col gap-3.5">
+              {/* 1. IN — Stock In */}
               <button
                 type="button"
                 onClick={() => navigate('/locators?mode=in')}
@@ -503,7 +521,7 @@ export function DashboardPage() {
                 </span>
               </button>
 
-              {/* 2. MOVE — Relokasi */}
+              {/* 2. MOVE — Relocation */}
               <button
                 type="button"
                 onClick={() => navigate('/locators?mode=move')}
@@ -522,7 +540,7 @@ export function DashboardPage() {
                 </span>
               </button>
 
-              {/* 3. OUT — Barang Keluar */}
+              {/* 3. OUT — Stock Out */}
               <button
                 type="button"
                 onClick={() => setActiveTab(2)}
@@ -564,13 +582,8 @@ export function DashboardPage() {
                 <span className="px-2.5 py-1 rounded-full bg-white border border-[#CBD5E1] font-mono text-[11px] text-[#1E3A8A]">
                   Locator: {scanSession.locator ?? '-'}
                 </span>
-                {scanSession.mode === 'K' && (
-                  <span className="px-2.5 py-1 rounded-full bg-[#FEE2E2] border border-[#DC2626]/40 font-mono text-[11px] text-[#991B1B]">
-                    RETURN (K)
-                  </span>
-                )}
                 {!scanSession.locator && (
-                  <span className="text-[11px] text-[#475569]">Scan locator dulu sebelum tiket</span>
+                  <span className="text-[11px] text-[#475569]">Scan a locator before scanning item tickets</span>
                 )}
               </div>
 
@@ -584,7 +597,7 @@ export function DashboardPage() {
                 ) : (
                   queue.map((item, idx) => (
                     <article
-                      key={item.uniqueId + idx}
+                      key={`${item.id}-${idx}`}
                       className={`${item.isExpired
                         ? 'bg-[#FEE2E2] border-[#DC2626]/40'
                         : 'bg-white border-[#CBD5E1]'
@@ -618,7 +631,7 @@ export function DashboardPage() {
                           className={`font-mono text-[11px] ${item.isExpired ? 'text-[#991B1B]' : 'text-[#475569]'
                             } mt-1.5 truncate`}
                         >
-                          {item.uniqueId}
+                          {item.partCode}
                         </p>
                       </div>
 
@@ -746,10 +759,10 @@ export function DashboardPage() {
         )}
       </main>
 
-      {/* ─── Fixed Bottom Actions untuk Tab 2 (Scan OUT) ─── */}
+      {/* Fixed Bottom Actions for Tab 2 (Scan OUT) */}
       {activeTab === 2 && (
         <div className="fixed bottom-14 inset-x-0 bg-white/95 backdrop-blur-sm border-t border-[#E2E8F0] px-4 py-2.5 z-30 flex flex-col gap-2">
-          {/* Tombol Kamera di Bawah (Sama seperti halaman IN / LocatorPage) */}
+          {/* Camera Button at Bottom (Same as IN / LocatorPage) */}
           <button
             type="button"
             onClick={isCameraActive ? stopCamera : startCamera}
@@ -759,7 +772,7 @@ export function DashboardPage() {
             <span>{isCameraActive ? 'Close Camera' : 'Scan QR Code'}</span>
           </button>
 
-          {/* Tombol Submit Batch jika ada item di antrean */}
+          {/* Batch Submit Button when items are queued */}
           {queue.length > 0 && (
             <button
               type="button"
@@ -781,7 +794,7 @@ export function DashboardPage() {
         className="fixed bottom-0 inset-x-0 bg-white border-t border-[#E2E8F0] z-30 px-2 py-1.5 shrink-0"
       >
         <div className="grid grid-cols-3 gap-1 max-w-lg mx-auto">
-          {/* Tab 1: Transaksi */}
+          {/* Tab 1: Transactions */}
           <button
             type="button"
             onClick={() => setActiveTab(1)}
@@ -817,7 +830,7 @@ export function DashboardPage() {
             <span className="text-[11px] font-semibold">Scan OUT</span>
           </button>
 
-          {/* Tab 3: Profil */}
+          {/* Tab 3: Profile */}
           <button
             type="button"
             onClick={() => setActiveTab(3)}

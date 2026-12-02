@@ -86,8 +86,14 @@ describe('isManualItem', () => {
     expect(isManualItem(item({ is_manual: true }))).toBe(true)
   })
 
-  it('detects a missing unique_id', () => {
-    expect(isManualItem(item({ unique_id: null }))).toBe(true)
+  it('does not treat scanned canonical items with null unique_id as manual', () => {
+    expect(isManualItem(item({ unique_id: null, is_manual: false }))).toBe(false)
+  })
+
+  it('detects legacy missing unique_id when is_manual flag is omitted', () => {
+    expect(
+      isManualItem({ item_name: 'JJN62-4B10', unique_id: null, md_date: null })
+    ).toBe(true)
   })
 
   it('still recognises legacy manual prefixes', () => {
@@ -170,7 +176,7 @@ describe('formatExportTime', () => {
 describe('mapExportRow', () => {
   const sampleDate = new Date(2026, 10, 16, 23, 16, 51).toISOString()
 
-  it('maps all 10 columns in Excel order with Expired status and keterangan', () => {
+  it('maps all 10 columns in Excel order with Expired status and Notes', () => {
     const mapped = mapExportRow(
       {
         item_name: 'HXH20-4B12 1102',
@@ -178,7 +184,7 @@ describe('mapExportRow', () => {
         unique_id: 'NER-001',
         locators: { code: 'B2-01' },
         created_at: sampleDate,
-        keterangan: 'MOVE dari A1-01 ke B2-01',
+        keterangan: 'Moved from A1-01 to B2-01',
         is_manual: false,
         md_date: '2026-11-02',
         user_nik: 'MG057',
@@ -193,11 +199,11 @@ describe('mapExportRow', () => {
       'Unique',
       'Locator',
       'Time',
-      'Keterangan',
+      'Notes',
       'MD',
       'Status',
       'NIK',
-      'Nama User',
+      'User Name',
     ])
     expect(mapped).toEqual({
       Part: 'HXH20-4B12 1102',
@@ -205,15 +211,15 @@ describe('mapExportRow', () => {
       Unique: 'NER-001',
       Locator: 'B2-01',
       Time: '11:16:51 PM | 16-Nov-26',
-      Keterangan: 'MOVE dari A1-01 ke B2-01',
+      Notes: 'Moved from A1-01 to B2-01',
       MD: '1102',
       Status: 'Expired',
       NIK: 'MG057',
-      'Nama User': 'Dani',
+      'User Name': 'Dani',
     })
   })
 
-  it('maps items without MD and manual items without MD as Safe', () => {
+  it('maps items without MD and manual items without MD as Active', () => {
     const emptyMd = mapExportRow(
       {
         item_name: 'JJN62-4B10',
@@ -230,12 +236,12 @@ describe('mapExportRow', () => {
       today
     )
     expect(emptyMd.MD).toBe('')
-    expect(emptyMd.Status).toBe('Safe')
-    expect(emptyMd.Keterangan).toBe('')
+    expect(emptyMd.Status).toBe('Active')
+    expect(emptyMd.Notes).toBe('')
 
     const manualNoMd = mapExportRow(
       {
-        item_name: 'Item Manual Tanpa MD',
+        item_name: 'Manual Item No MD',
         qty: 25,
         unique_id: null,
         locators: { code: 'A1-02' },
@@ -249,7 +255,7 @@ describe('mapExportRow', () => {
       today
     )
     expect(manualNoMd.MD).toBe('')
-    expect(manualNoMd.Status).toBe('Safe')
-    expect(manualNoMd.Keterangan).toBe('OUT')
+    expect(manualNoMd.Status).toBe('Active')
+    expect(manualNoMd.Notes).toBe('OUT')
   })
 })

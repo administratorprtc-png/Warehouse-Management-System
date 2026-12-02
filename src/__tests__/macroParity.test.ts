@@ -10,41 +10,56 @@ import {
 type DirectiveCase = [
   raw: string,
   kind: ScanDirective['kind'],
-  locator: string | undefined,
-  mode: ScanDirective['mode']
+  locator: string | undefined
 ]
 
 const directiveCases: DirectiveCase[] = [
-  ['#A-01-02', 'locator', 'A-01-02', ''],
-  ['A-01-02', 'locator', 'A-01-02', ''],
-  ['#OUT.', 'locator', 'OUT', ''],
-  ['N-OUT', 'locator', 'OUT', ''],
-  ['OUT PREPARE', 'locator', 'OUT PREPARE', ''],
-  ['OUT-PREPARE', 'locator', 'OUT PREPARE', ''],
-  ['OUT_PREPARE', 'locator', 'OUT PREPARE', ''],
-  ['out prepare', 'locator', 'OUT PREPARE', ''],
-  ['KURASAN-IN', 'command', 'RETURN', 'K'],
-  ['NA->OUT', 'locator', 'OUT', ''],
-  ['NA -> OUT', 'locator', 'OUT', ''],
+  ['#A-01-02', 'locator', 'A-01-02'],
+  ['A-01-02', 'locator', 'A-01-02'],
+  ['#OUT.', 'locator', 'OUT'],
+  ['N-OUT', 'locator', 'OUT'],
+  ['OUT PREPARE', 'locator', 'OUT PREPARE'],
+  ['OUT-PREPARE', 'locator', 'OUT PREPARE'],
+  ['OUT_PREPARE', 'locator', 'OUT PREPARE'],
+  ['out prepare', 'locator', 'OUT PREPARE'],
+  ['NA->OUT', 'locator', 'OUT'],
+  ['NA -> OUT', 'locator', 'OUT'],
 ]
 
-describe('parseDirective macro parity', () => {
-  it.each(directiveCases)('classifies %s', (raw, kind, locator, mode) => {
+describe('parseDirective locator and item classification', () => {
+  it.each(directiveCases)('classifies %s', (raw, kind, locator) => {
     const directive = parseDirective(raw)
     expect(directive.kind).toBe(kind)
     expect(directive.locator).toBe(locator)
-    expect(directive.mode).toBe(mode)
     expect(directive.raw).toBe(raw)
   })
 
-  it('keeps a dotted Unique ticket as an item directive', () => {
+  it('rejects KURASAN-IN and RETURN commands by leaving item undefined', () => {
+    for (const cmd of ['KURASAN-IN', 'RETURN']) {
+      const directive = parseDirective(cmd)
+      expect(directive.kind).toBe('item')
+      expect(directive.item).toBeUndefined()
+    }
+  })
+
+  it('keeps a canonical PART.QTY ticket as an item directive', () => {
+    const directive = parseDirective('BCP36-9991.100')
+    expect(directive.kind).toBe('item')
+    expect(directive.item).toMatchObject({
+      item_name: 'BCP36-9991',
+      qty: 100,
+      parse_version: 'canonical',
+    })
+  })
+
+  it('keeps a legacy dotted ticket as an item directive', () => {
     const directive = parseDirective('BCP36-9991.100.180417.0001')
     expect(directive.kind).toBe('item')
     expect(directive.item).toMatchObject({
       item_name: 'BCP36-9991',
       qty: 100,
       unique_id: '180417.0001',
-      parse_version: 'macro',
+      parse_version: 'legacy',
     })
   })
 
@@ -55,26 +70,26 @@ describe('parseDirective macro parity', () => {
   })
 })
 
-describe('macro ticket parsing', () => {
-  const raw = 'BCP36-9991.100.180417.0001'
+describe('canonical and legacy ticket parsing', () => {
+  const rawLegacy = 'BCP36-9991.100.180417.0001'
 
-  it('uses Part.qty.Unique with a dotted Unique', () => {
-    const result = parseScan(raw)
+  it('uses Part.qty.Unique with a dotted Unique as legacy', () => {
+    const result = parseScan(rawLegacy)
     expect(result.ok).toBe(true)
     if (!result.ok) return
     expect(result.value).toEqual({
       item_name: 'BCP36-9991',
       qty: 100,
       unique_id: '180417.0001',
-      parse_version: 'macro',
+      parse_version: 'legacy',
     })
   })
 
-  it('round-trips the payload through formatScan', () => {
-    const result = parseScan(raw)
+  it('formats scanned payload as canonical PART.QTY', () => {
+    const result = parseScan(rawLegacy)
     expect(result.ok).toBe(true)
     if (!result.ok) return
-    expect(formatScan(result.value)).toBe(raw)
+    expect(formatScan(result.value)).toBe('BCP36-9991.100')
   })
 })
 

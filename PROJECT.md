@@ -312,7 +312,7 @@ npm run build     # Production build to dist/
 npm run preview   # Preview built app locally
 ```
 
-> Jalankan `supabase/migrations/000_main_query_supabase.sql` sekali pada project Supabase yang masih kosong, lalu `012_print_labels.sql`. Untuk PostgreSQL biasa gunakan `000_main_query.sql` lalu `012_print_labels_plain.sql`. `dataDummy.sql` hanya untuk demo.
+> Jalankan `supabase/migrations/000_main_query_supabase.sql` sekali pada project Supabase yang masih kosong, lalu `012_print_labels.sql`, lalu `013_monitoring_manage_locator.sql`. Untuk PostgreSQL biasa gunakan `000_main_query.sql`, `012_print_labels_plain.sql`, lalu `013_monitoring_manage_locator_plain.sql`. `dataDummy.sql` hanya untuk demo.
 
 ### Deploy to Vercel
 1. Push code to GitHub repository.

@@ -10,14 +10,16 @@ export interface ThermalPrintItem {
 
 export interface ThermalPrintJob {
   locatorCode: string
+  headerLabel: string
+  labelSize?: '58x40' | '80x80'
   items: ThermalPrintItem[]
   qrUrls: string[]
 }
 
 /**
- * Struk label thermal yang di-portal langsung ke <body>.
- * Harus anak langsung body supaya aturan `#root { display: none }` saat print
- * tidak ikut menyembunyikannya (lihat index.css).
+ * Thermal label receipt portaled directly into <body>.
+ * It must be a direct child of body so the `#root { display: none }` rule during
+ * printing does not hide it as well (see index.css).
  */
 export function ThermalPrintRoot({ job }: { job: ThermalPrintJob | null }) {
   if (typeof document === 'undefined' || !job) return null
@@ -49,7 +51,7 @@ export function ThermalPrintRoot({ job }: { job: ThermalPrintJob | null }) {
               fontWeight: 'bold',
             }}
           >
-            <span>LOCATOR</span>
+            <span>{job.headerLabel}</span>
             <span>{job.locatorCode}</span>
           </div>
 

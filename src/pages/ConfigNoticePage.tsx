@@ -38,8 +38,8 @@ export function ConfigNoticePage() {
         </div>
 
         <p className="mt-2 w-full text-left text-[11px] text-ink-muted">
-          VITE_AUTH_EMAIL_DOMAIN hanya dipakai untuk membuat email internal{' '}
-          <code className="font-mono font-bold text-ink">&lt;NIK&gt;@domain</code>. User tetap daftar dan masuk pakai name, NIK, serta password.
+          VITE_AUTH_EMAIL_DOMAIN is only used to create internal email addresses{' '}
+          <code className="font-mono font-bold text-ink">&lt;NIK&gt;@domain</code>. Users still sign up and sign in with their name, NIK, and password.
         </p>
 
         {/* Step by step guide */}
@@ -47,7 +47,7 @@ export function ConfigNoticePage() {
           <p className="font-semibold text-ink">Quick Steps:</p>
           <ol className="list-decimal list-inside space-y-1 text-[11px]">
             <li>Open your project dashboard at <strong>supabase.com</strong>.</li>
-            <li>Run <strong>000_main_query_supabase.sql</strong> (atau <strong>000_main_query.sql</strong> untuk PostgreSQL biasa) pada database kosong.</li>
+            <li>Run <strong>000_main_query_supabase.sql</strong> (or <strong>000_main_query.sql</strong> for regular PostgreSQL) on an empty database.</li>
             <li>Copy your Project URL and anon public key from <strong>Project Settings → API</strong>.</li>
             <li>Provision accounts with <strong>scripts/create-users.mjs</strong> from <strong>users.json</strong>.</li>
             <li>Accounts from <strong>create-users.mjs</strong> are auto-approved; self-signups wait for admin approval.</li>

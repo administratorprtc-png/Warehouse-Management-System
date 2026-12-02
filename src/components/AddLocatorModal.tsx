@@ -131,7 +131,7 @@ export function AddLocatorModal({ isOpen, onClose, onSuccess }: Props) {
       const created = await createLocator(trimmedCode)
       if (onSuccess) onSuccess(created)
       onClose()
-      navigate(`/lokator/${created.id}`)
+      navigate(`/locators/${created.id}`)
     } catch (err: any) { // eslint-disable-line @typescript-eslint/no-explicit-any
       if (err?.code === '23505') {
         const found = await getLocatorByCode(trimmedCode)
@@ -190,7 +190,7 @@ export function AddLocatorModal({ isOpen, onClose, onSuccess }: Props) {
               type="button"
               onClick={() => {
                 onClose()
-                navigate(`/lokator/${existingLocator.id}`)
+                navigate(`/locators/${existingLocator.id}`)
               }}
               className="mt-1 flex items-center justify-center gap-2 rounded-xl bg-[#1E3A8A] px-4 py-2.5 text-xs font-semibold text-white active:scale-95 shadow-sm"
             >

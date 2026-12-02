@@ -77,7 +77,7 @@ export function LoginPage() {
       setFailedCount(nextFailed)
 
       const message = err instanceof Error ? err.message : 'Sign in failed'
-      const isRateLimit = /rate limit|429|terlalu banyak/i.test(message)
+      const isRateLimit = /rate limit|429|too many/i.test(message)
 
       if (isRateLimit || nextFailed >= MAX_FAILED_ATTEMPTS) {
         startLockout(isRateLimit ? RATE_LIMIT_COOLDOWN_SECONDS : LOCKOUT_SECONDS)
@@ -99,7 +99,7 @@ export function LoginPage() {
 
         {lockoutRemaining > 0 && (
           <div className="mt-4 w-full rounded-xl bg-[#FEE2E2] p-3 text-xs font-semibold text-[#DC2626] text-center">
-            Tunggu {lockoutRemaining}s sebelum mencoba lagi.
+            Wait {lockoutRemaining}s before trying again.
           </div>
         )}
 
@@ -179,7 +179,7 @@ export function LoginPage() {
 
         <div className="mt-6 text-xs text-[#64748B]">
           Not registered yet?{' '}
-          <Link to="/daftar" className="font-semibold text-[#1E3A8A] hover:underline">
+          <Link to="/signup" className="font-semibold text-[#1E3A8A] hover:underline">
             Sign Up
           </Link>
         </div>

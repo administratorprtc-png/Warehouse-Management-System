@@ -24,7 +24,7 @@ export function ProtectedRoute({ children, requireAdmin = false, staffOnly = fal
   }
 
   if (!session) {
-    return <Navigate to="/masuk" state={{ from: location }} replace />
+    return <Navigate to="/login" state={{ from: location }} replace />
   }
 
   if (!user) {

@@ -87,6 +87,15 @@
     page-break-after: auto;
   }
 
+  #print-root[data-print-size="80x80"],
+  #print-root[data-print-size="80x80"] .thermal-label {
+    width: 80mm !important;
+  }
+
+  #print-root[data-print-size="80x80"] .thermal-label {
+    height: 80mm !important;
+  }
+
   .thermal-label * {
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;

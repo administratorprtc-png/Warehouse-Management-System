@@ -60,8 +60,8 @@ begin
   end loop;
 
   for i in 1..array_length(v_parts, 1) loop
-    insert into public.parts_master (part, description, include)
-    values (v_parts[i], v_descriptions[i], true);
+    insert into public.parts_master (part, description, qty, include)
+    values (v_parts[i], v_descriptions[i], 500, true);
   end loop;
 
   for i in 1..120 loop

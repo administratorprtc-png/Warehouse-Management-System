@@ -10,7 +10,7 @@ A mobile-first web app for warehouse teams to scan and track item locations. Eac
 4. [Create User Accounts](#create-user-accounts)
 5. [Login & Roles](#login--roles)
 6. [Running the App](#running-the-app)
-7. [Thermal Print Agent](#thermal-print-agent)
+7. [Thermal Printing](#thermal-printing)
 8. [Deploy to Vercel](#deploy-to-vercel)
 
 ---
@@ -34,8 +34,8 @@ npm run dev
 | `VITE_SUPABASE_URL` | Your Supabase project URL |
 | `VITE_SUPABASE_ANON_KEY` | Supabase anon/public key (safe in frontend) |
 | `VITE_AUTH_EMAIL_DOMAIN` | Domain untuk email internal `<NIK>@domain` yang dibuat otomatis Supabase Auth; tidak diminta ke user, e.g. `warehouse.local` |
-| `VITE_PRINT_AGENT_URL` | URL local print agent untuk label thermal, default `http://127.0.0.1:7482` |
-| `VITE_PRINT_AGENT_TOKEN` | Token opsional yang dikirim ke print agent lewat header `x-agent-token` |
+| `VITE_PRINT_AGENT_URL` | Legacy — jalur agent lokal, sekarang tidak dipakai tombol cetak utama |
+| `VITE_PRINT_AGENT_TOKEN` | Legacy — token opsional agent lokal |
 | `VITE_LABEL_STATION_CODE` | Override opsional kode station 6 karakter untuk Unique; kalau kosong dibuat random sekali dan disimpan di browser |
 
 ### `.env.admin` (local only, never shipped)
@@ -65,7 +65,7 @@ update public.profiles set role = 'admin', approved = true where nik = 'MG057';
 ## Supabase Manual Steps
 
 1. Create a Supabase project at [supabase.com](https://supabase.com).
-2. In **SQL Editor**, run `supabase/migrations/000_main_query_supabase.sql` once on the empty project (covers 001–011), then run `supabase/migrations/012_print_labels.sql` for the label-print columns and RPCs. For plain PostgreSQL use `000_main_query.sql` followed by `012_print_labels_plain.sql`. `dataDummy.sql` is optional demo data only.
+2. In **SQL Editor**, run `supabase/migrations/000_main_query_supabase.sql` once on the empty project (covers 001–011), then run `supabase/migrations/012_print_labels.sql` for the label-print columns and RPCs, followed by `supabase/migrations/013_monitoring_manage_locator.sql` for locator capacity and monitoring RPCs. For plain PostgreSQL use `000_main_query.sql`, `012_print_labels_plain.sql`, then `013_monitoring_manage_locator_plain.sql`. `dataDummy.sql` is optional demo data only.
 3. **Authentication → Providers → Email**: turn **Enable Email Signup** ON so `/daftar` can create accounts.
 4. **Authentication → Settings**: turn **Confirm email** OFF so new users are signed in immediately.
 5. Copy Project URL and anon public key into `.env` (**Project Settings → API**).
@@ -119,26 +119,27 @@ npm run preview   # preview production build locally
 npm test          # run unit tests
 ```
 
-## Thermal Print Agent
+## Thermal Printing
 
-Label thermal dicetak lewat agent lokal di PC yang sama dengan printer USB. Pastikan migration `012_print_labels.sql` sudah dijalankan dan `/admin/buat-label` terbuka di PC tersebut.
+Tidak ada "koneksi ke printer" dari kode web. Jalur yang dipakai: `window.print()` → dialog print browser → driver printer yang terpasang di **PC yang membuka web**. Karena itu agent lokal `127.0.0.1:7482` **tidak diperlukan** dan tidak bisa dipakai dari Vercel/perangkat lain.
 
-Cara paling mudah: **double-click** `tools\thermal-print-agent\start-print-agent.cmd`. Agent ini hanya memakai **Windows PowerShell 5.1** yang sudah bawaan Windows — tidak butuh Node, npm, `npm install`, atau hak administrator. Biarkan jendela terminalnya terbuka selama pakai fitur cetak; kalau ditutup, badge di UI kembali menjadi **Agent tidak aktif**.
+Tombol cetak tersedia di dua tempat:
 
-Untuk mengubah printer/node/origin, buka PowerShell di folder `tools\thermal-print-agent` lalu jalankan:
+- `/lokator/:id/qr` (halaman QR): ikon printer di header, mencetak semua item yang punya Unique ID.
+- `/admin/buat-label`: **Cetak Label** setelah menambah part ke daftar. Label tetap disimpan ke Supabase (best-effort); gagal simpan tidak membatalkan cetak.
 
-```powershell
-$env:PRINT_AGENT_PORT = "7482"
-$env:PRINT_AGENT_PRINTER = "<nama printer yang muncul di /printers>"
-$env:PRINT_AGENT_ALLOWED_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173"
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\print-agent.ps1
-```
+Diagnosa berurutan (hentikan di langkah pertama yang gagal):
 
-Cek `http://127.0.0.1:7482/health` dan `http://127.0.0.1:7482/printers`. Dropdown printer di header halaman **Buat Label Thermal** diisi otomatis dari `/printers` dan pilihannya tersimpan di browser. Kalau dropdown masih **Tidak ada printer**, berarti driver printer belum terpasang/terdaftar di Windows, bukan sekadar kabel tersambung.
+1. Buka `http://localhost:5173/print-test` lalu klik **Test Print**. Halaman ini memakai data dummy, tanpa Supabase/agent. Dialog print harus muncul.
+2. Di dialog, tekan **Ctrl+P** dulu: preview harus menampilkan struk + QR, bukan UI aplikasi. Preview kosong = masalah CSS/DOM; struk ada tapi QR kosong = masalah timing render.
+3. Preview benar tapi kertas tidak keluar/terpotong = pengaturan driver/OS, bukan kode:
+   - pilih printer **Epson thermal** (bukan *Save as PDF*),
+   - kertas **Roll 58×40 mm**,
+   - Margins **None**, Scale **Default/100%**, Headers and footers **off**,
+   - jangan pakai *Fit to page* agar QR tidak buram.
+4. Web di Vercel tetap memakai driver PC yang membukanya; printer harus terpasang di PC itu.
 
-Alur di UI: pilih printer di header, pilih part dari `parts_master`, isi qty/copies, kode station 6 karakter (random sekali saat pertama dibuka, bisa diganti), lalu **Tambah ke Daftar**. **Cetak Label** menyimpan satu label per copy dengan Unique format Excel, mengirim PNG ke agent, lalu menandai status `sent`/`failed`. Mode RE membuat Unique baru, menyimpan Unique induk di `labels.recreated_from`, dan menulis `log_entry` RE; tidak menulis `trx_current` RE otomatis. **Cetak via Browser** hanya fallback preview/kalibrasi.
-
-Untuk mengunci agent, isi `PRINT_AGENT_TOKEN` di server dan `VITE_PRINT_AGENT_TOKEN` di frontend dengan nilai yang sama. Ukuran awal label 58×40 mm; kalibrasi dari hasil cetak nyata bila perlu.
+Ukuran label awal 58×40 mm (menyesuaikan layout existing). Tabel/RPC audit `012_print_labels.sql` tetap disarankan agar riwayat label tersimpan.
 
 ## Deploy to Vercel
 
@@ -146,7 +147,7 @@ Untuk mengunci agent, isi `PRINT_AGENT_TOKEN` di server dan `VITE_PRINT_AGENT_TO
 2. Import the project in Vercel.
 3. Set `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, and `VITE_AUTH_EMAIL_DOMAIN` in Vercel project settings. The domain is only used to build Supabase Auth's internal email from NIK; users still sign up/sign in with name, NIK, and password. Roles/approvals live in Supabase, so no redeploy is needed to approve a user. If the browser is opened from a different origin than `http://localhost:5173`, add that origin to the agent's `ALLOWED_ORIGINS` and set `VITE_PRINT_AGENT_URL` accordingly.
 4. Framework preset: **Vite**. Build command: `npm run build`. Output: `dist`.
-5. Deploy. The app is static; only thermal printing needs the local agent described above running on the printer PC.
+5. Deploy. The app is static; thermal printing uses the browser print dialog and the printer driver installed on the PC that opens the web.
 
 ## Access-control verification checklist
 

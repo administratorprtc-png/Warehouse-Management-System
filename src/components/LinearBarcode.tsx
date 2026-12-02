@@ -42,7 +42,7 @@ export function LinearBarcode({
     <svg
       ref={svgRef}
       role="img"
-      aria-label={`Barcode lokator ${value}`}
+      aria-label={`Locator barcode ${value}`}
       className={className}
       style={{
         background: '#FFFFFF',

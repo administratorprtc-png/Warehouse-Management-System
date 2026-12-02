@@ -45,21 +45,19 @@ declare
   v_mode text;
   v_unique_code text;
   v_payload text;
-  v_source_unique text;
-  v_parent_id uuid;
   v_label public.labels;
 begin
   if not public.is_approved() then
-    raise exception 'Akses ditolak: akun belum disetujui';
+    raise exception 'Access denied: account not approved';
   end if;
 
   if p_items is null or jsonb_typeof(p_items) <> 'array' then
-    raise exception 'Daftar label tidak valid';
+    raise exception 'Invalid label list';
   end if;
 
   v_station_code := upper(regexp_replace(coalesce(p_station_code, ''), '[^A-Za-z0-9]', '', 'g'));
   if v_station_code = '' then
-    raise exception 'Kode station wajib diisi';
+    raise exception 'Station code is required';
   end if;
   v_station_code := right(lpad(v_station_code, 6, '0'), 6);
 
@@ -67,36 +65,27 @@ begin
   loop
     v_part := upper(trim(coalesce(v_item->>'part', '')));
     v_qty := (v_item->>'qty')::integer;
-    v_unique_code := trim(coalesce(v_item->>'unique_code', ''));
-    v_payload := trim(coalesce(v_item->>'payload', ''));
+    v_unique_code := upper(trim(coalesce(v_item->>'unique_code', '')));
+    v_payload := upper(trim(coalesce(v_item->>'payload', '')));
     v_mode := case when upper(coalesce(v_item->>'mode', 'Normal')) = 'RE' then 'RE' else 'Normal' end;
-    v_source_unique := nullif(trim(coalesce(v_item->>'source_unique', '')), '');
 
+    if v_part = '' then
+      raise exception 'Part is required';
+    end if;
     if not exists (select 1 from public.parts_master pm where pm.part = v_part) then
-      raise exception 'Part % tidak ada di parts_master', v_part;
+      raise exception 'Part % does not exist in parts_master', v_part;
     end if;
     if v_qty is null or v_qty <= 0 then
-      raise exception 'Qty label harus lebih dari nol';
+      raise exception 'Label quantity must be greater than zero';
     end if;
-    if v_unique_code = '' or v_unique_code like '% %' or v_unique_code like '%.%' then
-      raise exception 'Unique label tidak valid: %', v_unique_code;
+    if v_unique_code = '' or v_unique_code ~ '\.' or v_unique_code ~ '[[:space:]]' then
+      raise exception 'Label unique code is invalid: %', v_unique_code;
+    end if;
+    if v_unique_code = v_part then
+      raise exception 'Label unique code must be unique per label, not the part number';
     end if;
     if v_payload <> v_part || '.' || v_qty::text || '.' || v_unique_code then
-      raise exception 'Payload label tidak sesuai PART.QTY.UNIQUE';
-    end if;
-
-    v_parent_id := null;
-    if v_mode = 'RE' then
-      if v_source_unique is null then
-        raise exception 'Mode RE memerlukan Unique induk';
-      end if;
-      select id into v_parent_id
-      from public.labels
-      where unique_code = v_source_unique
-      limit 1;
-      if v_parent_id is null then
-        raise exception 'Label induk dengan Unique % tidak ditemukan', v_source_unique;
-      end if;
+      raise exception 'Invalid label payload: expected PART.QTY.UNIQUE';
     end if;
 
     insert into public.labels (
@@ -104,15 +93,13 @@ begin
       payload, mode, station_code, batch_id, print_status, month_label, from_loc, to_loc
     )
     values (
-      v_unique_code, v_part, v_qty, null, 'thermal', v_parent_id, public.current_user_id(),
+      v_unique_code, v_part, v_qty, null, 'thermal', null, public.current_user_id(),
       v_payload, v_mode, v_station_code, v_batch_id, 'created',
       nullif(trim(coalesce(v_item->>'month_label', '')), ''),
       nullif(trim(coalesce(v_item->>'from_loc', '')), ''),
       nullif(trim(coalesce(v_item->>'to_loc', '')), '')
     )
     returning * into v_label;
-
-    return next v_label;
 
     if v_mode = 'RE' then
       insert into public.log_entry (event_type, week_ending, payload, occurred_at, created_by)
@@ -123,7 +110,6 @@ begin
           'part', v_part,
           'qty', v_qty,
           'unique_code', v_unique_code,
-          'source_unique_code', v_source_unique,
           'station_code', v_station_code,
           'batch_id', v_batch_id
         ),
@@ -131,6 +117,8 @@ begin
         public.current_user_id()
       );
     end if;
+
+    return next v_label;
   end loop;
 end;
 $$;

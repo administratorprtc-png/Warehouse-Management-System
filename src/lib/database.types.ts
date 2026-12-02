@@ -46,6 +46,7 @@ export interface Database {
           created_at: string
           updated_at: string
           deleted_at: string | null
+          max_capacity: number
         }
         Insert: {
           id?: string
@@ -54,6 +55,7 @@ export interface Database {
           created_at?: string
           updated_at?: string
           deleted_at?: string | null
+          max_capacity?: number
         }
         Update: {
           id?: string
@@ -62,6 +64,7 @@ export interface Database {
           created_at?: string
           updated_at?: string
           deleted_at?: string | null
+          max_capacity?: number
         }
       }
       items: {
@@ -304,7 +307,7 @@ export interface Database {
           qty: number
           unique_code: string
           mode: string | null
-          parse_version: 'macro' | 'legacy'
+          parse_version: 'canonical' | 'legacy'
           label_id: string | null
           status: 'pending' | 'committed' | 'failed'
           error: string | null
@@ -321,7 +324,7 @@ export interface Database {
           qty: number
           unique_code: string
           mode?: string | null
-          parse_version?: 'macro' | 'legacy'
+          parse_version?: 'canonical' | 'legacy'
           label_id?: string | null
           status?: 'pending' | 'committed' | 'failed'
           error?: string | null
@@ -338,7 +341,7 @@ export interface Database {
           qty?: number
           unique_code?: string
           mode?: string | null
-          parse_version?: 'macro' | 'legacy'
+          parse_version?: 'canonical' | 'legacy'
           label_id?: string | null
           status?: 'pending' | 'committed' | 'failed'
           error?: string | null
@@ -682,6 +685,9 @@ export interface Database {
           last_updated: string
           expired_count: number
           manual_count: number
+          max_capacity: number
+          used_capacity: number
+          available_capacity: number
         }>
       }
       dispatch_item: {
@@ -708,10 +714,32 @@ export interface Database {
           p_locator_id: string
           p_item_name: string
           p_qty: number
-          p_unique_id: string
           p_md_date?: string | null
         }
         Returns: Database['public']['Tables']['items']['Row']
+      }
+      create_manual_item: {
+        Args: {
+          p_locator_id: string
+          p_item_name: string
+          p_qty: number
+          p_md_date?: string | null
+        }
+        Returns: Database['public']['Tables']['items']['Row']
+      }
+      set_locator_capacity: {
+        Args: { p_locator_id: string; p_max_capacity: number }
+        Returns: undefined
+      }
+      get_monitoring_events: {
+        Args: { p_from: string; p_to: string }
+        Returns: Array<{
+          operational_date: string
+          shift: number
+          event_type: 'IN' | 'MOVE' | 'OUT' | 'RE' | 'THROW'
+          total_qty: number
+          total_events: number
+        }>
       }
       current_week_ending: {
         Args: Record<PropertyKey, never>
@@ -734,10 +762,6 @@ export interface Database {
       submit_scan: {
         Args: { p_pending_id: string }
         Returns: string | null
-      }
-      return_by_unique: {
-        Args: { p_unique_code: string }
-        Returns: undefined
       }
       throw_lot: {
         Args: { p_part: string; p_total_qty: number; p_unique_code: string | null }

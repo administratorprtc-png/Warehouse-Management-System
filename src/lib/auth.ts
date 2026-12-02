@@ -32,13 +32,13 @@ export function describeAuthError(error: unknown): string {
     code === 'over_request_rate_limit' ||
     lower.includes('rate limit')
   ) {
-    return 'Terlalu banyak percobaan masuk/email. Tunggu beberapa menit, lalu coba lagi. Jika terus muncul, matikan Confirm email di Supabase atau pasang SMTP.'
+    return 'Too many sign-in or email attempts. Wait a few minutes, then try again. If this keeps happening, disable Confirm email in Supabase or set up SMTP.'
   }
   if (lower.includes('email not confirmed')) {
-    return 'Akun belum dikonfirmasi. Hubungi admin atau pastikan Confirm email dimatikan di Supabase.'
+    return 'Account not confirmed. Contact an administrator or make sure Confirm email is disabled in Supabase.'
   }
   if (lower.includes('invalid login credentials')) {
-    return 'Name, NIK, atau password salah.'
+    return 'Invalid name, NIK, or password.'
   }
-  return message || 'Autentikasi gagal.'
+  return message || 'Authentication failed.'
 }

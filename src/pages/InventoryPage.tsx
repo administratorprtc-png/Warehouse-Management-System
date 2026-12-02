@@ -11,7 +11,7 @@ import {
   type ExportRow,
   type InventoryListingRow,
 } from '../lib/api'
-import { exportToExcel } from '../lib/exportExcel'
+import { exportRowsToExcel } from '../lib/exportExcel'
 
 type ColumnKey = 'locator' | 'part' | 'description' | 'qty'
 
@@ -58,7 +58,7 @@ export function InventoryPage() {
       setRows(data)
       setSelectedIds(new Set())
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal memuat inventory')
+      setError(err instanceof Error ? err.message : 'Failed to load inventory')
     } finally {
       setIsLoading(false)
     }
@@ -87,7 +87,7 @@ export function InventoryPage() {
     const activeEntries = TABLE_COLUMNS.map((column) => ({
       column,
       allowed: filters[column],
-    })).filter((entry) => entry.allowed && entry.allowed.length > 0)
+    })).filter((entry) => entry.allowed !== undefined)
 
     return rows.filter((row) => {
       if (
@@ -179,19 +179,25 @@ export function InventoryPage() {
     setPopover(null)
   }
 
-  const clearColumnFilter = () => {
-    if (!popover) return
-    setFilters((prev) => {
-      const next = { ...prev }
-      delete next[popover.column]
-      return next
+  const toggleSelectAllPopover = () => {
+    setPopover((prev) => {
+      if (!prev) return prev
+      const query = prev.search.trim().toLowerCase()
+      const visible = valuesForColumn(prev.column).filter((value) =>
+        value.toLowerCase().includes(query)
+      )
+      const allVisibleSelected =
+        visible.length > 0 && visible.every((value) => prev.selected.includes(value))
+      const selected = allVisibleSelected
+        ? prev.selected.filter((value) => !visible.includes(value))
+        : Array.from(new Set([...prev.selected, ...visible]))
+      return { ...prev, selected }
     })
-    setPopover(null)
   }
 
   const handleExport = async () => {
     if (filteredRows.length === 0) {
-      setToast({ kind: 'error', text: 'Tidak ada data untuk diekspor.' })
+      setToast({ kind: 'error', text: 'No data available to export.' })
       return
     }
     const data: ExportRow[] = filteredRows.map((row) => ({
@@ -200,24 +206,21 @@ export function InventoryPage() {
       Unique: row.unique_code,
       Locator: row.locator,
       Time: row.time,
-      Keterangan: row.keterangan || (row.is_manual ? 'Input Manual' : 'Scan Handheld'),
+      Notes: row.keterangan || (row.is_manual ? 'Manual Input' : 'Handheld Scan'),
       MD: row.md,
-      Status: 'Safe',
+      Status: 'Active',
       NIK: '',
-      'Nama User': '',
+      'User Name': '',
     }))
     const now = new Date()
     const dateStr = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`
     try {
-      await (exportToExcel as unknown as (payload: ExportRow[], filename: string) => void | Promise<void>)(
-        data,
-        `inventory_${dateStr}.xlsx`
-      )
-      setToast({ kind: 'success', text: `inventory_${dateStr}.xlsx siap diunduh.` })
+      exportRowsToExcel(data, `inventory_${dateStr}.xlsx`)
+      setToast({ kind: 'success', text: `inventory_${dateStr}.xlsx is ready to download.` })
     } catch (err) {
       setToast({
         kind: 'error',
-        text: err instanceof Error ? err.message : 'Gagal mengekspor data.',
+        text: err instanceof Error ? err.message : 'Failed to export data.',
       })
     }
   }
@@ -232,11 +235,11 @@ export function InventoryPage() {
       setSelectedIds(new Set())
       setIsThrowModalOpen(false)
       await loadData()
-      setToast({ kind: 'success', text: `THROW berhasil untuk ${count} item.` })
+      setToast({ kind: 'success', text: `THROW completed for ${count} item(s).` })
     } catch (err) {
       setToast({
         kind: 'error',
-        text: err instanceof Error ? err.message : 'Gagal memproses THROW.',
+        text: err instanceof Error ? err.message : 'Failed to process THROW.',
       })
     } finally {
       setIsSubmitting(false)
@@ -248,6 +251,10 @@ export function InventoryPage() {
         value.toLowerCase().includes(popover.search.trim().toLowerCase())
       )
     : []
+  const allPopoverValuesSelected =
+    popover !== null &&
+    popoverValues.length > 0 &&
+    popoverValues.every((value) => popover.selected.includes(value))
 
   return (
     <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900">
@@ -268,7 +275,7 @@ export function InventoryPage() {
               type="search"
               value={globalSearch}
               onChange={(event) => setGlobalSearch(event.target.value)}
-              placeholder="Cari..."
+              placeholder="Search..."
               className="h-12 w-full rounded-md border border-slate-300 bg-slate-50 pl-9 pr-3 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
             />
           </div>
@@ -308,7 +315,7 @@ export function InventoryPage() {
             className="flex h-12 shrink-0 items-center gap-2 rounded-md bg-[#1E3A8A] px-4 text-sm font-semibold text-white hover:bg-blue-700"
           >
             <span className="material-symbols-outlined text-lg">table_view</span>
-            <span>Unduh Excel (.xlsx)</span>
+            <span>Download Excel (.xlsx)</span>
           </button>
         </div>
       </header>
@@ -331,7 +338,7 @@ export function InventoryPage() {
             <button
               type="button"
               onClick={() => setToast(null)}
-              aria-label="Tutup notifikasi"
+              aria-label="Close notification"
               className="text-lg leading-none"
             >
               <span className="material-symbols-outlined text-base">close</span>
@@ -350,14 +357,14 @@ export function InventoryPage() {
               onClick={() => void loadData()}
               className="rounded-md bg-red-600 px-3 py-1.5 text-white hover:bg-red-700"
             >
-              Coba lagi
+              Retry
             </button>
           </div>
         )}
 
         <div className="flex flex-wrap items-center justify-between gap-4 rounded-md border border-slate-300 bg-white p-3">
           <span className="text-xs text-slate-500">
-            OUT dan THROW tidak ditampilkan atau dihitung di Inventory.
+            OUT and THROW are not shown or counted in Inventory.
           </span>
           <div className="flex shrink-0 items-center gap-6 rounded-md border border-blue-200 bg-blue-50/60 px-4 py-2">
             <div>
@@ -386,7 +393,7 @@ export function InventoryPage() {
                       type="checkbox"
                       checked={allFilteredSelected}
                       onChange={(event) => toggleSelectAll(event.target.checked)}
-                      aria-label="Pilih semua"
+                      aria-label="Select all"
                       className="h-3.5 w-3.5 rounded border-slate-300 text-[#1E3A8A]"
                     />
                   </th>
@@ -479,7 +486,7 @@ export function InventoryPage() {
                           type="checkbox"
                           checked={selectedIds.has(row.id)}
                           onChange={(event) => toggleRow(row.id, event.target.checked)}
-                          aria-label={`Pilih ${row.part}`}
+                          aria-label={`Select ${row.part}`}
                           className="h-3.5 w-3.5 rounded border-slate-300 text-[#1E3A8A]"
                         />
                       </td>
@@ -504,7 +511,7 @@ export function InventoryPage() {
 
           <div className="mt-auto flex items-center justify-between border-t border-slate-200 bg-slate-50 px-4 py-2">
             <span className="text-xs text-slate-600 tabular-nums">
-              Menampilkan {filteredRows.length} / {rows.length} baris
+              Showing {filteredRows.length} / {rows.length} rows
             </span>
             <span className="font-mono text-[11px] font-semibold text-[#1E3A8A] tabular-nums">
               Total Qty: {formatNumber(totalQty)} pcs
@@ -517,7 +524,7 @@ export function InventoryPage() {
         <>
           <button
             type="button"
-            aria-label="Tutup filter kolom"
+            aria-label="Close column filter"
             onClick={() => setPopover(null)}
             className="fixed inset-0 z-40 cursor-default"
           />
@@ -532,7 +539,7 @@ export function InventoryPage() {
               <button
                 type="button"
                 onClick={() => setPopover(null)}
-                aria-label="Tutup filter"
+                aria-label="Close filter"
                 className="text-slate-500 hover:text-slate-900"
               >
                 <span className="material-symbols-outlined text-base">close</span>
@@ -549,14 +556,14 @@ export function InventoryPage() {
                 onChange={(event) =>
                   setPopover((prev) => prev && { ...prev, search: event.target.value })
                 }
-                placeholder="Cari nilai..."
+                placeholder="Search values..."
                 className="w-full rounded border border-slate-300 bg-slate-50 py-1.5 pl-8 pr-2.5 text-xs focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
               />
             </div>
 
             <div className="flex max-h-44 flex-col gap-1 overflow-y-auto rounded border border-slate-200 bg-slate-50/50 p-1.5">
               {popoverValues.length === 0 ? (
-                <p className="p-2 text-center text-xs text-slate-500">Tidak ada nilai</p>
+                <p className="p-2 text-center text-xs text-slate-500">No values</p>
               ) : (
                 popoverValues.map((value) => (
                   <label
@@ -578,17 +585,17 @@ export function InventoryPage() {
             <div className="flex items-center justify-between gap-2 border-t border-slate-200 pt-1.5">
               <button
                 type="button"
-                onClick={clearColumnFilter}
+                onClick={toggleSelectAllPopover}
                 className="rounded border border-slate-300 px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-50"
               >
-                Hapus Filter
+                {allPopoverValuesSelected ? 'Unselect All' : 'Select All'}
               </button>
               <button
                 type="button"
                 onClick={applyPopover}
                 className="rounded bg-[#1E3A8A] px-3 py-1 text-[11px] font-semibold text-white hover:bg-blue-700"
               >
-                Terapkan
+                Apply
               </button>
             </div>
           </div>
@@ -607,7 +614,7 @@ export function InventoryPage() {
                   Confirm THROW these items?
                 </h3>
                 <p className="mt-0.5 text-xs text-slate-500">
-                  Keterangan item akan diubah menjadi THROW. Qty tetap dan data tidak dihapus.
+                  Item notes will be changed to THROW. Quantity stays the same and no data is deleted.
                 </p>
               </div>
             </div>
@@ -616,7 +623,7 @@ export function InventoryPage() {
               <table className="w-full border-collapse text-left">
                 <thead className="border-b border-slate-200 bg-slate-50">
                   <tr>
-                    <th className="px-3 py-1.5 text-[11px] font-bold text-slate-600">Lokator</th>
+                    <th className="px-3 py-1.5 text-[11px] font-bold text-slate-600">Locator</th>
                     <th className="px-3 py-1.5 text-[11px] font-bold text-slate-600">Part</th>
                     <th className="px-3 py-1.5 text-right text-[11px] font-bold text-slate-600">
                       Qty
@@ -644,7 +651,7 @@ export function InventoryPage() {
                 onClick={() => setIsThrowModalOpen(false)}
                 className="h-12 rounded-md bg-[#1E3A8A] px-5 text-sm font-semibold text-white hover:bg-blue-700"
               >
-                Batal
+                Cancel
               </button>
               <button
                 type="button"
@@ -652,7 +659,7 @@ export function InventoryPage() {
                 disabled={isSubmitting}
                 className="h-12 rounded-md border border-red-600 bg-white px-5 text-sm font-semibold text-red-600 hover:bg-red-600 hover:text-white disabled:opacity-50"
               >
-                {isSubmitting ? 'Memproses...' : `THROW (${selectedRows.length} item)`}
+                {isSubmitting ? 'Processing...' : `THROW (${selectedRows.length} item(s))`}
               </button>
             </div>
           </div>

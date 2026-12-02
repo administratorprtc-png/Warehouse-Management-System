@@ -1,16 +1,10 @@
 import * as XLSX from 'xlsx'
-import { getExportData } from './api'
+import { getExportData, type ExportRow } from './api'
 
-export async function exportToExcel(locatorId?: string, locatorCode?: string) {
-  const data = await getExportData(locatorId)
-
-  if (data.length === 0) {
-    throw new Error('No item data available to export.')
-  }
-
-  const worksheet = XLSX.utils.json_to_sheet(data)
+export function exportRowsToExcel(rows: ExportRow[], filename: string) {
+  const worksheet = XLSX.utils.json_to_sheet(rows)
   const workbook = XLSX.utils.book_new()
-  XLSX.utils.book_append_sheet(workbook, worksheet, 'Data Item')
+  XLSX.utils.book_append_sheet(workbook, worksheet, 'Item Data')
 
   // Set column widths for readability (10 columns matching ExportRow)
   worksheet['!cols'] = [
@@ -19,12 +13,22 @@ export async function exportToExcel(locatorId?: string, locatorCode?: string) {
     { wch: 28 }, // Unique
     { wch: 16 }, // Locator
     { wch: 24 }, // Time
-    { wch: 28 }, // Keterangan
+    { wch: 28 }, // Notes
     { wch: 10 }, // MD
     { wch: 12 }, // Status
     { wch: 14 }, // NIK
-    { wch: 22 }, // Nama User
+    { wch: 22 }, // User Name
   ]
+
+  XLSX.writeFile(workbook, filename)
+}
+
+export async function exportToExcel(locatorId?: string, locatorCode?: string) {
+  const data = await getExportData(locatorId)
+
+  if (data.length === 0) {
+    throw new Error('No item data available to export.')
+  }
 
   const now = new Date()
   const yyyy = now.getFullYear()
@@ -36,5 +40,5 @@ export async function exportToExcel(locatorId?: string, locatorCode?: string) {
     ? `locator-${locatorCode}_${dateStr}.xlsx`
     : `locator-list_${dateStr}.xlsx`
 
-  XLSX.writeFile(workbook, fileName)
+  exportRowsToExcel(data, fileName)
 }

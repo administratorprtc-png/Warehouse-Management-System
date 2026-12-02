@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useParams } from 'react-router-dom'
 import { AuthProvider } from './contexts/AuthContext'
 import { ProtectedRoute } from './components/ProtectedRoute'
 import { AdminLayout } from './components/AdminLayout'
@@ -11,16 +11,29 @@ import { QRPage } from './pages/QRPage'
 import { AdminPage } from './pages/AdminPage'
 import { DaftarMdPage } from './pages/DaftarMdPage'
 import { ManageUsersPage } from './pages/ManageUsersPage'
+import { ManageLocatorsPage } from './pages/ManageLocatorsPage'
 import { InventoryPage } from './pages/InventoryPage'
 import { LogOutputPage } from './pages/LogOutputPage'
 import { BuatLabelPage } from './pages/BuatLabelPage'
 import { QrTestPage } from './pages/QrTestPage'
+import { PrintTestPage } from './pages/PrintTestPage'
 import { SignUpPage } from './pages/SignUpPage'
 import { ConfigNoticePage } from './pages/ConfigNoticePage'
 import { isSupabaseConfigured } from './lib/supabase'
 
+function LocalRedirect({ to }: { to: string }) {
+  const location = useLocation()
+  const params = useParams()
+  const target = to.replace(/:([^/]+)/g, (_, key: string) => params[key] ?? '')
+  return <Navigate to={`${target}${location.search}`} replace />
+}
+
 export default function App() {
-  if (!isSupabaseConfigured && window.location.pathname !== '/qr-test') {
+  if (
+    !isSupabaseConfigured &&
+    window.location.pathname !== '/qr-test' &&
+    window.location.pathname !== '/print-test'
+  ) {
     return <ConfigNoticePage />
   }
 
@@ -30,9 +43,12 @@ export default function App() {
         <ProfileDrawerProvider>
           <Routes>
             {/* Public Login & Registration */}
-            <Route path="/masuk" element={<LoginPage />} />
-            <Route path="/daftar" element={<SignUpPage />} />
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/signup" element={<SignUpPage />} />
+            <Route path="/masuk" element={<LocalRedirect to="/login" />} />
+            <Route path="/daftar" element={<LocalRedirect to="/signup" />} />
             <Route path="/qr-test" element={<QrTestPage />} />
+            <Route path="/print-test" element={<PrintTestPage />} />
 
             {/* Main Staff Dashboard: 3 Pages (IN/MOVE/OUT Buttons, OUT Scanner, Profile) */}
             <Route
@@ -44,7 +60,7 @@ export default function App() {
               }
             />
 
-            {/* Locator List (dibuka saat pilih IN atau MOVE) */}
+            {/* Locator List (opened when choosing IN or MOVE) */}
             <Route
               path="/locators"
               element={
@@ -54,24 +70,25 @@ export default function App() {
               }
             />
 
-            {/* Locator Detail / Scanner Rak */}
+            {/* Locator Detail / Rack Scanner */}
             <Route
-              path="/lokator/:id"
-              element={
-                <ProtectedRoute staffOnly>
-                  <LocatorPage />
-                </ProtectedRoute>
-              }
-            />
-
-            <Route
-              path="/lokator/:id/qr"
+              path="/locators/:id/qr"
               element={
                 <ProtectedRoute>
                   <QRPage />
                 </ProtectedRoute>
               }
             />
+            <Route
+              path="/locators/:id"
+              element={
+                <ProtectedRoute staffOnly>
+                  <LocatorPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route path="/lokator/:id/qr" element={<LocalRedirect to="/locators/:id/qr" />} />
+            <Route path="/lokator/:id" element={<LocalRedirect to="/locators/:id" />} />
 
             {/* Admin Routes (shared persistent sidebar layout) */}
             <Route
@@ -82,13 +99,16 @@ export default function App() {
               }
             >
               <Route path="/admin" element={<AdminPage />} />
-              <Route path="/admin/table-data" element={<Navigate to="/admin/inventory" replace />} />
               <Route path="/admin/inventory" element={<InventoryPage />} />
               <Route path="/admin/log" element={<LogOutputPage />} />
-              <Route path="/admin/log-output" element={<Navigate to="/admin/log" replace />} />
-              <Route path="/admin/buat-label" element={<BuatLabelPage />} />
+              <Route path="/admin/log-output" element={<LocalRedirect to="/admin/log" />} />
+              <Route path="/admin/labels" element={<BuatLabelPage />} />
+              <Route path="/admin/buat-label" element={<LocalRedirect to="/admin/labels" />} />
               <Route path="/admin/md" element={<DaftarMdPage />} />
-              <Route path="/admin/pengguna" element={<ManageUsersPage />} />
+              <Route path="/admin/locators" element={<ManageLocatorsPage />} />
+              <Route path="/admin/lokator" element={<LocalRedirect to="/admin/locators" />} />
+              <Route path="/admin/users" element={<ManageUsersPage />} />
+              <Route path="/admin/pengguna" element={<LocalRedirect to="/admin/users" />} />
             </Route>
 
             {/* Fallback */}
