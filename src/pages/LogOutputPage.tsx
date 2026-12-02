@@ -104,6 +104,7 @@ export function LogOutputPage() {
         from: from ? rangeStart(from) : undefined,
         to: to ? rangeEnd(to) : undefined,
       })
+      // Data terbaru di paling atas (asumsi getLogData mengembalikan ascending)
       setRows(data)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load log')
@@ -264,8 +265,8 @@ export function LogOutputPage() {
 
   const popoverValues = popover
     ? valuesForColumn(popover.column).filter((value) =>
-        value.toLowerCase().includes(popover.search.trim().toLowerCase())
-      )
+      value.toLowerCase().includes(popover.search.trim().toLowerCase())
+    )
     : []
   const allPopoverValuesSelected =
     popover !== null &&
@@ -330,11 +331,10 @@ export function LogOutputPage() {
       <main className="flex flex-1 flex-col gap-4 p-5">
         {toast && (
           <div
-            className={`flex items-center justify-between gap-3 rounded-md border px-4 py-3 text-sm font-semibold ${
-              toast.kind === 'success'
-                ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                : 'border-red-200 bg-red-50 text-red-700'
-            }`}
+            className={`flex items-center justify-between gap-3 rounded-md border px-4 py-3 text-sm font-semibold ${toast.kind === 'success'
+              ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+              : 'border-red-200 bg-red-50 text-red-700'
+              }`}
           >
             <div className="flex items-center gap-2">
               <span className="material-symbols-outlined text-lg">
@@ -432,11 +432,10 @@ export function LogOutputPage() {
                             type="button"
                             onClick={(event) => openPopover(column, event)}
                             aria-label={`Filter ${COLUMN_LABELS[column]}`}
-                            className={`flex h-5 w-5 shrink-0 items-center justify-center rounded border transition-colors ${
-                              isFiltered
-                                ? 'border-[#1E3A8A] bg-[#1E3A8A] text-white'
-                                : 'border-slate-300 bg-white text-slate-500 hover:border-[#1E3A8A] hover:text-[#1E3A8A]'
-                            }`}
+                            className={`flex h-5 w-5 shrink-0 items-center justify-center rounded border transition-colors ${isFiltered
+                              ? 'border-[#1E3A8A] bg-[#1E3A8A] text-white'
+                              : 'border-slate-300 bg-white text-slate-500 hover:border-[#1E3A8A] hover:text-[#1E3A8A]'
+                              }`}
                           >
                             <span className="material-symbols-outlined text-sm">
                               arrow_drop_down
@@ -496,11 +495,10 @@ export function LogOutputPage() {
                     return (
                       <tr
                         key={`${row.Unique || row.Part}-${row.Time}-${index}`}
-                        className={`h-8 ${
-                          isExpired
-                            ? 'bg-red-50 text-red-900 hover:bg-red-100'
-                            : 'bg-white hover:bg-slate-50'
-                        }`}
+                        className={`h-8 ${isExpired
+                          ? 'bg-red-50 text-red-900 hover:bg-red-100'
+                          : 'bg-white hover:bg-slate-50'
+                          }`}
                       >
                         <td className="border-r border-slate-200 px-2.5 py-1 font-mono text-[11px] font-bold whitespace-nowrap">
                           {row.Part}
@@ -525,11 +523,10 @@ export function LogOutputPage() {
                         </td>
                         <td className="border-r border-slate-200 px-2.5 py-1 whitespace-nowrap">
                           <span
-                            className={`rounded px-2 py-0.5 text-[11px] font-semibold ${
-                              isExpired
-                                ? 'bg-red-600 text-white'
-                                : 'bg-emerald-100 text-emerald-800'
-                            }`}
+                            className={`rounded px-2 py-0.5 text-[11px] font-semibold ${isExpired
+                              ? 'bg-red-600 text-white'
+                              : 'bg-emerald-100 text-emerald-800'
+                              }`}
                           >
                             {statusLabel(row)}
                           </span>
