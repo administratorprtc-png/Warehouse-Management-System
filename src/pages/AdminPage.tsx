@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import { supabase } from '../lib/supabase'
 import {
   ActivityDonut,
   ActivityTrend,
@@ -137,6 +138,26 @@ export function AdminPage() {
   useEffect(() => {
     void loadMonitoring()
   }, [loadMonitoring])
+
+  // Realtime: refresh monitoring when log_entry changes
+  const monitorRefreshRef = useRef<number | null>(null)
+  useEffect(() => {
+    const channel = supabase
+      .channel('admin-monitoring-log-entry')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'log_entry' }, () => {
+        if (monitorRefreshRef.current) window.clearTimeout(monitorRefreshRef.current)
+        monitorRefreshRef.current = window.setTimeout(() => {
+          void loadMonitoring()
+          void loadData()
+        }, 400)
+      })
+      .subscribe()
+
+    return () => {
+      if (monitorRefreshRef.current) window.clearTimeout(monitorRefreshRef.current)
+      void supabase.removeChannel(channel)
+    }
+  }, [loadMonitoring, loadData])
 
   // Load items for active locator
   const loadActiveLocatorItems = useCallback(async () => {

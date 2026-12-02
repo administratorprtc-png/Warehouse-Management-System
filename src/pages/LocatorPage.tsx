@@ -3,14 +3,13 @@ import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { Html5Qrcode } from 'html5-qrcode'
 import {
   getLocatorById,
-  getLocatorSummaries,
   getItemsByLocator,
   getPartsMaster,
   createItem,
   createManualItem,
+  findActiveItemByUnique,
   relocateItem,
   type Locator,
-  type LocatorSummary,
   type Item,
 } from '../lib/api'
 import {
@@ -30,7 +29,7 @@ import {
 import { useOnlineStatus } from '../hooks/useOnlineStatus'
 import { useToday } from '../hooks/useToday'
 import { AddManualItemModal, type ManualItemInput } from '../components/AddManualItemModal'
-import { playSuccessBeep, playErrorTone } from '../lib/audio'
+import { playSuccessBeep, playErrorTone, playDuplicateBuzz } from '../lib/audio'
 
 type PendingEntry =
   | {
@@ -64,7 +63,6 @@ export function LocatorPage() {
 
   const [locator, setLocator] = useState<Locator | null>(null)
   const [items, setItems] = useState<Item[]>([])
-  const [locatorSummaries, setLocatorSummaries] = useState<LocatorSummary[]>([])
   const [knownParts, setKnownParts] = useState<string[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -78,14 +76,6 @@ export function LocatorPage() {
   const toastTimerRef = useRef<NodeJS.Timeout | null>(null)
   const [justAddedId, setJustAddedId] = useState<string | null>(null)
   const [isManualModalOpen, setIsManualModalOpen] = useState(false)
-  const [moveState, setMoveState] = useState<{
-    item: Item
-    toLocatorId: string
-    qty: string
-    note: string
-    error: string | null
-    busy: boolean
-  } | null>(null)
 
   // Hardware wedge scanner refs
   const scanInputRef = useRef<HTMLInputElement>(null)
@@ -136,10 +126,9 @@ export function LocatorPage() {
     if (!id) return
     try {
       setError(null)
-      const [locData, itemsData, summariesData] = await Promise.all([
+      const [locData, itemsData] = await Promise.all([
         getLocatorById(id),
         getItemsByLocator(id),
-        getLocatorSummaries().catch(() => [] as LocatorSummary[]),
       ])
       if (!locData) {
         setError('Locator not found')
@@ -147,7 +136,6 @@ export function LocatorPage() {
       }
       setLocator(locData)
       setItems(itemsData)
-      setLocatorSummaries(summariesData)
     } catch (err: any) { // eslint-disable-line @typescript-eslint/no-explicit-any
       setError(err?.message || 'Failed to load data')
     } finally {
@@ -178,27 +166,6 @@ export function LocatorPage() {
   const maxCapacity = locator?.max_capacity ?? 10000
   const availableCapacity = maxCapacity - usedCapacity
   const isLocatorFull = availableCapacity <= 0
-
-  const destinationLocators = useMemo(
-    () => locatorSummaries.filter((loc) => loc.id !== id),
-    [locatorSummaries, id]
-  )
-
-  const openMoveModal = useCallback(
-    (item: Item, initialQty?: number) => {
-      const defaultDest = destinationLocators[0]?.id ?? ''
-      const clampedQty = Math.max(1, Math.min(initialQty ?? item.qty, item.qty))
-      setMoveState({
-        item,
-        toLocatorId: defaultDest,
-        qty: String(clampedQty),
-        note: '',
-        error: null,
-        busy: false,
-      })
-    },
-    [destinationLocators]
-  )
 
   // Auto-retry pending scans when returning online
   useEffect(() => {
@@ -264,21 +231,63 @@ export function LocatorPage() {
     }
 
     const { item_name, qty, unique_id } = result.value
+    const uniqueCode = (unique_id ?? formatScan(result.value)).trim().toUpperCase()
 
-    if (mode === 'move') {
-      const matchingItem = items.find(
-        (it) => it.item_name.toUpperCase() === item_name.toUpperCase()
-      )
-      if (!matchingItem) {
-        playErrorTone()
-        setScanError({
-          raw: trimmed,
-          message: `Part "${item_name}" is not in stock in locator ${locator?.code ?? ''}`,
-        })
+    try {
+      const existing = await findActiveItemByUnique(uniqueCode)
+
+      if (existing && mode === 'in') {
+        playDuplicateBuzz()
+        showScanToast(
+          'duplicate',
+          `${uniqueCode} was already scanned${existing.locatorCode ? ` (${existing.locatorCode})` : ''}`
+        )
         return
       }
-      playSuccessBeep()
-      openMoveModal(matchingItem, qty)
+
+      if (existing && mode === 'move') {
+        if (!existing.itemId || !existing.locatorId || !existing.locatorCode || existing.qty == null) {
+          playErrorTone()
+          setScanError({
+            raw: trimmed,
+            message: `${uniqueCode} already has no active stock to move`,
+          })
+          return
+        }
+        if (existing.locatorId === id) {
+          playDuplicateBuzz()
+          showScanToast('duplicate', `${uniqueCode} is already in locator ${existing.locatorCode}`)
+          return
+        }
+        if (usedCapacity + existing.qty > maxCapacity) {
+          playErrorTone()
+          setScanError({
+            raw: trimmed,
+            message: 'Target locator is at full capacity',
+          })
+          return
+        }
+        await relocateItem({
+          itemId: existing.itemId,
+          toLocatorId: id,
+          qty: existing.qty,
+          note: `Auto move by scan ${uniqueCode}`,
+        })
+        playSuccessBeep()
+        await loadData()
+        showScanToast(
+          'success',
+          `Moved ${existing.qty} pcs of ${existing.itemName ?? item_name} from ${existing.locatorCode} to ${locator?.code ?? ''}`
+        )
+        scanInputRef.current?.focus()
+        return
+      }
+    } catch (err: any) { // eslint-disable-line @typescript-eslint/no-explicit-any
+      playErrorTone()
+      setScanError({
+        raw: trimmed,
+        message: err?.message || 'Failed to check unique code',
+      })
       return
     }
 
@@ -298,7 +307,7 @@ export function LocatorPage() {
     const mdDate = mdDateValue ? toIsoDate(mdDateValue) : null
 
     try {
-      const newItem = await createItem(id, item_name, qty, mdDate)
+      const newItem = await createItem(id, item_name, qty, mdDate, uniqueCode)
       playSuccessBeep()
       // Add row at top (or replace if aggregated into existing row)
       setItems((prev) => [newItem, ...prev.filter((it) => it.id !== newItem.id)])
@@ -373,57 +382,6 @@ export function LocatorPage() {
     }
   }
 
-  const handleConfirmMove = async (event: React.FormEvent) => {
-    event.preventDefault()
-    if (!moveState || moveState.busy) return
-
-    const qtyNum = Number(moveState.qty)
-    if (!moveState.toLocatorId) {
-      setMoveState((prev) => (prev ? { ...prev, error: 'Select a destination locator' } : prev))
-      return
-    }
-    if (!Number.isInteger(qtyNum) || qtyNum <= 0 || qtyNum > moveState.item.qty) {
-      setMoveState((prev) =>
-        prev
-          ? { ...prev, error: `Quantity must be between 1 and ${moveState.item.qty}` }
-          : prev
-      )
-      return
-    }
-
-    const dest = destinationLocators.find((loc) => loc.id === moveState.toLocatorId)
-    if (dest && dest.used_capacity + qtyNum > dest.max_capacity) {
-      playErrorTone()
-      setMoveState((prev) =>
-        prev ? { ...prev, error: 'Target locator is at full capacity' } : prev
-      )
-      return
-    }
-
-    setMoveState((prev) => (prev ? { ...prev, busy: true, error: null } : prev))
-    try {
-      await relocateItem({
-        itemId: moveState.item.id,
-        toLocatorId: moveState.toLocatorId,
-        qty: qtyNum,
-        note: moveState.note.trim() || undefined,
-      })
-      playSuccessBeep()
-      const destCode = dest?.code ?? 'destination'
-      const movedName = moveState.item.item_name
-      setMoveState(null)
-      await loadData()
-      showScanToast('success', `Moved ${qtyNum} pcs of ${movedName} to ${destCode}`)
-    } catch (err: any) { // eslint-disable-line @typescript-eslint/no-explicit-any
-      playErrorTone()
-      setMoveState((prev) =>
-        prev
-          ? { ...prev, busy: false, error: err?.message || 'Failed to move item' }
-          : prev
-      )
-    }
-  }
-
   // Retry sending all pending scans and manual items
   const retryPendingScans = async () => {
     if (pendingQueue.length === 0) return
@@ -438,7 +396,8 @@ export function LocatorPage() {
                 entry.locatorId,
                 entry.scan.item_name,
                 entry.scan.qty,
-                entry.mdDate
+                entry.mdDate,
+                (entry.scan.unique_id ?? formatScan(entry.scan)).trim().toUpperCase()
               )
             : await createManualItem(
                 entry.locatorId,
@@ -817,15 +776,6 @@ export function LocatorPage() {
                       </span>
                       <span>{item.qty}</span>
                     </span>
-                    {mode === 'move' && (
-                      <button
-                        type="button"
-                        onClick={() => openMoveModal(item)}
-                        className="rounded-xl bg-[#1E3A8A] px-3 py-1.5 text-xs font-bold text-white hover:bg-blue-800 active:scale-95 transition"
-                      >
-                        Move
-                      </button>
-                    )}
                   </div>
                 </div>
               )
@@ -878,133 +828,6 @@ export function LocatorPage() {
         onClose={() => setIsManualModalOpen(false)}
         onSubmit={handleAddManualItem}
       />
-
-      {moveState && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 backdrop-blur-xs sm:items-center sm:p-4">
-          <div
-            className="w-full max-w-md rounded-t-3xl sm:rounded-3xl bg-white p-6 shadow-xl animate-slide-up"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Move Stock"
-          >
-            <div className="flex items-center justify-between pb-3 border-b border-border">
-              <div>
-                <h2 className="text-base font-bold text-ink">Move Stock</h2>
-                <p className="font-mono text-xs text-ink-secondary">
-                  {moveState.item.item_name} (Available: {moveState.item.qty} pcs)
-                </p>
-              </div>
-              <button
-                type="button"
-                disabled={moveState.busy}
-                onClick={() => setMoveState(null)}
-                className="rounded-full p-2 text-ink-secondary hover:bg-surface-muted"
-              >
-                <span className="material-symbols-rounded text-xl">close</span>
-              </button>
-            </div>
-
-            {moveState.error && (
-              <div className="mt-3 rounded-xl bg-danger-light px-3 py-2 text-xs font-semibold text-danger flex items-center gap-1.5">
-                <span className="material-symbols-rounded text-base">error</span>
-                <span>{moveState.error}</span>
-              </div>
-            )}
-
-            <form onSubmit={handleConfirmMove} className="mt-4 space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-ink uppercase tracking-wider mb-1.5">
-                  Source Locator
-                </label>
-                <div className="rounded-xl border border-border bg-surface-muted px-3 py-2 font-mono text-sm font-bold text-ink">
-                  {locator.code}
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-ink uppercase tracking-wider mb-1.5">
-                  Destination Locator
-                </label>
-                <select
-                  value={moveState.toLocatorId}
-                  disabled={moveState.busy || destinationLocators.length === 0}
-                  onChange={(e) =>
-                    setMoveState((prev) =>
-                      prev ? { ...prev, toLocatorId: e.target.value, error: null } : prev
-                    )
-                  }
-                  className="input-field font-mono text-sm font-semibold"
-                >
-                  {destinationLocators.length === 0 ? (
-                    <option value="">No other locators available</option>
-                  ) : (
-                    destinationLocators.map((dest) => (
-                      <option key={dest.id} value={dest.id}>
-                        {dest.code} ({dest.used_capacity} / {dest.max_capacity}
-                        {dest.available_capacity <= 0 ? ' - Full' : ''})
-                      </option>
-                    ))
-                  )}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-ink uppercase tracking-wider mb-1.5">
-                  Quantity to Move
-                </label>
-                <input
-                  type="number"
-                  min={1}
-                  max={moveState.item.qty}
-                  step={1}
-                  value={moveState.qty}
-                  disabled={moveState.busy}
-                  onChange={(e) =>
-                    setMoveState((prev) =>
-                      prev ? { ...prev, qty: e.target.value, error: null } : prev
-                    )
-                  }
-                  className="input-field font-mono font-semibold"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-ink uppercase tracking-wider mb-1.5">
-                  Note (Optional)
-                </label>
-                <input
-                  type="text"
-                  value={moveState.note}
-                  disabled={moveState.busy}
-                  onChange={(e) =>
-                    setMoveState((prev) => (prev ? { ...prev, note: e.target.value } : prev))
-                  }
-                  placeholder="Optional relocation note"
-                  className="input-field"
-                />
-              </div>
-
-              <div className="pt-2 flex items-center gap-3">
-                <button
-                  type="button"
-                  disabled={moveState.busy}
-                  onClick={() => setMoveState(null)}
-                  className="btn-secondary flex-1"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={moveState.busy || destinationLocators.length === 0}
-                  className="btn-primary flex-1"
-                >
-                  {moveState.busy ? 'Moving...' : 'Confirm Move'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
     </div>
   )
 }

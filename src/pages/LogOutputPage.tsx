@@ -2,12 +2,14 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type MouseEvent,
 } from 'react'
 import { getLogData, type ExportRow } from '../lib/api'
 import { EXPIRED_LABEL } from '../lib/md'
 import { exportRowsToExcel } from '../lib/exportExcel'
+import { supabase } from '../lib/supabase'
 
 type ColumnKey = keyof ExportRow
 
@@ -112,6 +114,25 @@ export function LogOutputPage() {
 
   useEffect(() => {
     void loadData()
+  }, [loadData])
+
+  // Realtime: refresh log when items change
+  const logRefreshRef = useRef<number | null>(null)
+  useEffect(() => {
+    const channel = supabase
+      .channel('admin-log-items')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'items' }, () => {
+        if (logRefreshRef.current) window.clearTimeout(logRefreshRef.current)
+        logRefreshRef.current = window.setTimeout(() => {
+          void loadData()
+        }, 400)
+      })
+      .subscribe()
+
+    return () => {
+      if (logRefreshRef.current) window.clearTimeout(logRefreshRef.current)
+      void supabase.removeChannel(channel)
+    }
   }, [loadData])
 
   useEffect(() => {

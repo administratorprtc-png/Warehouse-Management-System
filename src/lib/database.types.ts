@@ -715,6 +715,7 @@ export interface Database {
           p_item_name: string
           p_qty: number
           p_md_date?: string | null
+          p_unique?: string | null
         }
         Returns: Database['public']['Tables']['items']['Row']
       }
@@ -739,6 +740,18 @@ export interface Database {
           event_type: 'IN' | 'MOVE' | 'OUT' | 'RE' | 'THROW'
           total_qty: number
           total_events: number
+        }>
+      }
+      find_active_item_by_unique: {
+        Args: { p_unique: string }
+        Returns: Array<{
+          source: string
+          item_id: string | null
+          locator_id: string | null
+          locator_code: string | null
+          item_name: string | null
+          qty: number | null
+          unique_code: string | null
         }>
       }
       current_week_ending: {

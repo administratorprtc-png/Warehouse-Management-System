@@ -202,13 +202,15 @@ export async function createItem(
   locatorId: string,
   itemName: string,
   qty: number,
-  mdDate: string | null = null
+  mdDate: string | null = null,
+  uniqueCode: string | null = null
 ): Promise<Item> {
   const { data, error } = await (supabase as any).rpc('scan_item', {
     p_locator_id: locatorId,
     p_item_name: itemName,
     p_qty: qty,
     p_md_date: mdDate,
+    p_unique: uniqueCode,
   })
   if (error) throw error
   return data as Item
@@ -313,6 +315,36 @@ export async function findStockByPart(locatorId: string, part: string): Promise<
     .maybeSingle()
   if (error) throw error
   return data as (Item & { locators: { id: string; code: string } | null }) | null
+}
+
+export interface ActiveItemByUnique {
+  source: string
+  itemId: string | null
+  locatorId: string | null
+  locatorCode: string | null
+  itemName: string | null
+  qty: number | null
+  uniqueCode: string
+}
+
+export async function findActiveItemByUnique(uniqueCode: string): Promise<ActiveItemByUnique | null> {
+  const normalized = uniqueCode.trim().toUpperCase()
+  if (!normalized) return null
+  const { data, error } = await (supabase as any).rpc('find_active_item_by_unique', {
+    p_unique: normalized,
+  })
+  if (error) throw error
+  const row = ((data ?? []) as Database['public']['Functions']['find_active_item_by_unique']['Returns'])[0]
+  if (!row) return null
+  return {
+    source: row.source,
+    itemId: row.item_id,
+    locatorId: row.locator_id,
+    locatorCode: row.locator_code,
+    itemName: row.item_name,
+    qty: row.qty,
+    uniqueCode: row.unique_code ?? normalized,
+  }
 }
 
 // ─── Export data ──────────────────────────────────────────────────────────────
