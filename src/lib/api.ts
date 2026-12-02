@@ -465,7 +465,7 @@ export async function getLogData(params: {
   let query = fromTable('items')
     .select('*, locators(code)')
     .is('deleted_at', null)
-    .order('created_at', { ascending: true })
+    .order('created_at', { ascending: false })
 
   if (params.from) {
     query = query.gte('created_at', params.from)
