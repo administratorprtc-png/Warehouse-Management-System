@@ -23,12 +23,8 @@ export function ProtectedRoute({ children, requireAdmin = false, staffOnly = fal
     )
   }
 
-  if (!session) {
+  if (!session || !user) {
     return <Navigate to="/login" state={{ from: location }} replace />
-  }
-
-  if (!user) {
-    return <PendingApprovalPage />
   }
 
   if (!user.approved) {

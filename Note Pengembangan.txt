@@ -1,0 +1,10 @@
+Revisi dari Gudang
+- Tambahin opsi buat throw (tanyain AI kenapa harus throw dengan beberapa hal hal lain)
+- Integrasikan sebuah user yang bisa diintegrasikan dengan Hand-Scanner (untuk sebuah akun custom)
+- Page baru untuk update data
+- page untuk hanya print (Production)
+
+Revisi dari MIS
+- 
+
+

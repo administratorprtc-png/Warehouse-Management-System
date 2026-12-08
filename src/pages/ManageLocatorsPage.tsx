@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import {
   adminDeleteLocator,
   getLocatorSummaries,
@@ -96,7 +96,7 @@ export function ManageLocatorsPage() {
 
   return (
     <>
-      <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-slate-200 bg-white px-6 py-4 shadow-xs">
+      <header className="shrink-0 z-20 flex items-center justify-between gap-3 border-b border-slate-200 bg-white px-6 py-4 shadow-xs">
         <div className="min-w-0">
           <h2 className="text-xl font-bold text-slate-900 tracking-tight">Manage Locator</h2>
           <p className="truncate text-xs text-slate-500 mt-0.5 font-medium">
@@ -105,7 +105,8 @@ export function ManageLocatorsPage() {
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-6xl px-6 py-6">
+      <div className="flex-1 min-h-0 overflow-y-auto">
+        <main className="mx-auto w-full max-w-6xl px-6 py-6">
         {error && (
           <div className="mb-4 rounded-xl border border-danger/20 bg-danger-light p-3 text-xs font-semibold text-danger flex items-center gap-2">
             <span className="material-symbols-rounded text-base">error</span>
@@ -195,7 +196,8 @@ export function ManageLocatorsPage() {
             </div>
           </div>
         )}
-      </main>
+        </main>
+      </div>
 
       {editing && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">

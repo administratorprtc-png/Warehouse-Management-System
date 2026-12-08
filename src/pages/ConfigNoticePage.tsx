@@ -55,8 +55,7 @@ export function ConfigNoticePage() {
           </ol>
         </div>
 
-        <div className="mt-5 w-full pt-3 border-t border-border flex items-center justify-between text-[11px] text-ink-muted">
-          <span>Printec Locator System</span>
+        <div className="mt-5 w-full pt-3 border-t border-border flex items-center justify-end text-[11px] text-ink-muted">
           <button
             type="button"
             onClick={() => window.location.reload()}

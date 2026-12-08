@@ -340,7 +340,7 @@ export function AdminPage() {
 
   return (
     <>
-      <header className="bg-white border-b border-slate-200 sticky top-0 z-20 shadow-xs">
+      <header className="bg-white border-b border-slate-200 shrink-0 z-20 shadow-xs">
         <div className="px-6 py-4 flex flex-col gap-4">
           <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
             <div className="min-w-0">
@@ -423,7 +423,7 @@ export function AdminPage() {
         </div>
       </header>
 
-      <main className="p-6 flex flex-col gap-6">
+      <main className="flex-1 min-h-0 overflow-y-auto p-6 flex flex-col gap-6">
         {toast && (
           <div
             id="admin-toast"

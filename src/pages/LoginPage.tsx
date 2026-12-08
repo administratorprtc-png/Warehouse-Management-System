@@ -29,8 +29,8 @@ export function LoginPage() {
     (location.state as { from?: { pathname?: string } } | null)?.from?.pathname || ''
 
   useEffect(() => {
-    if (!session) return
-    navigate(fromPath || (user?.isAdmin ? '/admin' : '/'), { replace: true })
+    if (!session || !user || !user.approved) return
+    navigate(fromPath || (user.isAdmin ? '/admin' : '/'), { replace: true })
   }, [session, user, fromPath, navigate])
 
   useEffect(() => {

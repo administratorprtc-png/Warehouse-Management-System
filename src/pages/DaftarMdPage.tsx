@@ -61,8 +61,8 @@ export function DaftarMdPage() {
 
   return (
     <>
-      {/* Sticky Header Bar (matching Admin Database header behavior) */}
-      <header className="bg-white border-b border-slate-200 sticky top-0 z-20 shadow-xs">
+      {/* Fixed Header Bar (matching Admin Database header behavior) */}
+      <header className="bg-white border-b border-slate-200 shrink-0 z-20 shadow-xs">
         <div className="px-6 py-4 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
           <div className="min-w-0">
             <div className="flex items-center gap-2.5">
@@ -111,7 +111,7 @@ export function DaftarMdPage() {
         </div>
       </header>
 
-      <main className="p-6 flex flex-col gap-5">
+      <main className="flex-1 min-h-0 overflow-y-auto p-6 flex flex-col gap-5">
         {error && (
           <div className="rounded-2xl border border-red-200 bg-red-50 p-4 text-xs font-semibold text-red-700 flex items-center justify-between gap-3">
             <div className="flex items-center gap-2">

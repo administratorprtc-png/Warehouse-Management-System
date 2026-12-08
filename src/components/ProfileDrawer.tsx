@@ -93,7 +93,6 @@ export function ProfileDrawerProvider({ children }: { children: ReactNode }) {
               <PrintecLogo className="h-10 w-10" />
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-bold text-ink">User Profile</p>
-                <p className="text-[11px] text-ink-secondary">Printec Locator System</p>
               </div>
               <button
                 type="button"

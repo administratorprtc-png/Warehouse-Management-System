@@ -234,8 +234,8 @@ export function BuatLabelPage() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900">
-      <header className="sticky top-0 z-20 flex items-center justify-between gap-4 border-b border-slate-200 bg-white px-6 py-3 shadow-xs">
+    <div className="flex h-full min-h-0 flex-col bg-slate-50 text-slate-900">
+      <header className="shrink-0 z-20 flex items-center justify-between gap-4 border-b border-slate-200 bg-white px-6 py-3 shadow-xs">
         <div className="flex items-center gap-3">
           <h2 className="text-xl font-semibold text-slate-900">Create Thermal Labels</h2>
           <span className="rounded bg-blue-100 px-2.5 py-0.5 text-[11px] font-bold text-[#1E3A8A]">
@@ -258,7 +258,7 @@ export function BuatLabelPage() {
         </div>
       </header>
 
-      <main className="grid flex-1 grid-cols-12 items-start gap-5 p-5 pb-24">
+      <main className="grid flex-1 min-h-0 overflow-y-auto grid-cols-12 items-start gap-5 p-5 pb-24">
         <section className="col-span-12 flex flex-col gap-4 rounded-md border border-slate-300 bg-white p-5 lg:col-span-5">
           <h3 className="text-base font-semibold">Label Parameters</h3>
           {error && (
@@ -490,7 +490,7 @@ export function BuatLabelPage() {
         </section>
       </main>
 
-      <div className="sticky bottom-0 z-20 flex items-center justify-between gap-4 border-t border-slate-200 bg-white px-6 py-3">
+      <div className="shrink-0 z-20 flex items-center justify-between gap-4 border-t border-slate-200 bg-white px-6 py-3">
         <p className="hidden text-xs text-slate-500 sm:block">
           Printing uses the browser dialog — select the thermal printer in the dialog, do not choose “Save as PDF”.
         </p>

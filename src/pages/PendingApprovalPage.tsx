@@ -62,11 +62,6 @@ export function PendingApprovalPage() {
           <span className="material-symbols-rounded text-lg">logout</span>
           Sign Out
         </button>
-
-        <div className="mt-6 flex items-center justify-center gap-2 text-[11px] text-ink-muted">
-          <span className="inline-block h-2 w-2 rounded-full bg-warning"></span>
-          <span>Printec Locator System</span>
-        </div>
       </div>
     </div>
   )

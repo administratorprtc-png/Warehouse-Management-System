@@ -90,7 +90,7 @@ export function ManageUsersPage() {
   if (!unlocked) {
     return (
       <>
-        <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-slate-200 bg-white px-6 py-4 shadow-xs">
+        <header className="shrink-0 z-20 flex items-center justify-between gap-3 border-b border-slate-200 bg-white px-6 py-4 shadow-xs">
           <div className="min-w-0">
             <h2 className="text-xl font-bold text-slate-900 tracking-tight">Manage Users</h2>
             <p className="truncate text-xs text-slate-500 mt-0.5 font-medium">
@@ -99,7 +99,8 @@ export function ManageUsersPage() {
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-md px-6 py-12">
+        <div className="flex-1 min-h-0 overflow-y-auto">
+          <main className="mx-auto w-full max-w-md px-6 py-12">
           <form
             onSubmit={handleUnlock}
             className="rounded-2xl border border-border bg-white p-6 shadow-card"
@@ -144,14 +145,15 @@ export function ManageUsersPage() {
               Unlock
             </button>
           </form>
-        </main>
+          </main>
+        </div>
       </>
     )
   }
 
   return (
     <>
-      <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-slate-200 bg-white px-6 py-4 shadow-xs">
+      <header className="shrink-0 z-20 flex items-center justify-between gap-3 border-b border-slate-200 bg-white px-6 py-4 shadow-xs">
         <div className="min-w-0">
           <h2 className="text-xl font-bold text-slate-900 tracking-tight">Manage Users</h2>
           <p className="truncate text-xs text-slate-500 mt-0.5 font-medium">
@@ -160,7 +162,8 @@ export function ManageUsersPage() {
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-5xl px-6 py-6">
+      <div className="flex-1 min-h-0 overflow-y-auto">
+        <main className="mx-auto w-full max-w-5xl px-6 py-6">
         {error && (
           <div className="mb-4 rounded-xl border border-danger/20 bg-danger-light p-3 text-xs font-semibold text-danger flex items-center gap-2">
             <span className="material-symbols-rounded text-base">error</span>
@@ -292,7 +295,8 @@ export function ManageUsersPage() {
             </div>
           </div>
         )}
-      </main>
+        </main>
+      </div>
 
       {/* Confirmation Modal: Delete User */}
       {userToDelete && (

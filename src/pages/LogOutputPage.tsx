@@ -274,8 +274,8 @@ export function LogOutputPage() {
     popoverValues.every((value) => popover.selected.includes(value))
 
   return (
-    <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900">
-      <header className="sticky top-0 z-20 flex items-center justify-between gap-4 border-b border-slate-200 bg-white px-6 py-3 shadow-xs">
+    <div className="flex h-full min-h-0 flex-col bg-slate-50 text-slate-900">
+      <header className="shrink-0 z-20 flex items-center justify-between gap-4 border-b border-slate-200 bg-white px-6 py-3 shadow-xs">
         <div className="flex items-center gap-3">
           <h2 className="text-xl font-semibold text-slate-900">Log</h2>
           <span className="rounded bg-blue-100 px-2.5 py-0.5 text-[11px] font-bold text-[#1E3A8A]">
@@ -328,10 +328,10 @@ export function LogOutputPage() {
         </div>
       </header>
 
-      <main className="flex flex-1 flex-col gap-4 p-5">
+      <main className="flex flex-1 min-h-0 flex-col gap-4 p-5 overflow-hidden">
         {toast && (
           <div
-            className={`flex items-center justify-between gap-3 rounded-md border px-4 py-3 text-sm font-semibold ${toast.kind === 'success'
+            className={`shrink-0 flex items-center justify-between gap-3 rounded-md border px-4 py-3 text-sm font-semibold ${toast.kind === 'success'
               ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
               : 'border-red-200 bg-red-50 text-red-700'
               }`}
@@ -354,7 +354,7 @@ export function LogOutputPage() {
         )}
 
         {error && (
-          <div className="flex items-center justify-between gap-3 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-700">
+          <div className="shrink-0 flex items-center justify-between gap-3 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-700">
             <div className="flex items-center gap-2">
               <span className="material-symbols-outlined text-base">error</span>
               <span>{error}</span>
@@ -369,7 +369,7 @@ export function LogOutputPage() {
           </div>
         )}
 
-        <div className="flex flex-wrap items-center justify-between gap-4 rounded-md border border-slate-300 bg-white p-3">
+        <div className="shrink-0 flex flex-wrap items-center justify-between gap-4 rounded-md border border-slate-300 bg-white p-3">
           <div className="flex flex-wrap items-center gap-3">
             <span className="text-[11px] font-semibold text-slate-500">
               Time Range (Saturday):
@@ -411,8 +411,8 @@ export function LogOutputPage() {
           </div>
         </div>
 
-        <div className="flex flex-1 flex-col overflow-hidden rounded-md border border-slate-300 bg-white">
-          <div className="flex-1 overflow-x-auto">
+        <div className="flex flex-1 min-h-0 flex-col overflow-hidden rounded-md border border-slate-300 bg-white">
+          <div className="flex-1 min-h-0 overflow-auto">
             <table className="w-full min-w-max border-collapse text-left">
               <thead className="sticky top-0 z-10 bg-slate-50">
                 <tr className="border-b border-slate-200">
@@ -545,7 +545,7 @@ export function LogOutputPage() {
             </table>
           </div>
 
-          <div className="mt-auto flex items-center justify-between border-t border-slate-200 bg-slate-50 px-4 py-2">
+          <div className="mt-auto shrink-0 flex items-center justify-between border-t border-slate-200 bg-slate-50 px-4 py-2">
             <span className="text-xs text-slate-600 tabular-nums">
               Showing {filteredRows.length} / {rows.length} rows
             </span>

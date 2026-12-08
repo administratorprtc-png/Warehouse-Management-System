@@ -34,22 +34,22 @@ export function AdminLayout() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] flex flex-row">
+    <div className="h-screen overflow-hidden bg-[#F8FAFC] flex flex-row">
       {/* ─────────────────────────────────────────────────────────── */}
       {/* LEFT PERSISTENT SIDEBAR                                    */}
       {/* ─────────────────────────────────────────────────────────── */}
       <aside
         className={`${
           sidebarCollapsed ? 'w-16' : 'w-64'
-        } shrink-0 bg-white border-r border-slate-200 min-h-screen flex flex-col justify-between sticky top-0 z-30 shadow-sm transition-all duration-200`}
+        } shrink-0 bg-white border-r border-slate-200 h-full flex flex-col justify-between z-30 shadow-sm transition-all duration-200`}
       >
         {/* Top Brand & Navigation */}
-        <div className="flex flex-col">
+        <div className="flex flex-col min-h-0 flex-1">
           {/* Brand with collapse toggle */}
           <div
             className={`${
               sidebarCollapsed ? 'px-3 py-4 justify-center' : 'px-5 py-4'
-            } border-b border-slate-100 flex items-center gap-3`}
+            } border-b border-slate-100 flex items-center gap-3 shrink-0`}
           >
             <button
               type="button"
@@ -64,16 +64,13 @@ export function AdminLayout() {
             </button>
             <div className={sidebarCollapsed ? 'sr-only' : 'min-w-0 flex-1'}>
               <h1 className="font-bold text-sm text-slate-900 tracking-tight truncate">
-                Warehouse Management System
+                WMS
               </h1>
-              <p className="text-xs text-slate-500 truncate font-medium">
-                Printec Locator System
-              </p>
             </div>
           </div>
 
           {/* Navigation Links */}
-          <nav aria-label="Admin Navigation" className="p-3 flex flex-col gap-1.5">
+          <nav aria-label="Admin Navigation" className="p-3 flex flex-col gap-1.5 overflow-y-auto">
             {ADMIN_NAV_ITEMS.map((item) => (
               <NavLink
                 key={item.to}
@@ -111,7 +108,7 @@ export function AdminLayout() {
         </div>
 
         {/* Bottom-Left Account Drawer + Profile Trigger */}
-        <div className="p-3 border-t border-slate-100 flex flex-col gap-2 relative">
+        <div className="p-3 border-t border-slate-100 flex flex-col gap-2 relative shrink-0">
           {/* Account Drawer Popup */}
           {isAccountDrawerOpen && (
             <div
@@ -214,7 +211,7 @@ export function AdminLayout() {
       {/* ─────────────────────────────────────────────────────────── */}
       {/* MAIN CONTENT WORKSPACE                                      */}
       {/* ─────────────────────────────────────────────────────────── */}
-      <div className="flex-1 flex flex-col min-w-0 overflow-y-auto">
+      <div className="flex-1 flex flex-col min-w-0 min-h-0 h-full overflow-hidden">
         <Outlet />
       </div>
 
