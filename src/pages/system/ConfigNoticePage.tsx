@@ -1,4 +1,4 @@
-import { PrintecLogo } from '../components/PrintecLogo'
+import { PrintecLogo } from '../../components/PrintecLogo'
 
 export function ConfigNoticePage() {
   return (

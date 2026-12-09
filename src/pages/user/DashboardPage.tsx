@@ -1,18 +1,18 @@
 import { useState, useRef, useEffect, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Html5Qrcode } from 'html5-qrcode'
-import { useAuth } from '../contexts/AuthContext'
+import { useAuth } from '../../contexts/AuthContext'
 import {
   createPendingScan,
   findStockByPart,
   getLocatorByCode,
   getPartsMaster,
   submitPendingScan,
-} from '../lib/api'
-import { formatScan, parseDirective, type ParseVersion } from '../lib/parser'
-import { resolveDirective, type ScanSessionState } from '../lib/scanFlow'
-import { getMdDate, isExpired, formatMdDate } from '../lib/md'
-import { playSuccessBeep, playErrorTone, playDuplicateBuzz } from '../lib/audio'
+} from '../../lib/api'
+import { formatScan, parseDirective, type ParseVersion } from '../../lib/parser'
+import { resolveDirective, type ScanSessionState } from '../../lib/scanFlow'
+import { getMdDate, isExpired, formatMdDate } from '../../lib/md'
+import { playSuccessBeep, playErrorTone, playDuplicateBuzz } from '../../lib/audio'
 
 interface ScannedOutItem {
   id: string

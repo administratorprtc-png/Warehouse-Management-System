@@ -33,6 +33,7 @@ A mobile-first warehouse scanning web application for rugged Android handhelds (
 ├── package.json              # Project scripts and dependencies
 ├── README.md                 # Setup, credentials, rotation guide, Vercel instructions
 ├── PROJECT.md                # Comprehensive architecture & progress document
+├── docs/                     # Planning, flowcharts, use cases & analysis documents
 ├── supabase/
 │   └── migrations/
 │       ├── 000_main_query.sql           # Fresh install untuk PostgreSQL biasa (001–011)
@@ -53,7 +54,6 @@ A mobile-first warehouse scanning web application for rugged Android handhelds (
     │       ├── AddManualItemModal.tsx # Bottom sheet for items without a unique_id (part number, MD, qty)
     │       ├── AdminLayout.tsx   # Persistent admin sidebar shared by all /admin routes
     │       ├── CrispQRCode.tsx   # High-contrast vector SVG QR renderer with crispEdges & quiet zone
-    │       ├── EditQtyModal.tsx  # Modal to adjust item quantity (integer >= 0)
     │       ├── LinearBarcode.tsx # CODE128 viewer for compatibility cross-scanning
     │       ├── PrintecLogo.tsx   # Printec visual brand logo
     │       ├── ProfileDrawer.tsx # Shared left profile drawer + provider + ProfileButton
@@ -74,21 +74,29 @@ A mobile-first warehouse scanning web application for rugged Android handhelds (
     │   ├── scanFlow.ts       # Macro scan-session reducer for locator guard, NA and RETURN mode
     │   ├── md.ts             # Shared MD/expiry helpers and exact expired label
     │   └── supabase.ts       # Supabase client initializer
-    ├── pages/
-    │   ├── AdminPage.tsx     # /admin Split-screen admin workspace (collapsible sidebar, Grid & Master-Detail Table)
-    │   ├── BuatLabelPage.tsx # /admin/buat-label thermal/A4 label preview and RE metadata form; print output intentionally deferred
-    │   ├── ConfigNoticePage.tsx # Fallback guide when Supabase credentials are missing
-    │   ├── HomePage.tsx      # Main locator list, live search, Add Locator FAB and ?mode=in|move handoff
-    │   ├── InventoryPage.tsx # /admin/inventory lot search and atomic THROW confirmation
-    │   ├── LocatorPage.tsx   # Item scanner (scan_item RPC insert/MOVE), continuous wedge input, pending queue, soft delete (staff only)
-    │   ├── LogOutputPage.tsx # /admin/log-output weekly log/output filter, Excel export and archive
-    │   ├── LoginPage.tsx     # /masuk name + NIK + password form, rate limit lockout
-    │   ├── ManageUsersPage.tsx # /admin/pengguna approval / role management
-    │   ├── PendingApprovalPage.tsx # Full-screen gate for unapproved accounts
-    │   ├── SignUpPage.tsx    # /daftar self-registration with own password
-    │   ├── TableDataPage.tsx # /admin/table-data 10-column filterable table matching Excel export
-    │   ├── QrTestPage.tsx    # Standalone QR generator testing tool
-    │   └── QRPage.tsx        # Handheld full-screen vector QR viewer with pinned locator barcode, swipe & wake lock
+    ├── pages/                  # Grouped by role / concern
+    │   ├── admin/
+    │   │   ├── AdminPage.tsx        # /admin Split-screen admin workspace (collapsible sidebar, Grid & Master-Detail Table)
+    │   │   ├── BuatLabelPage.tsx    # /admin/labels thermal/A4 label preview and RE metadata form
+    │   │   ├── DaftarMdPage.tsx     # /admin/md material description list
+    │   │   ├── InventoryPage.tsx    # /admin/inventory lot search and atomic THROW confirmation
+    │   │   ├── LogOutputPage.tsx    # /admin/log weekly log/output filter, Excel export and archive
+    │   │   ├── ManageLocatorsPage.tsx # /admin/locators locator CRUD
+    │   │   └── ManageUsersPage.tsx  # /admin/users approval / role management
+    │   ├── user/
+    │   │   ├── DashboardPage.tsx    # Main staff dashboard: IN/MOVE/OUT, OUT scanner, profile
+    │   │   ├── HomePage.tsx         # Locator list, live search, Add Locator FAB and ?mode=in|move handoff
+    │   │   ├── LocatorPage.tsx      # Item scanner (scan_item RPC insert/MOVE), pending queue, soft delete (staff only)
+    │   │   └── QRPage.tsx           # Handheld full-screen vector QR viewer with wake lock
+    │   ├── auth/
+    │   │   ├── LoginPage.tsx        # /login name + NIK + password form, rate limit lockout
+    │   │   ├── SignUpPage.tsx       # /signup self-registration with own password
+    │   │   └── PendingApprovalPage.tsx # Full-screen gate for unapproved accounts
+    │   ├── dev/
+    │   │   ├── QrTestPage.tsx       # Standalone QR generator testing tool
+    │   │   └── PrintTestPage.tsx    # Standalone thermal print testing tool
+    │   └── system/
+    │       └── ConfigNoticePage.tsx # Fallback guide when Supabase credentials are missing
     ├── App.tsx               # Route definitions
     ├── index.css             # Tailwind base styles and animations
     └── main.tsx              # React DOM entry point
@@ -327,7 +335,7 @@ npm run preview   # Preview built app locally
 
 ## 13. Excel-to-Web Component Mapping
 
-Mapping for `Makro PROJECT.md:1246` (21 components from `Makro PROJECT.md:125-149`). Status describes whether a component has a mapped web counterpart, not whether every macro scenario has an end-to-end test.
+Mapping for `docs/Makro PROJECT.md:1246` (21 components from `docs/Makro PROJECT.md:125-149`). Status describes whether a component has a mapped web counterpart, not whether every macro scenario has an end-to-end test.
 
 | # | Excel component | Web counterpart | Status |
 |---:|---|---|---|
@@ -353,4 +361,4 @@ Mapping for `Makro PROJECT.md:1246` (21 components from `Makro PROJECT.md:125-14
 | 20 | `_INDEX.txt` | VBA export artifact | Not relevant |
 | 21 | `_PROCEDURES.txt` | VBA export artifact | Not relevant |
 
-Unverified parity gaps: legacy Excel runtime QR decoding, physical thermal calibration from a real printout, and a database integration test for `submit_scan`. Label `Unique` allocation is covered by `src/__tests__/labelUnique.test.ts`; scenarios 8-11 are covered by `src/__tests__/scanFlow.test.ts` plus the Dashboard `createPendingScan`/`submitPendingScan` path; see `Makro PROJECT.md:1247` and `:1254`.
+Unverified parity gaps: legacy Excel runtime QR decoding, physical thermal calibration from a real printout, and a database integration test for `submit_scan`. Label `Unique` allocation is covered by `src/__tests__/labelUnique.test.ts`; scenarios 8-11 are covered by `src/__tests__/scanFlow.test.ts` plus the Dashboard `createPendingScan`/`submitPendingScan` path; see `docs/Makro PROJECT.md:1247` and `docs/Makro PROJECT.md:1254`.

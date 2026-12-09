@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { useAuth } from '../contexts/AuthContext'
-import { PrintecLogo } from '../components/PrintecLogo'
+import { useAuth } from '../../contexts/AuthContext'
+import { PrintecLogo } from '../../components/PrintecLogo'
 
 export function SignUpPage() {
   const navigate = useNavigate()

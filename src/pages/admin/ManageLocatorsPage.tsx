@@ -4,7 +4,7 @@ import {
   getLocatorSummaries,
   setLocatorCapacity,
   type LocatorSummary,
-} from '../lib/api'
+} from '../../lib/api'
 
 export function ManageLocatorsPage() {
   const [locators, setLocators] = useState<LocatorSummary[]>([])

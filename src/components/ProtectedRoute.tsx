@@ -1,7 +1,7 @@
 import React from 'react'
 import { Navigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
-import { PendingApprovalPage } from '../pages/PendingApprovalPage'
+import { PendingApprovalPage } from '../pages/auth/PendingApprovalPage'
 
 interface Props {
   children: React.ReactNode

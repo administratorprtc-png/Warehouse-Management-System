@@ -10,8 +10,8 @@ import {
   markItemThrow,
   type ExportRow,
   type InventoryListingRow,
-} from '../lib/api'
-import { exportRowsToExcel } from '../lib/exportExcel'
+} from '../../lib/api'
+import { exportRowsToExcel } from '../../lib/exportExcel'
 
 type ColumnKey = 'locator' | 'part' | 'description' | 'qty'
 

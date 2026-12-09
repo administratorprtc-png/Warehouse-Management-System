@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
-import { PrintableThermalLabel } from '../components/PrintableThermalLabel'
-import { ThermalPrintRoot } from '../components/ThermalPrintRoot'
-import { useThermalPrint } from '../hooks/useThermalPrint'
+import { PrintableThermalLabel } from '../../components/PrintableThermalLabel'
+import { ThermalPrintRoot } from '../../components/ThermalPrintRoot'
+import { useThermalPrint } from '../../hooks/useThermalPrint'
 import {
   createPrintLabels,
   getLabelByPart,
   getPartsMaster,
   type PartMaster,
-} from '../lib/api'
+} from '../../lib/api'
 import {
   buildLabelPayload,
   buildPrintPlan,
@@ -18,8 +18,8 @@ import {
   validatePrintItem,
   type LabelMode,
   type PlannedLabel,
-} from '../lib/label'
-import type { LabelForPrint } from '../lib/printAgent'
+} from '../../lib/label'
+import type { LabelForPrint } from '../../lib/printAgent'
 
 type QueueStatus = 'ready' | 'sent' | 'failed'
 

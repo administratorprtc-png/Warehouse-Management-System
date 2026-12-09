@@ -3,12 +3,12 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
   getLocatorSummaries,
   type LocatorSummary,
-} from '../lib/api'
-import { useAuth } from '../contexts/AuthContext'
-import { useOnlineStatus } from '../hooks/useOnlineStatus'
-import { useToday } from '../hooks/useToday'
-import { AddLocatorModal } from '../components/AddLocatorModal'
-import { PrintecLogo } from '../components/PrintecLogo'
+} from '../../lib/api'
+import { useAuth } from '../../contexts/AuthContext'
+import { useOnlineStatus } from '../../hooks/useOnlineStatus'
+import { useToday } from '../../hooks/useToday'
+import { AddLocatorModal } from '../../components/AddLocatorModal'
+import { PrintecLogo } from '../../components/PrintecLogo'
 
 export function HomePage() {
   const navigate = useNavigate()

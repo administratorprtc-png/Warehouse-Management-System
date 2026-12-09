@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { ThermalPrintRoot } from '../components/ThermalPrintRoot'
-import { useThermalPrint } from '../hooks/useThermalPrint'
+import { ThermalPrintRoot } from '../../components/ThermalPrintRoot'
+import { useThermalPrint } from '../../hooks/useThermalPrint'
 
 const DUMMY_ITEMS = [
   {

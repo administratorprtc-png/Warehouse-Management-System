@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { adminDeleteUser, adminSetUser, getProfiles, type Profile } from '../lib/api'
-import { useAuth } from '../contexts/AuthContext'
+import { adminDeleteUser, adminSetUser, getProfiles, type Profile } from '../../lib/api'
+import { useAuth } from '../../contexts/AuthContext'
 
 const MANAGE_USERS_PASSWORD = 'Printec2'
 

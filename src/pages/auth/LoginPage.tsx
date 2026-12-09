@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
-import { useAuth } from '../contexts/AuthContext'
-import { PrintecLogo } from '../components/PrintecLogo'
+import { useAuth } from '../../contexts/AuthContext'
+import { PrintecLogo } from '../../components/PrintecLogo'
 
 const MAX_FAILED_ATTEMPTS = 5
 const LOCKOUT_SECONDS = 60

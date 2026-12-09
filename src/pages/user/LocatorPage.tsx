@@ -11,13 +11,13 @@ import {
   relocateItem,
   type Locator,
   type Item,
-} from '../lib/api'
+} from '../../lib/api'
 import {
   formatScan,
   parseDirective,
   parseScan,
   type ParsedScan,
-} from '../lib/parser'
+} from '../../lib/parser'
 import {
   EXPIRED_LABEL,
   formatMdDate,
@@ -25,11 +25,11 @@ import {
   isExpired,
   isManualItem,
   toIsoDate,
-} from '../lib/md'
-import { useOnlineStatus } from '../hooks/useOnlineStatus'
-import { useToday } from '../hooks/useToday'
-import { AddManualItemModal, type ManualItemInput } from '../components/AddManualItemModal'
-import { playSuccessBeep, playErrorTone, playDuplicateBuzz } from '../lib/audio'
+} from '../../lib/md'
+import { useOnlineStatus } from '../../hooks/useOnlineStatus'
+import { useToday } from '../../hooks/useToday'
+import { AddManualItemModal, type ManualItemInput } from '../../components/AddManualItemModal'
+import { playSuccessBeep, playErrorTone, playDuplicateBuzz } from '../../lib/audio'
 
 type PendingEntry =
   | {

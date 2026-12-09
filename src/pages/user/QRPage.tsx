@@ -1,25 +1,25 @@
 import { useCallback, useEffect, useRef, useState, type TouchEvent } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
-import { CrispQRCode } from '../components/CrispQRCode'
-import { LinearBarcode } from '../components/LinearBarcode'
+import { CrispQRCode } from '../../components/CrispQRCode'
+import { LinearBarcode } from '../../components/LinearBarcode'
 import {
   getItemsByLocator,
   getLocatorById,
   getPartsMaster,
   type Item,
-} from '../lib/api'
+} from '../../lib/api'
 import {
   EXPIRED_LABEL,
   formatMdDate,
   getMdDate,
   isExpired,
   isManualItem,
-} from '../lib/md'
-import { useToday } from '../hooks/useToday'
-import { useThermalPrint } from '../hooks/useThermalPrint'
-import { generateLabelUnique } from '../lib/label'
-import { QrThermalPrintRoot } from '../components/QrThermalPrintRoot'
-import { ProfileButton } from '../components/ProfileDrawer'
+} from '../../lib/md'
+import { useToday } from '../../hooks/useToday'
+import { useThermalPrint } from '../../hooks/useThermalPrint'
+import { generateLabelUnique } from '../../lib/label'
+import { QrThermalPrintRoot } from '../../components/QrThermalPrintRoot'
+import { ProfileButton } from '../../components/ProfileDrawer'
 
 interface GalleryState {
   items: Item[]

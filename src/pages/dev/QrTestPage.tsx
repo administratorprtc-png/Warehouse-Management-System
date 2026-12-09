@@ -1,4 +1,4 @@
-import { QrSvg } from '../components/QrSvg'
+import { QrSvg } from '../../components/QrSvg'
 
 const TEST_PAYLOAD = 'JRY61-MA10.500.NER-WH26102300280084'
 

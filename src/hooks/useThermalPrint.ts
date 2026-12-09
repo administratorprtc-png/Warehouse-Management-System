@@ -52,7 +52,7 @@ function decodeImage(src: string): Promise<void> {
  * Pure thermal printing logic via window.print() and the OS printer driver.
  * No print agent or local connection is required.
  *
- * Sequence (per newQRcode.md):
+ * Sequence (per docs/newQRcode.md):
  *  1. Render all QR codes to data URLs
  *  2. Wait for the QR images to finish decoding
  *  3. Render the print root into <body> (portal)

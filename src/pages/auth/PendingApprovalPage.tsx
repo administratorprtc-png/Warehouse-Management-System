@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { useAuth } from '../contexts/AuthContext'
-import { PrintecLogo } from '../components/PrintecLogo'
+import { useAuth } from '../../contexts/AuthContext'
+import { PrintecLogo } from '../../components/PrintecLogo'
 
 export function PendingApprovalPage() {
   const { user, refreshProfile, signOut } = useAuth()
