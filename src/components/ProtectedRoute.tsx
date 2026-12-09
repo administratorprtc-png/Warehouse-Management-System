@@ -7,9 +7,15 @@ interface Props {
   children: React.ReactNode
   requireAdmin?: boolean
   staffOnly?: boolean
+  blockDesktop?: boolean
 }
 
-export function ProtectedRoute({ children, requireAdmin = false, staffOnly = false }: Props) {
+export function ProtectedRoute({
+  children,
+  requireAdmin = false,
+  staffOnly = false,
+  blockDesktop = false,
+}: Props) {
   const { session, loading, user } = useAuth()
   const location = useLocation()
 
@@ -37,6 +43,10 @@ export function ProtectedRoute({ children, requireAdmin = false, staffOnly = fal
 
   if (staffOnly && user.isAdmin) {
     return <Navigate to="/admin" replace />
+  }
+
+  if (blockDesktop && user.isUserDesktop) {
+    return <Navigate to="/" replace />
   }
 
   return <>{children}</>

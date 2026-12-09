@@ -57,7 +57,11 @@ export function ManageUsersPage() {
     setPasswordError('Incorrect password')
   }
 
-  const update = async (row: Profile, approved: boolean, role: 'staff' | 'admin') => {
+  const update = async (
+    row: Profile,
+    approved: boolean,
+    role: 'staff' | 'admin' | 'user-desktop'
+  ) => {
     setBusyId(row.id)
     setError(null)
     try {
@@ -220,15 +224,28 @@ export function ManageUsersPage() {
 
                         {/* Role */}
                         <td className="px-4 py-3 whitespace-nowrap">
-                          <span
-                            className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                          <select
+                            value={row.role}
+                            disabled={busy || isSelf}
+                            onChange={(e) =>
+                              void update(
+                                row,
+                                row.approved,
+                                e.target.value as 'staff' | 'admin' | 'user-desktop'
+                              )
+                            }
+                            className={`rounded-lg border px-2 py-1 text-[10px] font-bold uppercase cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${
                               row.role === 'admin'
-                                ? 'bg-primary-50 text-primary-700 border border-primary-200'
-                                : 'bg-surface-muted text-ink-secondary border border-slate-200'
+                                ? 'bg-primary-50 text-primary-700 border-primary-200'
+                                : row.role === 'user-desktop'
+                                ? 'bg-amber-50 text-amber-700 border-amber-200'
+                                : 'bg-surface-muted text-ink-secondary border-slate-200'
                             }`}
                           >
-                            {row.role.toUpperCase()}
-                          </span>
+                            <option value="staff">User</option>
+                            <option value="user-desktop">User-Desktop</option>
+                            <option value="admin">Admin</option>
+                          </select>
                         </td>
 
                         {/* Status */}
@@ -256,18 +273,6 @@ export function ManageUsersPage() {
                               className="rounded-lg border border-border px-2.5 py-1 text-[11px] font-semibold text-ink hover:bg-slate-50 disabled:opacity-40 transition"
                             >
                               {row.approved ? 'Revoke access' : 'Approve'}
-                            </button>
-
-                            {/* Toggle Role */}
-                            <button
-                              type="button"
-                              disabled={busy || isSelf}
-                              onClick={() =>
-                                void update(row, row.approved, row.role === 'admin' ? 'staff' : 'admin')
-                              }
-                              className="rounded-lg border border-border px-2.5 py-1 text-[11px] font-semibold text-ink hover:bg-slate-50 disabled:opacity-40 transition"
-                            >
-                              {row.role === 'admin' ? 'Remove admin' : 'Make admin'}
                             </button>
 
                             {/* Delete User Button */}

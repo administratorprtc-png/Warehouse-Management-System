@@ -66,7 +66,7 @@ export async function getProfiles(): Promise<Profile[]> {
 export async function adminSetUser(
   userId: string,
   approved: boolean,
-  role: 'staff' | 'admin'
+  role: 'staff' | 'admin' | 'user-desktop'
 ): Promise<void> {
   const { error } = await (supabase as any).rpc('admin_set_user', {
     user_id: userId,

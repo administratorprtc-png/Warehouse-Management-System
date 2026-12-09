@@ -28,7 +28,9 @@ import {
 } from '../../lib/md'
 import { useOnlineStatus } from '../../hooks/useOnlineStatus'
 import { useToday } from '../../hooks/useToday'
+import { useAuth } from '../../contexts/AuthContext'
 import { AddManualItemModal, type ManualItemInput } from '../../components/AddManualItemModal'
+import { ScanInputBar } from '../../components/ScanInputBar'
 import { playSuccessBeep, playErrorTone, playDuplicateBuzz } from '../../lib/audio'
 
 type PendingEntry =
@@ -60,6 +62,8 @@ export function LocatorPage() {
   const modeLabel = mode.toUpperCase()
   const isOnline = useOnlineStatus()
   const today = useToday()
+  const { user } = useAuth()
+  const isDesktop = user?.role === 'user-desktop'
 
   const [locator, setLocator] = useState<Locator | null>(null)
   const [items, setItems] = useState<Item[]>([])
@@ -565,16 +569,18 @@ export function LocatorPage() {
         </div>
 
         <div className="flex items-center gap-1.5">
-          {/* QR View button */}
-          <button
-            type="button"
-            onClick={() => navigate(`/locators/${locator.id}/qr`)}
-            className="flex h-10 items-center gap-1 px-3 rounded-xl border border-border bg-white text-ink-secondary hover:text-ink active:scale-95 text-xs font-semibold"
-            title="Open QR Viewer"
-          >
-            <span className="material-symbols-rounded text-base">qr_code</span>
-            <span>QR</span>
-          </button>
+          {/* QR View button (hidden for user-desktop) */}
+          {!isDesktop && (
+            <button
+              type="button"
+              onClick={() => navigate(`/locators/${locator.id}/qr`)}
+              className="flex h-10 items-center gap-1 px-3 rounded-xl border border-border bg-white text-ink-secondary hover:text-ink active:scale-95 text-xs font-semibold"
+              title="Open QR Viewer"
+            >
+              <span className="material-symbols-rounded text-base">qr_code</span>
+              <span>QR</span>
+            </button>
+          )}
         </div>
       </header>
 
@@ -606,22 +612,24 @@ export function LocatorPage() {
         </div>
       )}
 
-      {/* Hidden input keeps the hardware wedge scanner connected */}
-      <input
-        ref={scanInputRef}
-        type="text"
-        inputMode="none"
-        autoComplete="off"
-        className="fixed -top-96 left-0 opacity-0 pointer-events-none"
-        aria-hidden="true"
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') {
-            const value = e.currentTarget.value
-            e.currentTarget.value = ''
-            if (value.trim()) processScan(value)
-          }
-        }}
-      />
+      {/* Hidden input keeps the hardware wedge scanner connected (regular users) */}
+      {!isDesktop && (
+        <input
+          ref={scanInputRef}
+          type="text"
+          inputMode="none"
+          autoComplete="off"
+          className="fixed -top-96 left-0 opacity-0 pointer-events-none"
+          aria-hidden="true"
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              const value = e.currentTarget.value
+              e.currentTarget.value = ''
+              if (value.trim()) processScan(value)
+            }
+          }}
+        />
+      )}
 
       {/* Scan result popup */}
       {scanToast && (
@@ -786,41 +794,53 @@ export function LocatorPage() {
 
       {/* Fixed Bottom Action Buttons */}
       <footer className="fixed bottom-0 inset-x-0 z-30 border-t border-border bg-white px-4 py-3 shadow-lg">
-        <div className="flex flex-col gap-2">
-          <button
-            type="button"
-            onClick={isCameraActive ? stopCamera : startCamera}
-            className="btn-secondary w-full"
-          >
-            <span className="material-symbols-rounded text-lg">photo_camera</span>
-            {mode === 'move' ? 'Scan Item QR to Move' : 'Scan QR Code'}
-          </button>
-
-          {mode === 'in' && (
+        {isDesktop ? (
+          <div className="flex flex-col gap-1.5">
+            <ScanInputBar
+              onScan={processScan}
+              placeholder={`Scan item QR (${modeLabel})…`}
+            />
+            <p className="text-center text-[10px] font-semibold uppercase tracking-wide text-ink-muted">
+              Hand scanner aktif · {modeLabel} mode
+            </p>
+          </div>
+        ) : (
+          <div className="flex flex-col gap-2">
             <button
               type="button"
-              onClick={() => setIsManualModalOpen(true)}
+              onClick={isCameraActive ? stopCamera : startCamera}
               className="btn-secondary w-full"
             >
-              <span className="material-symbols-rounded text-lg">edit_note</span>
-              Add Manual Item
+              <span className="material-symbols-rounded text-lg">photo_camera</span>
+              {mode === 'move' ? 'Scan Item QR to Move' : 'Scan QR Code'}
             </button>
-          )}
 
-          <button
-            type="button"
-            disabled={items.length === 0}
-            onClick={() =>
-              navigate(`/locators/${locator.id}/qr`, {
-                state: { items, locatorCode: locator.code },
-              })
-            }
-            className="btn-primary w-full"
-          >
-            <span className="material-symbols-rounded text-lg">qr_code_2</span>
-            QR Labels
-          </button>
-        </div>
+            {mode === 'in' && (
+              <button
+                type="button"
+                onClick={() => setIsManualModalOpen(true)}
+                className="btn-secondary w-full"
+              >
+                <span className="material-symbols-rounded text-lg">edit_note</span>
+                Add Manual Item
+              </button>
+            )}
+
+            <button
+              type="button"
+              disabled={items.length === 0}
+              onClick={() =>
+                navigate(`/locators/${locator.id}/qr`, {
+                  state: { items, locatorCode: locator.code },
+                })
+              }
+              className="btn-primary w-full"
+            >
+              <span className="material-symbols-rounded text-lg">qr_code_2</span>
+              QR Labels
+            </button>
+          </div>
+        )}
       </footer>
 
       <AddManualItemModal

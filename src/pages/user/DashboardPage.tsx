@@ -13,6 +13,7 @@ import { formatScan, parseDirective, type ParseVersion } from '../../lib/parser'
 import { resolveDirective, type ScanSessionState } from '../../lib/scanFlow'
 import { getMdDate, isExpired, formatMdDate } from '../../lib/md'
 import { playSuccessBeep, playErrorTone, playDuplicateBuzz } from '../../lib/audio'
+import { ScanInputBar } from '../../components/ScanInputBar'
 
 interface ScannedOutItem {
   id: string
@@ -32,6 +33,7 @@ export function DashboardPage() {
   const navigate = useNavigate()
   const { user, signOut } = useAuth()
   const today = new Date()
+  const isDesktop = user?.role === 'user-desktop'
 
   // Redirect admin directly to admin dashboard
   useEffect(() => {
@@ -412,22 +414,24 @@ export function DashboardPage() {
       className={`h-screen w-full bg-[#F8FAFC] text-[#0F172A] antialiased flex flex-col fixed inset-0 ${activeTab === 2 ? 'overflow-y-auto' : 'overflow-hidden'
         }`}
     >
-      {/* Hidden input keeps the hardware wedge scanner connected (Identical to LocatorPage) */}
-      <input
-        ref={scanInputRef}
-        type="text"
-        inputMode="none"
-        autoComplete="off"
-        className="fixed -top-96 left-0 opacity-0 pointer-events-none"
-        aria-hidden="true"
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') {
-            const value = e.currentTarget.value
-            e.currentTarget.value = ''
-            if (value.trim()) processScanCode(value)
-          }
-        }}
-      />
+      {/* Hidden input keeps the hardware wedge scanner connected (regular users) */}
+      {!isDesktop && (
+        <input
+          ref={scanInputRef}
+          type="text"
+          inputMode="none"
+          autoComplete="off"
+          className="fixed -top-96 left-0 opacity-0 pointer-events-none"
+          aria-hidden="true"
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              const value = e.currentTarget.value
+              e.currentTarget.value = ''
+              if (value.trim()) processScanCode(value)
+            }
+          }}
+        />
+      )}
 
       {/* Scan result popup (Identical to LocatorPage) */}
       {scanToast && (
@@ -762,15 +766,24 @@ export function DashboardPage() {
       {/* Fixed Bottom Actions for Tab 2 (Scan OUT) */}
       {activeTab === 2 && (
         <div className="fixed bottom-14 inset-x-0 bg-white/95 backdrop-blur-sm border-t border-[#E2E8F0] px-4 py-2.5 z-30 flex flex-col gap-2">
-          {/* Camera Button at Bottom (Same as IN / LocatorPage) */}
-          <button
-            type="button"
-            onClick={isCameraActive ? stopCamera : startCamera}
-            className="w-full h-11 px-4 bg-[#F8FAFC] border border-[#CBD5E1] text-[#1E3A8A] rounded-xl text-[13px] font-semibold flex items-center justify-center gap-2 active:bg-[#E2E8F0] shadow-2xs"
-          >
-            <span className="material-symbols-outlined text-[18px]">photo_camera</span>
-            <span>{isCameraActive ? 'Close Camera' : 'Scan QR Code'}</span>
-          </button>
+          {isDesktop ? (
+            /* Hand scanner bar (user-desktop) */
+            <ScanInputBar
+              onScan={processScanCode}
+              placeholder="Scan locator / item QR…"
+              disabled={isSubmitModalOpen || isLogoutModalOpen}
+            />
+          ) : (
+            /* Camera Button at Bottom (regular users) */
+            <button
+              type="button"
+              onClick={isCameraActive ? stopCamera : startCamera}
+              className="w-full h-11 px-4 bg-[#F8FAFC] border border-[#CBD5E1] text-[#1E3A8A] rounded-xl text-[13px] font-semibold flex items-center justify-center gap-2 active:bg-[#E2E8F0] shadow-2xs"
+            >
+              <span className="material-symbols-outlined text-[18px]">photo_camera</span>
+              <span>{isCameraActive ? 'Close Camera' : 'Scan QR Code'}</span>
+            </button>
+          )}
 
           {/* Batch Submit Button when items are queued */}
           {queue.length > 0 && (

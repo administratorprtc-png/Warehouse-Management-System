@@ -74,7 +74,7 @@ export default function App() {
             <Route
               path="/locators/:id/qr"
               element={
-                <ProtectedRoute>
+                <ProtectedRoute blockDesktop>
                   <QRPage />
                 </ProtectedRoute>
               }

@@ -17,6 +17,7 @@ export function HomePage() {
   const { user } = useAuth()
   const isOnline = useOnlineStatus()
   const today = useToday()
+  const isDesktop = user?.role === 'user-desktop'
 
   useEffect(() => {
     if (user?.isAdmin) {
@@ -60,8 +61,10 @@ export function HomePage() {
 
   return (
     <div className="flex min-h-screen flex-col bg-surface-subtle pb-28">
-      {/* Top App Header */}
-      <header className="sticky top-0 z-30 flex items-center justify-between border-b border-border bg-white/95 px-4 py-3 backdrop-blur-sm">
+      {/* Sticky Header + Search Bar (IN / MOVE) */}
+      <div className="sticky top-0 z-30 bg-surface-subtle">
+        {/* Top App Header */}
+        <header className="flex items-center justify-between border-b border-border bg-white/95 px-4 py-3 backdrop-blur-sm">
         <div className="flex items-center gap-2.5">
           <PrintecLogo className="w-9 h-9 !rounded-xl" />
           <div>
@@ -119,32 +122,33 @@ export function HomePage() {
             </button>
           )}
         </div>
-      </header>
+        </header>
 
-      {/* Search Bar (live filter only) */}
-      <section className="px-4 pt-4">
-        <div className="relative flex items-center">
-          <span className="material-symbols-rounded absolute left-3.5 text-xl text-ink-muted pointer-events-none">
-            search
-          </span>
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search..."
-            className="input-field pl-10 pr-10 font-medium"
-          />
-          {searchQuery ? (
-            <button
-              type="button"
-              onClick={() => setSearchQuery('')}
-              className="absolute right-2.5 p-1 text-ink-muted hover:text-ink"
-            >
-              <span className="material-symbols-rounded text-lg">cancel</span>
-            </button>
-          ) : null}
-        </div>
-      </section>
+        {/* Search Bar (live filter only) */}
+        <section className="border-b border-border bg-surface-subtle px-4 py-3">
+          <div className="relative flex items-center">
+            <span className="material-symbols-rounded absolute left-3.5 text-xl text-ink-muted pointer-events-none">
+              search
+            </span>
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search..."
+              className="input-field pl-10 pr-10 font-medium"
+            />
+            {searchQuery ? (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                className="absolute right-2.5 p-1 text-ink-muted hover:text-ink"
+              >
+                <span className="material-symbols-rounded text-lg">cancel</span>
+              </button>
+            ) : null}
+          </div>
+        </section>
+      </div>
 
       {/* Main Content: Locator List */}
       <main className="px-4 pt-4 flex-1">
@@ -310,17 +314,19 @@ export function HomePage() {
         )}
       </main>
 
-      {/* Floating Action Button (+ Add Locator) */}
-      <div className="fixed bottom-6 right-6 z-20">
-        <button
-          type="button"
-          onClick={() => setIsAddModalOpen(true)}
-          className="flex h-14 items-center gap-2 rounded-2xl bg-primary-600 px-5 text-sm font-bold text-white shadow-fab transition-transform active:scale-95"
-        >
-          <span className="material-symbols-rounded text-2xl">add</span>
-          <span>Add Locator</span>
-        </button>
-      </div>
+      {/* Floating Action Button (+ Add Locator) — hidden for user-desktop */}
+      {!isDesktop && (
+        <div className="fixed bottom-6 right-6 z-20">
+          <button
+            type="button"
+            onClick={() => setIsAddModalOpen(true)}
+            className="flex h-14 items-center gap-2 rounded-2xl bg-primary-600 px-5 text-sm font-bold text-white shadow-fab transition-transform active:scale-95"
+          >
+            <span className="material-symbols-rounded text-2xl">add</span>
+            <span>Add Locator</span>
+          </button>
+        </div>
+      )}
 
       {/* Add Locator Bottom Sheet */}
       <AddLocatorModal
