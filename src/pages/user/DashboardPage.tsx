@@ -4,13 +4,12 @@ import { Html5Qrcode } from 'html5-qrcode'
 import { useAuth } from '../../contexts/AuthContext'
 import {
   createPendingScan,
-  findStockByPart,
-  getLocatorByCode,
+  findStockByPartAnyLocator,
+  findStockByUniqueAnyLocator,
   getPartsMaster,
   submitPendingScan,
 } from '../../lib/api'
 import { formatScan, parseDirective, type ParseVersion } from '../../lib/parser'
-import { resolveDirective, type ScanSessionState } from '../../lib/scanFlow'
 import { getMdDate, isExpired, formatMdDate } from '../../lib/md'
 import { playSuccessBeep, playErrorTone, playDuplicateBuzz } from '../../lib/audio'
 import { ScanInputBar } from '../../components/ScanInputBar'
@@ -51,14 +50,6 @@ export function DashboardPage() {
   useEffect(() => {
     queueRef.current = queue
   }, [queue])
-
-  const [scanSession, setScanSession] = useState<ScanSessionState>({
-    locator: null,
-  })
-  const scanSessionRef = useRef(scanSession)
-  useEffect(() => {
-    scanSessionRef.current = scanSession
-  }, [scanSession])
 
   const [isCameraActive, setIsCameraActive] = useState(false)
   const [isSubmitModalOpen, setIsSubmitModalOpen] = useState(false)
@@ -189,25 +180,21 @@ export function DashboardPage() {
       isProcessingRef.current = true
 
       try {
-        const resolution = resolveDirective(
-          scanSessionRef.current,
-          parseDirective(trimmed, knownPartsRef.current)
-        )
+        const directive = parseDirective(trimmed, knownPartsRef.current)
 
-        if (resolution.kind === 'locator') {
-          setScanSession(resolution.state)
-          playSuccessBeep()
-          showScanToast('success', resolution.message)
-          return
-        }
-
-        if (resolution.kind === 'blocked') {
+        if (directive.kind === 'locator') {
           playErrorTone()
-          showScanToast('error', resolution.message)
+          showScanToast('error', 'No locator needed for OUT — scan an item QR instead.')
           return
         }
 
-        const item = resolution.item
+        const item = directive.item
+        if (!item) {
+          playErrorTone()
+          showScanToast('error', `Unrecognized scan format: "${trimmed}"`)
+          return
+        }
+
         const isDuplicate = queueRef.current.some(
           (queued) => queued.part.toUpperCase() === item.item_name.toUpperCase()
         )
@@ -217,19 +204,16 @@ export function DashboardPage() {
           return
         }
 
-        const locatorRecord = await getLocatorByCode(resolution.locator)
-        if (!locatorRecord) {
-          playErrorTone()
-          showScanToast('error', `Locator "${resolution.locator}" was not found.`)
-          return
-        }
+        const itemRecord =
+          (item.unique_id
+            ? await findStockByUniqueAnyLocator(item.unique_id)
+            : null) ?? (await findStockByPartAnyLocator(item.item_name))
 
-        const itemRecord = await findStockByPart(locatorRecord.id, item.item_name)
         if (!itemRecord) {
           playErrorTone()
           showScanToast(
             'error',
-            `Part "${item.item_name}" is not in stock in locator ${resolution.locator}.`
+            `Item "${item.item_name}" is not in the inventory. Cannot be saved.`
           )
           return
         }
@@ -237,31 +221,15 @@ export function DashboardPage() {
         const partCode = formatScan(item)
         const expired = isExpired(itemRecord, today)
         const itemMd = getMdDate(itemRecord, today)
-        let pendingId: string | null = null
-        let pendingStoredLocally = false
-
-        try {
-          pendingId = await createPendingScan({
-            locator: resolution.locator,
-            locatorId: locatorRecord.id,
-            part: item.item_name,
-            description: itemRecord.item_name,
-            qty: item.qty,
-            partCode,
-            parseVersion: resolution.parseVersion,
-          })
-        } catch {
-          pendingStoredLocally = true
-        }
 
         const newItem: ScannedOutItem = {
           id: itemRecord.id,
           name: itemRecord.item_name,
           part: item.item_name,
-          locator: resolution.locator,
-          locatorId: locatorRecord.id,
-          parseVersion: resolution.parseVersion,
-          pendingId,
+          locator: itemRecord.locators?.code ?? '-',
+          locatorId: itemRecord.locator_id,
+          parseVersion: item.parse_version,
+          pendingId: null,
           qty: item.qty,
           partCode,
           isExpired: expired,
@@ -269,13 +237,8 @@ export function DashboardPage() {
         }
 
         setQueue((prev) => [newItem, ...prev])
-        if (pendingStoredLocally) {
-          playErrorTone()
-          showScanToast('error', `Pending scan for ${item.item_name} saved locally for retry`)
-        } else {
-          playSuccessBeep()
-          showScanToast('success', `${newItem.name} (${newItem.qty} pcs) → ${resolution.locator}`)
-        }
+        playSuccessBeep()
+        showScanToast('success', `${newItem.name} (${newItem.qty} pcs) ready to submit`)
       } catch (err: unknown) {
         playErrorTone()
         showScanToast('error', err instanceof Error ? err.message : 'Failed to process scan.')
@@ -363,12 +326,13 @@ export function DashboardPage() {
           let pendingId = item.pendingId
           if (!pendingId) {
             pendingId = await createPendingScan({
-              locator: item.locator,
+              locator: 'OUT',
               locatorId: item.locatorId,
               part: item.part,
               description: item.name,
               qty: item.qty,
               partCode: item.partCode,
+              mode: 'OUT',
               parseVersion: item.parseVersion,
             })
             workingQueue[idx] = { ...item, pendingId }
@@ -583,12 +547,9 @@ export function DashboardPage() {
               </div>
 
               <div className="flex flex-wrap items-center gap-2 px-1">
-                <span className="px-2.5 py-1 rounded-full bg-white border border-[#CBD5E1] font-mono text-[11px] text-[#1E3A8A]">
-                  Locator: {scanSession.locator ?? '-'}
+                <span className="text-[11px] text-[#475569]">
+                  Scan an item QR — no locator needed. Items are checked against inventory before they can be added.
                 </span>
-                {!scanSession.locator && (
-                  <span className="text-[11px] text-[#475569]">Scan a locator before scanning item tickets</span>
-                )}
               </div>
 
               <div id="queue-list" className="flex flex-col gap-3">
@@ -770,7 +731,7 @@ export function DashboardPage() {
             /* Hand scanner bar (user-desktop) */
             <ScanInputBar
               onScan={processScanCode}
-              placeholder="Scan locator / item QR…"
+              placeholder="Scan item QR…"
               disabled={isSubmitModalOpen || isLogoutModalOpen}
             />
           ) : (
