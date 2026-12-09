@@ -776,6 +776,15 @@ export interface Database {
         Args: { p_pending_id: string }
         Returns: string | null
       }
+      submit_out_scan: {
+        Args: {
+          p_part: string
+          p_qty: number
+          p_unique?: string | null
+          p_locator_id?: string | null
+        }
+        Returns: string
+      }
       throw_lot: {
         Args: { p_part: string; p_total_qty: number; p_unique_code: string | null }
         Returns: undefined

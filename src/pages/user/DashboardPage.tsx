@@ -3,35 +3,17 @@ import { useNavigate } from 'react-router-dom'
 import { Html5Qrcode } from 'html5-qrcode'
 import { useAuth } from '../../contexts/AuthContext'
 import {
-  createPendingScan,
-  findStockByPartAnyLocator,
-  findStockByUniqueAnyLocator,
   getPartsMaster,
-  submitPendingScan,
+  submitOutScan,
 } from '../../lib/api'
-import { formatScan, parseDirective, type ParseVersion } from '../../lib/parser'
-import { getMdDate, isExpired, formatMdDate } from '../../lib/md'
+import { parseScan } from '../../lib/parser'
+import { createOutScanItem, type OutScanQueueItem } from '../../lib/outScan'
 import { playSuccessBeep, playErrorTone, playDuplicateBuzz } from '../../lib/audio'
 import { ScanInputBar } from '../../components/ScanInputBar'
-
-interface ScannedOutItem {
-  id: string
-  name: string
-  part: string
-  locator: string
-  locatorId: string
-  parseVersion: ParseVersion
-  pendingId: string | null
-  qty: number
-  partCode: string
-  isExpired: boolean
-  mdDate: string | null
-}
 
 export function DashboardPage() {
   const navigate = useNavigate()
   const { user, signOut } = useAuth()
-  const today = new Date()
   const isDesktop = user?.role === 'user-desktop'
 
   // Redirect admin directly to admin dashboard
@@ -45,14 +27,14 @@ export function DashboardPage() {
   const [activeTab, setActiveTab] = useState<1 | 2 | 3>(1)
 
   // ─── STATE SCAN OUT ───────────────────────────────────────────────
-  const [queue, setQueue] = useState<ScannedOutItem[]>([])
-  const queueRef = useRef<ScannedOutItem[]>(queue)
+  const [queue, setQueue] = useState<OutScanQueueItem[]>([])
+  const queueRef = useRef<OutScanQueueItem[]>(queue)
   useEffect(() => {
     queueRef.current = queue
   }, [queue])
+  const submittedKeysRef = useRef<Set<string>>(new Set())
 
   const [isCameraActive, setIsCameraActive] = useState(false)
-  const [isSubmitModalOpen, setIsSubmitModalOpen] = useState(false)
   const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [actionFeedback, setActionFeedback] = useState<string | null>(null)
@@ -143,112 +125,77 @@ export function DashboardPage() {
 
   // Keep input focused for continuous hardware scanning on Tab 2 (Identical to LocatorPage)
   useEffect(() => {
-    if (activeTab === 2 && !isCameraActive && !isSubmitModalOpen && !isLogoutModalOpen) {
+    if (activeTab === 2 && !isCameraActive && !isSubmitting && !isLogoutModalOpen) {
       scanInputRef.current?.focus()
     }
-  }, [activeTab, isCameraActive, isSubmitModalOpen, isLogoutModalOpen, queue])
+  }, [activeTab, isCameraActive, isSubmitting, isLogoutModalOpen, queue])
 
   // Keep input focused when user clicks anywhere on Tab 2 (unless clicking buttons/inputs)
   useEffect(() => {
     const handleGlobalClick = (e: MouseEvent) => {
-      if (activeTab !== 2 || isCameraActive || isSubmitModalOpen || isLogoutModalOpen) return
+      if (activeTab !== 2 || isCameraActive || isSubmitting || isLogoutModalOpen) return
       const target = e.target as HTMLElement | null
       if (target?.closest('button, a, input, select, textarea, [role="button"]')) return
       scanInputRef.current?.focus()
     }
     window.addEventListener('click', handleGlobalClick)
     return () => window.removeEventListener('click', handleGlobalClick)
-  }, [activeTab, isCameraActive, isSubmitModalOpen, isLogoutModalOpen])
+  }, [activeTab, isCameraActive, isSubmitting, isLogoutModalOpen])
 
-  // Process Item Scan (Both from wedge scanner & camera)
-  const processScanCode = useCallback(
-    async (rawText: string) => {
-      const now = Date.now()
-      const trimmed = rawText.trim()
-      if (!trimmed) return
+  // Process Item Scan (Both from wedge scanner & camera). OUT never needs a
+  // locator: every scan is queued as an item and the server resolves the
+  // source locator from the unique code at submit time.
+  const processScanCode = useCallback(async (rawText: string) => {
+    const now = Date.now()
+    const trimmed = rawText.trim()
+    if (!trimmed) return
 
-      if (
-        trimmed === lastScanCodeRef.current &&
-        now - lastScanTimeRef.current < 1000
-      ) {
+    if (trimmed === lastScanCodeRef.current && now - lastScanTimeRef.current < 1000) {
+      return
+    }
+    lastScanTimeRef.current = now
+    lastScanCodeRef.current = trimmed
+
+    if (isProcessingRef.current) return
+    isProcessingRef.current = true
+
+    try {
+      const result = parseScan(trimmed, knownPartsRef.current)
+      if (!result.ok) {
+        playErrorTone()
+        showScanToast('error', `Unrecognized scan format: "${trimmed}"`)
         return
       }
-      lastScanTimeRef.current = now
-      lastScanCodeRef.current = trimmed
 
-      if (isProcessingRef.current) return
-      isProcessingRef.current = true
+      const newItem = createOutScanItem(trimmed, result.value)
 
-      try {
-        const directive = parseDirective(trimmed, knownPartsRef.current)
-
-        if (directive.kind === 'locator') {
-          playErrorTone()
-          showScanToast('error', 'No locator needed for OUT — scan an item QR instead.')
-          return
-        }
-
-        const item = directive.item
-        if (!item) {
-          playErrorTone()
-          showScanToast('error', `Unrecognized scan format: "${trimmed}"`)
-          return
-        }
-
-        const isDuplicate = queueRef.current.some(
-          (queued) => queued.part.toUpperCase() === item.item_name.toUpperCase()
-        )
-        if (isDuplicate) {
-          playDuplicateBuzz()
-          showScanToast('duplicate', `${item.item_name} is already in the queue!`)
-          return
-        }
-
-        const itemRecord =
-          (item.unique_id
-            ? await findStockByUniqueAnyLocator(item.unique_id)
-            : null) ?? (await findStockByPartAnyLocator(item.item_name))
-
-        if (!itemRecord) {
-          playErrorTone()
-          showScanToast(
-            'error',
-            `Item "${item.item_name}" is not in the inventory. Cannot be saved.`
-          )
-          return
-        }
-
-        const partCode = formatScan(item)
-        const expired = isExpired(itemRecord, today)
-        const itemMd = getMdDate(itemRecord, today)
-
-        const newItem: ScannedOutItem = {
-          id: itemRecord.id,
-          name: itemRecord.item_name,
-          part: item.item_name,
-          locator: itemRecord.locators?.code ?? '-',
-          locatorId: itemRecord.locator_id,
-          parseVersion: item.parse_version,
-          pendingId: null,
-          qty: item.qty,
-          partCode,
-          isExpired: expired,
-          mdDate: formatMdDate(itemMd),
-        }
-
-        setQueue((prev) => [newItem, ...prev])
-        playSuccessBeep()
-        showScanToast('success', `${newItem.name} (${newItem.qty} pcs) ready to submit`)
-      } catch (err: unknown) {
-        playErrorTone()
-        showScanToast('error', err instanceof Error ? err.message : 'Failed to process scan.')
-      } finally {
-        isProcessingRef.current = false
-        scanInputRef.current?.focus()
+      if (submittedKeysRef.current.has(newItem.key)) {
+        playDuplicateBuzz()
+        showScanToast('duplicate', `${newItem.unique ?? newItem.partCode} was already submitted OUT!`)
+        return
       }
-    },
-    [today]
-  )
+
+      if (queueRef.current.some((queued) => queued.key === newItem.key)) {
+        playDuplicateBuzz()
+        showScanToast('duplicate', `${newItem.unique ?? newItem.partCode} is already in the queue!`)
+        return
+      }
+
+      setQueue((prev) => {
+        const next = [newItem, ...prev]
+        queueRef.current = next
+        return next
+      })
+      playSuccessBeep()
+      showScanToast('success', `${newItem.part} (${newItem.qty} pcs) ready to submit`)
+    } catch (err: unknown) {
+      playErrorTone()
+      showScanToast('error', err instanceof Error ? err.message : 'Failed to process scan.')
+    } finally {
+      isProcessingRef.current = false
+      scanInputRef.current?.focus()
+    }
+  }, [])
 
   // Camera controls (Identical to LocatorPage system)
   const startCamera = async () => {
@@ -308,58 +255,55 @@ export function DashboardPage() {
   }
 
   // Remove single item from queue
-  const removeItem = (index: number) => {
-    setQueue((prev) => prev.filter((_, i) => i !== index))
+  const removeItem = (key: string) => {
+    setQueue((prev) => prev.filter((item) => item.key !== key))
   }
 
-  // Batch submit to database
-  const confirmSubmitOut = async () => {
-    if (queue.length === 0) return
+  // Submit every queued item. Each RPC resolves the source locator by unique
+  // and removes the item from that locator. Failed items stay in the queue.
+  const submitOutQueue = async () => {
+    const workingQueue = queueRef.current
+    if (workingQueue.length === 0 || isSubmitting) return
+
     setIsSubmitting(true)
-    const workingQueue = [...queue]
-    const succeededIndexes: number[] = []
+    const succeededKeys = new Set<string>()
+    const failures: string[] = []
 
     try {
-      for (let idx = 0; idx < workingQueue.length; idx += 1) {
-        const item = workingQueue[idx]
+      for (const item of workingQueue) {
         try {
-          let pendingId = item.pendingId
-          if (!pendingId) {
-            pendingId = await createPendingScan({
-              locator: 'OUT',
-              locatorId: item.locatorId,
-              part: item.part,
-              description: item.name,
-              qty: item.qty,
-              partCode: item.partCode,
-              mode: 'OUT',
-              parseVersion: item.parseVersion,
-            })
-            workingQueue[idx] = { ...item, pendingId }
-          }
-          await submitPendingScan(pendingId)
-          succeededIndexes.push(idx)
+          await submitOutScan({
+            part: item.part,
+            qty: item.qty,
+            unique: item.unique,
+          })
+          succeededKeys.add(item.key)
+          submittedKeysRef.current.add(item.key)
         } catch (err: unknown) {
-          setQueue(workingQueue)
-          playErrorTone()
-          showScanToast(
-            'error',
-            `Failed to submit ${item.name}: ${err instanceof Error ? err.message : 'Failed to save to database.'} The queue has been kept.`
+          failures.push(
+            `${item.part}: ${err instanceof Error ? err.message : 'Failed to save to database.'}`
           )
-          return
         }
       }
 
-      const remaining = workingQueue.filter((_, idx) => !succeededIndexes.includes(idx))
-      setQueue(remaining)
-      if (remaining.length === 0) setIsSubmitModalOpen(false)
-      playSuccessBeep()
-      showScanToast(
-        'success',
-        `${succeededIndexes.length} item${succeededIndexes.length === 1 ? '' : 's'} submitted!`
-      )
+      setQueue((prev) => prev.filter((item) => !succeededKeys.has(item.key)))
+
+      if (failures.length > 0) {
+        playErrorTone()
+        showScanToast(
+          'error',
+          `${failures.length} item${failures.length === 1 ? '' : 's'} failed — ${failures[0]} (kept in queue)`
+        )
+      } else {
+        playSuccessBeep()
+        showScanToast(
+          'success',
+          `${succeededKeys.size} item${succeededKeys.size === 1 ? '' : 's'} submitted!`
+        )
+      }
     } finally {
       setIsSubmitting(false)
+      scanInputRef.current?.focus()
     }
   }
 
@@ -548,7 +492,7 @@ export function DashboardPage() {
 
               <div className="flex flex-wrap items-center gap-2 px-1">
                 <span className="text-[11px] text-[#475569]">
-                  Scan an item QR — no locator needed. Items are checked against inventory before they can be added.
+                  Scan an item QR — no locator needed. Duplicate unique is blocked; the source locator is resolved when you submit.
                 </span>
               </div>
 
@@ -562,50 +506,35 @@ export function DashboardPage() {
                 ) : (
                   queue.map((item, idx) => (
                     <article
-                      key={`${item.id}-${idx}`}
-                      className={`${item.isExpired
-                        ? 'bg-[#FEE2E2] border-[#DC2626]/40'
-                        : 'bg-white border-[#CBD5E1]'
-                        } border rounded-xl p-3.5 flex items-start justify-between gap-2.5 shadow-xs`}
+                      key={`${item.key}-${idx}`}
+                      className="bg-white border border-[#CBD5E1] rounded-xl p-3.5 flex items-start justify-between gap-2.5 shadow-xs"
                     >
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <h3
-                            className={`font-bold text-[15px] ${item.isExpired ? 'text-[#991B1B]' : 'text-[#0F172A]'
-                              } truncate`}
-                          >
-                            {item.name}
-                          </h3>
-                          {item.isExpired && (
-                            <span className="px-2 py-0.5 rounded bg-[#FEF3C7] text-[#92400E] border border-[#D97706]/40 text-[11px] font-semibold whitespace-nowrap">
-                              MD
+                        <h3 className="font-bold text-[15px] text-[#0F172A] truncate">
+                          {item.part}
+                        </h3>
+
+                        <div className="flex flex-wrap items-center gap-1.5 mt-2">
+                          <span className="px-2 py-0.5 rounded-full bg-[#DBEAFE] text-[#1E3A8A] font-mono text-[11px] font-semibold whitespace-nowrap">
+                            {item.qty} pcs
+                          </span>
+                          {item.unique && (
+                            <span className="px-2 py-0.5 rounded bg-white border border-[#CBD5E1] font-mono text-[11px] text-[#475569] whitespace-nowrap">
+                              unique
                             </span>
                           )}
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-1.5 mt-2">
-                          <span className="px-2 py-0.5 rounded bg-white border border-[#CBD5E1] font-mono text-[11px] text-[#1E3A8A] whitespace-nowrap">
-                            {item.locator}
-                          </span>
-                          <span className="px-2 py-0.5 rounded-full bg-[#DBEAFE] text-[#1E3A8A] font-mono text-[11px] font-semibold whitespace-nowrap">
-                            {item.qty} pcs
-                          </span>
-                        </div>
-
-                        <p
-                          className={`font-mono text-[11px] ${item.isExpired ? 'text-[#991B1B]' : 'text-[#475569]'
-                            } mt-1.5 truncate`}
-                        >
-                          {item.partCode}
+                        <p className="font-mono text-[11px] text-[#475569] mt-1.5 truncate">
+                          {item.unique ?? item.partCode}
                         </p>
                       </div>
 
                       <button
                         type="button"
-                        aria-label={`Remove ${item.name}`}
-                        onClick={() => removeItem(idx)}
-                        className={`w-10 h-10 rounded-lg flex items-center justify-center ${item.isExpired ? 'text-[#991B1B]' : 'text-[#475569]'
-                          } hover:bg-[#F8FAFC] shrink-0`}
+                        aria-label={`Remove ${item.part}`}
+                        onClick={() => removeItem(item.key)}
+                        className="w-10 h-10 rounded-lg flex items-center justify-center text-[#475569] hover:bg-[#F8FAFC] shrink-0"
                       >
                         <span className="material-symbols-outlined text-[18px]">close</span>
                       </button>
@@ -732,14 +661,15 @@ export function DashboardPage() {
             <ScanInputBar
               onScan={processScanCode}
               placeholder="Scan item QR…"
-              disabled={isSubmitModalOpen || isLogoutModalOpen}
+              disabled={isSubmitting || isLogoutModalOpen}
             />
           ) : (
             /* Camera Button at Bottom (regular users) */
             <button
               type="button"
               onClick={isCameraActive ? stopCamera : startCamera}
-              className="w-full h-11 px-4 bg-[#F8FAFC] border border-[#CBD5E1] text-[#1E3A8A] rounded-xl text-[13px] font-semibold flex items-center justify-center gap-2 active:bg-[#E2E8F0] shadow-2xs"
+              disabled={isSubmitting}
+              className="w-full h-11 px-4 bg-[#F8FAFC] border border-[#CBD5E1] text-[#1E3A8A] rounded-xl text-[13px] font-semibold flex items-center justify-center gap-2 active:bg-[#E2E8F0] shadow-2xs disabled:opacity-50"
             >
               <span className="material-symbols-outlined text-[18px]">photo_camera</span>
               <span>{isCameraActive ? 'Close Camera' : 'Scan QR Code'}</span>
@@ -750,13 +680,14 @@ export function DashboardPage() {
           {queue.length > 0 && (
             <button
               type="button"
-              onClick={() => setIsSubmitModalOpen(true)}
-              className="w-full h-11 px-4 bg-[#1E3A8A] text-white rounded-xl text-[13px] font-semibold flex items-center justify-center gap-2 active:scale-[0.98] transition-transform shadow-sm"
+              onClick={() => void submitOutQueue()}
+              disabled={isSubmitting}
+              className="w-full h-11 px-4 bg-[#1E3A8A] text-white rounded-xl text-[13px] font-semibold flex items-center justify-center gap-2 active:scale-[0.98] transition-transform shadow-sm disabled:opacity-50"
             >
               <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                 cloud_upload
               </span>
-              <span>SUBMIT ({queue.length})</span>
+              <span>{isSubmitting ? 'Submitting...' : `SUBMIT (${queue.length})`}</span>
             </button>
           )}
         </div>
@@ -823,39 +754,6 @@ export function DashboardPage() {
           </button>
         </div>
       </nav>
-
-      {/* ─── Submit Confirmation Modal ─── */}
-      {isSubmitModalOpen && (
-        <div className="fixed inset-0 z-50 bg-[#0F172A]/50 flex items-center justify-center p-4">
-          <div className="bg-white border border-[#CBD5E1] rounded-xl w-full max-w-sm p-5 flex flex-col gap-4 shadow-xl animate-scaleUp">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-full bg-[#DBEAFE] text-[#1E3A8A] flex items-center justify-center shrink-0">
-                <span className="material-symbols-outlined text-[20px]">cloud_upload</span>
-              </div>
-              <h3 className="font-bold text-[16px] text-[#0F172A]">
-                Submit {queue.length} item{queue.length > 1 ? 's' : ''}?
-              </h3>
-            </div>
-            <div className="flex items-center justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setIsSubmitModalOpen(false)}
-                className="h-11 px-4 bg-white border border-[#CBD5E1] text-[#0F172A] rounded-lg text-[14px] font-semibold"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={isSubmitting}
-                onClick={confirmSubmitOut}
-                className="h-11 px-4 bg-[#1E3A8A] text-white rounded-lg text-[14px] font-semibold disabled:opacity-50"
-              >
-                {isSubmitting ? 'Submitting...' : 'Confirm'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* ─── Logout Confirmation Modal ─── */}
       {isLogoutModalOpen && (

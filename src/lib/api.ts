@@ -317,42 +317,6 @@ export async function findStockByPart(locatorId: string, part: string): Promise<
   return data as (Item & { locators: { id: string; code: string } | null }) | null
 }
 
-export async function findStockByPartAnyLocator(part: string): Promise<
-  (Item & { locators: { id: string; code: string } | null }) | null
-> {
-  const normalized = part.trim()
-  if (!normalized) return null
-  const { data, error } = await fromTable('items')
-    .select('*, locators(id, code)')
-    .eq('item_name', normalized)
-    .eq('status', 'in_storage')
-    .gt('qty', 0)
-    .is('deleted_at', null)
-    .order('md_date', { ascending: true, nullsFirst: false })
-    .order('created_at', { ascending: true })
-    .limit(1)
-    .maybeSingle()
-  if (error) throw error
-  return data as (Item & { locators: { id: string; code: string } | null }) | null
-}
-
-export async function findStockByUniqueAnyLocator(uniqueCode: string): Promise<
-  (Item & { locators: { id: string; code: string } | null }) | null
-> {
-  const normalized = uniqueCode.trim().toUpperCase()
-  if (!normalized) return null
-  const { data, error } = await fromTable('items')
-    .select('*, locators(id, code)')
-    .eq('unique_id', normalized)
-    .eq('status', 'in_storage')
-    .gt('qty', 0)
-    .is('deleted_at', null)
-    .limit(1)
-    .maybeSingle()
-  if (error) throw error
-  return data as (Item & { locators: { id: string; code: string } | null }) | null
-}
-
 export interface ActiveItemByUnique {
   source: string
   itemId: string | null
@@ -796,4 +760,22 @@ export async function submitPendingScan(pendingId: string): Promise<string | nul
   })
   if (error) throw error
   return (data as string | null) ?? null
+}
+
+export interface SubmitOutScanInput {
+  part: string
+  qty: number
+  unique?: string | null
+  locatorId?: string | null
+}
+
+export async function submitOutScan(params: SubmitOutScanInput): Promise<string> {
+  const { data, error } = await (supabase as any).rpc('submit_out_scan', {
+    p_part: params.part,
+    p_qty: params.qty,
+    p_unique: params.unique ?? null,
+    p_locator_id: params.locatorId ?? null,
+  })
+  if (error) throw error
+  return data as string
 }
