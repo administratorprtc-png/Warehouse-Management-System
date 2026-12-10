@@ -17,7 +17,7 @@ export interface Database {
           id: string
           name: string
           nik: string
-          role: 'staff' | 'admin' | 'user-desktop'
+          role: 'staff' | 'admin' | 'user-desktop' | 'admin-pc' | 'super-admin'
           approved: boolean
           created_at: string
         }
@@ -25,7 +25,7 @@ export interface Database {
           id: string
           name: string
           nik: string
-          role?: 'staff' | 'admin' | 'user-desktop'
+          role?: 'staff' | 'admin' | 'user-desktop' | 'admin-pc' | 'super-admin'
           approved?: boolean
           created_at?: string
         }
@@ -33,7 +33,7 @@ export interface Database {
           id?: string
           name?: string
           nik?: string
-          role?: 'staff' | 'admin' | 'user-desktop'
+          role?: 'staff' | 'admin' | 'user-desktop' | 'admin-pc' | 'super-admin'
           approved?: boolean
           created_at?: string
         }
@@ -662,7 +662,7 @@ export interface Database {
         Returns: undefined
       }
       admin_set_user: {
-        Args: { user_id: string; approved: boolean; role: 'staff' | 'admin' | 'user-desktop' }
+        Args: { user_id: string; approved: boolean; role: 'staff' | 'admin' | 'user-desktop' | 'admin-pc' | 'super-admin' }
         Returns: undefined
       }
       admin_delete_locator: {

@@ -140,7 +140,7 @@ export function ProfileDrawerProvider({ children }: { children: ReactNode }) {
                 Home
               </button>
 
-              {user.isAdmin && (
+              {(user.isAdmin || user.isSuperAdmin) && (
                 <>
                   {ADMIN_DRAWER_ITEMS.map((item) => {
                     const isActive = item.end

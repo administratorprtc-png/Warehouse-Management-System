@@ -1,9 +1,9 @@
 -- ============================================================
 -- 000_main_query_supabase.sql
--- Warehouse Management System — Complete Supabase Schema (001–011)
+-- Warehouse Management System — Complete Supabase Schema (001–020)
 -- Combined fresh-install migration for Supabase SQL Editor.
--- Covers migrations 001-011.
--- Run ONCE on a fresh Supabase project.
+-- Covers migrations 001-020 + default account seeds (super-admin/admin/user).
+-- Run ONCE on a fresh Supabase project (or re-run the seed section alone to reset accounts).
 -- ============================================================
 
 -- ------------------------------------------------------------
@@ -2526,3 +2526,1801 @@ $$;
 
 revoke all on function public.get_inventory_listing() from anon, public;
 grant execute on function public.get_inventory_listing() to authenticated;
+
+
+-- ============================================================
+-- SOURCE: 012_print_labels.sql
+-- ============================================================
+alter table public.labels add column if not exists payload text;
+alter table public.labels add column if not exists mode text not null default 'Normal';
+alter table public.labels add column if not exists station_code text;
+alter table public.labels add column if not exists batch_id uuid;
+alter table public.labels add column if not exists print_status text not null default 'created';
+alter table public.labels add column if not exists error_message text;
+alter table public.labels add column if not exists printed_at timestamptz;
+alter table public.labels add column if not exists printer_name text;
+alter table public.labels add column if not exists month_label text;
+alter table public.labels add column if not exists from_loc text;
+alter table public.labels add column if not exists to_loc text;
+
+create index if not exists idx_labels_batch_id on public.labels (batch_id);
+create index if not exists idx_labels_station_code on public.labels (station_code);
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint
+    where conname = 'labels_mode_check' and conrelid = 'public.labels'::regclass
+  ) then
+    alter table public.labels add constraint labels_mode_check check (mode in ('Normal', 'RE'));
+  end if;
+  if not exists (
+    select 1 from pg_constraint
+    where conname = 'labels_print_status_check' and conrelid = 'public.labels'::regclass
+  ) then
+    alter table public.labels add constraint labels_print_status_check
+      check (print_status in ('created', 'sent', 'failed', 'cancelled'));
+  end if;
+end $$;
+
+create or replace function public.create_print_labels(
+  p_station_code text,
+  p_items jsonb
+)
+returns setof public.labels
+language plpgsql security definer set search_path = public as $$
+declare
+  v_station_code text;
+  v_batch_id uuid := gen_random_uuid();
+  v_item jsonb;
+  v_part text;
+  v_qty integer;
+  v_mode text;
+  v_unique_code text;
+  v_payload text;
+  v_label public.labels;
+begin
+  if not public.is_approved() then
+    raise exception 'Access denied: account not approved';
+  end if;
+
+  if p_items is null or jsonb_typeof(p_items) <> 'array' then
+    raise exception 'Invalid label list';
+  end if;
+
+  v_station_code := upper(regexp_replace(coalesce(p_station_code, ''), '[^A-Za-z0-9]', '', 'g'));
+  if v_station_code = '' then
+    raise exception 'Station code is required';
+  end if;
+  v_station_code := right(lpad(v_station_code, 6, '0'), 6);
+
+  for v_item in select value from jsonb_array_elements(p_items)
+  loop
+    v_part := upper(trim(coalesce(v_item->>'part', '')));
+    v_qty := (v_item->>'qty')::integer;
+    v_unique_code := upper(trim(coalesce(v_item->>'unique_code', '')));
+    v_payload := upper(trim(coalesce(v_item->>'payload', '')));
+    v_mode := case when upper(coalesce(v_item->>'mode', 'Normal')) = 'RE' then 'RE' else 'Normal' end;
+
+    if v_part = '' then
+      raise exception 'Part is required';
+    end if;
+    if not exists (select 1 from public.parts_master pm where pm.part = v_part) then
+      raise exception 'Part % does not exist in parts_master', v_part;
+    end if;
+    if v_qty is null or v_qty <= 0 then
+      raise exception 'Label quantity must be greater than zero';
+    end if;
+
+    if v_unique_code = '' or v_unique_code ~ '\.' or v_unique_code ~ '[[:space:]]' then
+      raise exception 'Label unique code is invalid: %', v_unique_code;
+    end if;
+    if v_unique_code = v_part then
+      raise exception 'Label unique code must be unique per label, not the part number';
+    end if;
+    if v_payload <> v_part || '.' || v_qty::text || '.' || v_unique_code then
+      raise exception 'Invalid label payload: expected PART.QTY.UNIQUE';
+    end if;
+
+    insert into public.labels (
+      unique_code, part, qty, md_date, print_type, recreated_from, created_by,
+      payload, mode, station_code, batch_id, print_status, error_message, printed_at, printer_name,
+      month_label, from_loc, to_loc
+    )
+    values (
+      v_unique_code, v_part, v_qty, null, 'thermal', null, auth.uid(),
+      v_payload, v_mode, v_station_code, v_batch_id, 'created', null, null, null,
+      nullif(trim(coalesce(v_item->>'month_label', '')), ''),
+      nullif(trim(coalesce(v_item->>'from_loc', '')), ''),
+      nullif(trim(coalesce(v_item->>'to_loc', '')), '')
+    )
+    returning * into v_label;
+
+    if v_mode = 'RE' then
+      insert into public.log_entry (event_type, week_ending, payload, occurred_at, created_by)
+      values (
+        'RE',
+        public.current_week_ending(),
+        jsonb_build_object(
+          'part', v_part,
+          'qty', v_qty,
+          'unique_code', v_unique_code,
+          'station_code', v_station_code,
+          'batch_id', v_batch_id
+        ),
+        now(),
+        auth.uid()
+      );
+    end if;
+
+    return next v_label;
+  end loop;
+end;
+$$;
+
+create or replace function public.update_print_label_status(
+  p_batch_id uuid,
+  p_printer_name text,
+  p_failed_unique_codes text[] default array[]::text[]
+)
+returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_approved() then
+    raise exception 'Access denied: account not approved';
+  end if;
+
+  update public.labels
+     set print_status = case
+           when unique_code = any(coalesce(p_failed_unique_codes, array[]::text[])) then 'failed'
+           else 'sent'
+         end,
+         error_message = case
+           when unique_code = any(coalesce(p_failed_unique_codes, array[]::text[])) then 'Failed to send to printer'
+           else null
+         end,
+         printed_at = case
+           when unique_code = any(coalesce(p_failed_unique_codes, array[]::text[])) then null
+           else now()
+         end,
+         printer_name = p_printer_name
+   where batch_id = p_batch_id;
+end;
+$$;
+
+revoke all on function public.create_print_labels(text, jsonb) from anon, public;
+revoke all on function public.update_print_label_status(uuid, text, text[]) from anon, public;
+
+grant execute on function public.create_print_labels(text, jsonb) to authenticated;
+grant execute on function public.update_print_label_status(uuid, text, text[]) to authenticated;
+
+
+-- ============================================================
+-- SOURCE: 013_monitoring_manage_locator.sql
+-- ============================================================
+-- ============================================================
+-- Migration: 013_monitoring_manage_locator.sql (Supabase)
+-- - Default locator capacity 10,000
+-- - Admin RPC to set locator capacity
+-- - IN / MOVE / OUT event logging into log_entry
+-- - Monitoring aggregation RPC (date range + shift)
+-- ============================================================
+
+-- ─── 1. Locator capacity ────────────────────────────────────
+alter table public.locators
+  alter column max_capacity set default 10000;
+
+update public.locators
+   set max_capacity = 10000;
+
+create or replace function public.set_locator_capacity(
+  p_locator_id uuid,
+  p_max_capacity integer
+)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if not public.is_admin() then
+    raise exception 'Only admins can set locator capacity';
+  end if;
+
+  if p_max_capacity is null or p_max_capacity <= 0 then
+    raise exception 'Capacity must be greater than zero';
+  end if;
+
+  update public.locators
+     set max_capacity = p_max_capacity,
+         updated_at = now()
+   where id = p_locator_id
+     and deleted_at is null;
+
+  if not found then
+    raise exception 'Locator not found or inactive';
+  end if;
+end;
+$$;
+
+revoke all on function public.set_locator_capacity(uuid, integer) from anon, public;
+grant execute on function public.set_locator_capacity(uuid, integer) to authenticated;
+
+-- ─── 2. RPC: scan_item (IN) ─────────────────────────────────
+create or replace function public.scan_item(
+  p_locator_id uuid,
+  p_item_name text,
+  p_qty integer,
+  p_md_date date default null
+)
+returns public.items
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_to_locator public.locators%ROWTYPE;
+  v_existing   public.items%ROWTYPE;
+  v_result     public.items%ROWTYPE;
+  v_used       integer;
+begin
+  if not public.is_approved() then
+    raise exception 'Access denied: account not approved';
+  end if;
+
+  if p_qty is null or p_qty <= 0 then
+    raise exception 'Scan quantity must be greater than zero';
+  end if;
+
+  select * into v_to_locator
+  from public.locators
+  where id = p_locator_id and deleted_at is null
+  for update;
+
+  if not found then
+    raise exception 'Target locator not found or inactive';
+  end if;
+
+  v_used := public.locator_occupancy(p_locator_id);
+  if v_used + p_qty > v_to_locator.max_capacity then
+    raise exception 'Target locator is at full capacity';
+  end if;
+
+  select * into v_existing
+  from public.items
+  where locator_id = p_locator_id
+    and item_name = p_item_name
+    and deleted_at is null
+    and status = 'in_storage'
+  for update;
+
+  if found then
+    update public.items
+    set qty = v_existing.qty + p_qty,
+        updated_at = now()
+    where id = v_existing.id
+    returning * into v_result;
+  else
+    insert into public.items (
+      locator_id, item_name, qty, unique_id, is_manual, md_date, keterangan
+    ) values (
+      p_locator_id, p_item_name, p_qty, null, false, p_md_date, null
+    )
+    returning * into v_result;
+  end if;
+
+  insert into public.log_entry (
+    event_type, week_ending, payload, occurred_at, created_by
+  ) values (
+    'IN',
+    public.current_week_ending(),
+    jsonb_build_object(
+      'part', p_item_name,
+      'qty', p_qty,
+      'unique_code', v_result.unique_id,
+      'locator', v_to_locator.code
+    ),
+    now(),
+    auth.uid()
+  );
+
+  return v_result;
+end;
+$$;
+
+revoke all on function public.scan_item(uuid, text, integer, date) from anon, public;
+grant execute on function public.scan_item(uuid, text, integer, date) to authenticated;
+
+-- ─── 3. RPC: create_manual_item (IN) ────────────────────────
+drop function if exists public.create_manual_item(uuid, text, integer, date);
+
+create or replace function public.create_manual_item(
+  p_locator_id uuid,
+  p_item_name text,
+  p_qty integer,
+  p_md_date date default null
+)
+returns public.items
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_to_locator public.locators%ROWTYPE;
+  v_result     public.items%ROWTYPE;
+  v_used       integer;
+begin
+  if not public.is_approved() then
+    raise exception 'Access denied: account not approved';
+  end if;
+
+  if p_qty is null or p_qty <= 0 then
+    raise exception 'Quantity must be greater than zero';
+  end if;
+
+  select * into v_to_locator
+  from public.locators
+  where id = p_locator_id and deleted_at is null
+  for update;
+
+  if not found then
+    raise exception 'Target locator not found or inactive';
+  end if;
+
+  v_used := public.locator_occupancy(p_locator_id);
+  if v_used + p_qty > v_to_locator.max_capacity then
+    raise exception 'Target locator is at full capacity';
+  end if;
+
+  insert into public.items (
+    locator_id, item_name, qty, unique_id, is_manual, md_date
+  ) values (
+    p_locator_id, p_item_name, p_qty, null, true, p_md_date
+  )
+  returning * into v_result;
+
+  insert into public.log_entry (
+    event_type, week_ending, payload, occurred_at, created_by
+  ) values (
+    'IN',
+    public.current_week_ending(),
+    jsonb_build_object(
+      'part', p_item_name,
+      'qty', p_qty,
+      'unique_code', null,
+      'locator', v_to_locator.code
+    ),
+    now(),
+    auth.uid()
+  );
+
+  return v_result;
+end;
+$$;
+
+revoke all on function public.create_manual_item(uuid, text, integer, date) from anon, public;
+grant execute on function public.create_manual_item(uuid, text, integer, date) to authenticated;
+
+-- ─── 4. RPC: dispatch_item (OUT) ────────────────────────────
+create or replace function public.dispatch_item(
+  p_item_id uuid,
+  p_qty integer,
+  p_order_number text,
+  p_destination text,
+  p_note text
+)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_item record;
+  v_user_nik text;
+  v_user_name text;
+  v_is_expired boolean;
+  v_locator_code text;
+  v_outbound_id uuid;
+begin
+  if not public.is_approved() then
+    raise exception 'Access denied: account not approved';
+  end if;
+
+  select p.nik, p.name into v_user_nik, v_user_name
+  from public.profiles p where p.id = auth.uid();
+
+  select * into v_item
+  from public.items
+  where id = p_item_id and deleted_at is null and status = 'in_storage'
+  for update;
+
+  if not found then
+    raise exception 'Item not found or already left the locator';
+  end if;
+
+  if p_qty <= 0 or p_qty > v_item.qty then
+    raise exception 'Invalid outbound quantity (available: %)', v_item.qty;
+  end if;
+
+  select l.code into v_locator_code
+  from public.locators l
+  where l.id = v_item.locator_id;
+
+  v_is_expired := (public.get_item_md_date(v_item.item_name, v_item.md_date) <= current_date);
+
+  insert into public.outbound_transactions (
+    item_id, locator_id, item_name, qty, unique_id, md_date, is_expired,
+    order_number, destination, note, user_nik, user_name
+  ) values (
+    v_item.id, v_item.locator_id, v_item.item_name, p_qty, v_item.unique_id, v_item.md_date,
+    v_is_expired, p_order_number, p_destination, p_note, v_user_nik, v_user_name
+  )
+  returning id into v_outbound_id;
+
+  insert into public.log_entry (
+    event_type, ref_outbound_id, week_ending, payload, occurred_at, created_by
+  ) values (
+    'OUT',
+    v_outbound_id,
+    public.current_week_ending(),
+    jsonb_build_object(
+      'part', v_item.item_name,
+      'qty', p_qty,
+      'unique_code', v_item.unique_id,
+      'locator', v_locator_code
+    ),
+    now(),
+    auth.uid()
+  );
+
+  if p_qty = v_item.qty then
+    update public.items
+    set qty = 0,
+        status = 'dispatched',
+        dispatched_at = now(),
+        dispatched_by = v_user_nik,
+        dispatch_note = p_note,
+        keterangan = 'OUT',
+        updated_at = now()
+    where id = v_item.id;
+  else
+    update public.items
+    set qty = v_item.qty - p_qty,
+        keterangan = 'OUT',
+        updated_at = now()
+    where id = v_item.id;
+  end if;
+end;
+$$;
+
+revoke all on function public.dispatch_item(uuid, integer, text, text, text) from anon, public;
+grant execute on function public.dispatch_item(uuid, integer, text, text, text) to authenticated;
+
+-- ─── 5. RPC: relocate_item (MOVE) ───────────────────────────
+create or replace function public.relocate_item(
+  p_item_id uuid,
+  p_to_locator_id uuid,
+  p_qty integer,
+  p_note text
+)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_item record;
+  v_to_locator record;
+  v_dest_item record;
+  v_from_code text;
+  v_move_note text;
+  v_used integer;
+  v_user_nik text;
+  v_user_name text;
+  v_relocation_id uuid;
+begin
+  if not public.is_approved() then
+    raise exception 'Access denied: account not approved';
+  end if;
+
+  select p.nik, p.name into v_user_nik, v_user_name
+  from public.profiles p where p.id = auth.uid();
+
+  select * into v_to_locator
+  from public.locators
+  where id = p_to_locator_id and deleted_at is null
+  for update;
+
+  if not found then
+    raise exception 'Target locator not found or inactive';
+  end if;
+
+  select * into v_item
+  from public.items
+  where id = p_item_id and deleted_at is null and status = 'in_storage'
+  for update;
+
+  if not found then
+    raise exception 'Source item not found or inactive';
+  end if;
+
+  if v_item.locator_id = p_to_locator_id then
+    raise exception 'Target locator is the same as the source locator';
+  end if;
+
+  if p_qty <= 0 or p_qty > v_item.qty then
+    raise exception 'Invalid move quantity (available: %)', v_item.qty;
+  end if;
+
+  v_used := public.locator_occupancy(p_to_locator_id);
+  if v_used + p_qty > v_to_locator.max_capacity then
+    raise exception 'Target locator is at full capacity';
+  end if;
+
+  select l.code into v_from_code
+  from public.locators l
+  where l.id = v_item.locator_id;
+
+  v_move_note := 'Moved from ' || coalesce(v_from_code, '-') || ' to ' || v_to_locator.code;
+
+  insert into public.item_relocations (
+    item_id, from_locator_id, to_locator_id, item_name, unique_id, qty,
+    user_nik, user_name, note
+  ) values (
+    v_item.id, v_item.locator_id, p_to_locator_id, v_item.item_name, v_item.unique_id,
+    p_qty, v_user_nik, v_user_name, coalesce(nullif(trim(p_note), ''), v_move_note)
+  )
+  returning id into v_relocation_id;
+
+  insert into public.log_entry (
+    event_type, ref_relocation_id, week_ending, payload, occurred_at, created_by
+  ) values (
+    'MOVE',
+    v_relocation_id,
+    public.current_week_ending(),
+    jsonb_build_object(
+      'part', v_item.item_name,
+      'qty', p_qty,
+      'unique_code', v_item.unique_id,
+      'locator', v_from_code,
+      'to_locator', v_to_locator.code
+    ),
+    now(),
+    auth.uid()
+  );
+
+  if p_qty = v_item.qty then
+    update public.items
+    set locator_id = p_to_locator_id,
+        keterangan = v_move_note,
+        updated_at = now()
+    where id = v_item.id;
+  else
+    update public.items
+    set qty = v_item.qty - p_qty,
+        updated_at = now()
+    where id = v_item.id;
+
+    select * into v_dest_item
+    from public.items
+    where locator_id = p_to_locator_id
+      and item_name = v_item.item_name
+      and deleted_at is null
+      and status = 'in_storage'
+    for update;
+
+    if found then
+      update public.items
+      set qty = v_dest_item.qty + p_qty,
+          keterangan = v_move_note,
+          updated_at = now()
+      where id = v_dest_item.id;
+    else
+      insert into public.items (
+        locator_id, item_name, qty, unique_id, is_manual, md_date,
+        user_nik, user_name, status, keterangan
+      ) values (
+        p_to_locator_id, v_item.item_name, p_qty, null, v_item.is_manual, v_item.md_date,
+        v_user_nik, v_user_name, 'in_storage', v_move_note
+      );
+    end if;
+  end if;
+end;
+$$;
+
+revoke all on function public.relocate_item(uuid, uuid, integer, text) from anon, public;
+grant execute on function public.relocate_item(uuid, uuid, integer, text) to authenticated;
+
+-- ─── 6. Monitoring aggregation (by date + shift) ────────────
+create or replace function public.get_monitoring_events(
+  p_from date,
+  p_to date
+)
+returns table (
+  operational_date date,
+  shift smallint,
+  event_type text,
+  total_qty bigint,
+  total_events bigint
+)
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  with base as (
+    select
+      le.event_type,
+      le.payload,
+      (le.occurred_at at time zone 'Asia/Jakarta') as local_ts
+    from public.log_entry le
+    where public.is_approved()
+      and le.event_type in ('IN', 'MOVE', 'OUT', 'OUT PREPARE', 'RE', 'THROW')
+  ),
+  normalized as (
+    select
+      case
+        when extract(hour from local_ts) < 7 then local_ts::date - 1
+        else local_ts::date
+      end as operational_date,
+      case
+        when extract(hour from local_ts) >= 7 and extract(hour from local_ts) < 15 then 1
+        when extract(hour from local_ts) >= 15 and extract(hour from local_ts) < 23 then 2
+        else 3
+      end::smallint as shift,
+      case when event_type = 'OUT PREPARE' then 'OUT' else event_type end as event_type,
+      coalesce((payload ->> 'qty')::bigint, 0) as qty
+    from base
+  )
+  select
+    n.operational_date,
+    n.shift,
+    n.event_type,
+    sum(n.qty)::bigint as total_qty,
+    count(*)::bigint as total_events
+  from normalized n
+  where n.operational_date between p_from and p_to
+  group by n.operational_date, n.shift, n.event_type
+  order by n.operational_date asc, n.shift asc, n.event_type asc;
+$$;
+
+revoke all on function public.get_monitoring_events(date, date) from anon, public;
+grant execute on function public.get_monitoring_events(date, date) to authenticated;
+
+
+-- ============================================================
+-- SOURCE: 014_bom_seed.sql
+-- ============================================================
+-- BOM seed.
+-- parts_master is the BOM: part number, description, and template quantity.
+-- Every known stock part should have an entry before labels can be printed.
+
+alter table public.parts_master alter column qty set default 500;
+
+insert into public.parts_master (part, description, qty)
+values
+  ('HCW15-JA10', 'Housing Compressor JA10', 500),
+  ('HFV90-4399T', 'Valve Housing 4399T', 500),
+  ('HBV03-RA10', 'Valve Body RA10', 500),
+  ('HCN92-4B10', 'Connector Nut 4B10', 500),
+  ('HCK68-4B10', 'Collar Kit 4B10', 500),
+  ('BRG11024', 'Bearing Set 11024', 500),
+  ('HGR09-MA10', 'Gear Ring MA10', 500),
+  ('GJL61-RA10', 'Joint Lever RA10', 500)
+on conflict (part) do nothing;
+
+with candidates as (
+  select upper(trim(item_name)) as part
+  from public.items
+  where deleted_at is null
+  union
+  select upper(trim(coalesce(part, item_name))) as part
+  from public.inventory_lot
+  where deleted_at is null
+)
+insert into public.parts_master (part, description, qty)
+select candidates.part, 'na', 500
+from candidates
+where candidates.part <> ''
+  and not exists (
+    select 1 from public.parts_master pm where pm.part = candidates.part
+  )
+on conflict (part) do nothing;
+
+update public.parts_master
+set qty = 500
+where qty is null or qty <= 0;
+
+
+-- ============================================================
+-- SOURCE: 015_realtime_and_unique_lookup.sql
+-- ============================================================
+create or replace function public.find_active_item_by_unique(p_unique text)
+returns table (
+  source text,
+  item_id uuid,
+  locator_id uuid,
+  locator_code text,
+  item_name text,
+  qty integer,
+  unique_code text
+)
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_unique text := upper(trim(coalesce(p_unique, '')));
+begin
+  if not public.is_approved() then
+    raise exception 'Access denied: account not approved';
+  end if;
+  if v_unique = '' then
+    return;
+  end if;
+
+  return query
+  select
+    'items'::text,
+    i.id,
+    i.locator_id,
+    l.code,
+    i.item_name,
+    i.qty,
+    i.unique_id
+  from public.items i
+  join public.locators l on l.id = i.locator_id and l.deleted_at is null
+  where i.deleted_at is null
+    and i.status = 'in_storage'
+    and i.qty > 0
+    and upper(coalesce(i.unique_id, '')) = v_unique
+  order by i.updated_at desc, i.created_at desc
+  limit 1;
+  if found then return; end if;
+
+  return query
+  with latest as (
+    select t.part, t.qty, t.locator
+    from public.trx_current t
+    where upper(coalesce(t.unique_code, '')) = v_unique
+    order by t.occurred_at desc, t.created_at desc
+    limit 1
+  ), matched as (
+    select
+      i.id as item_id,
+      i.locator_id,
+      coalesce(l.code, upper(trim(lt.locator))) as locator_code,
+      coalesce(i.item_name, lt.part) as item_name,
+      coalesce(i.qty, lt.qty) as qty
+    from latest lt
+    left join public.locators l
+      on l.code = upper(trim(lt.locator)) and l.deleted_at is null
+    left join public.items i
+      on i.locator_id = l.id
+     and i.deleted_at is null
+     and i.status = 'in_storage'
+     and i.qty > 0
+     and upper(i.item_name) = upper(coalesce(lt.part, ''))
+    order by i.updated_at desc, i.created_at desc
+    limit 1
+  )
+  select 'trx_current'::text, m.item_id, m.locator_id, m.locator_code, m.item_name, m.qty, v_unique
+  from matched m;
+  if found then return; end if;
+
+  return query
+  with latest as (
+    select le.payload
+    from public.log_entry le
+    where upper(coalesce(le.payload ->> 'unique_code', '')) = v_unique
+    order by le.occurred_at desc, le.id desc
+    limit 1
+  ), matched as (
+    select
+      i.id as item_id,
+      i.locator_id,
+      coalesce(l.code, upper(coalesce(lt.payload ->> 'locator', ''))) as locator_code,
+      coalesce(i.item_name, lt.payload ->> 'part') as item_name,
+      coalesce(i.qty, (lt.payload ->> 'qty')::integer) as qty
+    from latest lt
+    left join public.locators l
+      on l.code = upper(coalesce(lt.payload ->> 'locator', '')) and l.deleted_at is null
+    left join public.items i
+      on i.locator_id = l.id
+     and i.deleted_at is null
+     and i.status = 'in_storage'
+     and i.qty > 0
+     and upper(i.item_name) = upper(coalesce(lt.payload ->> 'part', ''))
+    order by i.updated_at desc, i.created_at desc
+    limit 1
+  )
+  select 'log_entry'::text, m.item_id, m.locator_id, m.locator_code, m.item_name, m.qty, v_unique
+  from matched m;
+end;
+$$;
+
+revoke all on function public.find_active_item_by_unique(text) from anon, public;
+grant execute on function public.find_active_item_by_unique(text) to authenticated;
+
+drop function if exists public.scan_item(uuid, text, integer, date);
+
+create or replace function public.scan_item(
+  p_locator_id uuid,
+  p_item_name text,
+  p_qty integer,
+  p_md_date date default null,
+  p_unique text default null
+)
+returns public.items
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_to_locator public.locators%ROWTYPE;
+  v_existing   public.items%ROWTYPE;
+  v_result     public.items%ROWTYPE;
+  v_used       integer;
+  v_unique     text := upper(trim(coalesce(p_unique, '')));
+begin
+  if not public.is_approved() then
+    raise exception 'Access denied: account not approved';
+  end if;
+
+  if p_qty is null or p_qty <= 0 then
+    raise exception 'Scan quantity must be greater than zero';
+  end if;
+
+  select * into v_to_locator
+  from public.locators
+  where id = p_locator_id and deleted_at is null
+  for update;
+
+  if not found then
+    raise exception 'Target locator not found or inactive';
+  end if;
+
+  if v_unique <> '' then
+    perform 1 from public.find_active_item_by_unique(v_unique);
+    if found then
+      raise exception 'Unique code already scanned';
+    end if;
+  end if;
+
+  v_used := public.locator_occupancy(p_locator_id);
+  if v_used + p_qty > v_to_locator.max_capacity then
+    raise exception 'Target locator is at full capacity';
+  end if;
+
+  select * into v_existing
+  from public.items
+  where locator_id = p_locator_id
+    and item_name = p_item_name
+    and deleted_at is null
+    and status = 'in_storage'
+  for update;
+
+  if found then
+    update public.items
+    set qty = v_existing.qty + p_qty,
+        updated_at = now()
+    where id = v_existing.id
+    returning * into v_result;
+  else
+    insert into public.items (
+      locator_id, item_name, qty, unique_id, is_manual, md_date, keterangan
+    ) values (
+      p_locator_id, p_item_name, p_qty, nullif(v_unique, ''), false, p_md_date, null
+    )
+    returning * into v_result;
+  end if;
+
+  insert into public.log_entry (
+    event_type, week_ending, payload, occurred_at, created_by
+  ) values (
+    'IN',
+    public.current_week_ending(),
+    jsonb_build_object(
+      'part', p_item_name,
+      'qty', p_qty,
+      'unique_code', nullif(v_unique, ''),
+      'locator', v_to_locator.code
+    ),
+    now(),
+    auth.uid()
+  );
+
+  return v_result;
+end;
+$$;
+
+revoke all on function public.scan_item(uuid, text, integer, date, text) from anon, public;
+grant execute on function public.scan_item(uuid, text, integer, date, text) to authenticated;
+
+do $$
+begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
+    if not exists (
+      select 1 from pg_publication_tables
+      where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'items'
+    ) then
+      alter publication supabase_realtime add table public.items;
+    end if;
+    if not exists (
+      select 1 from pg_publication_tables
+      where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'log_entry'
+    ) then
+      alter publication supabase_realtime add table public.log_entry;
+    end if;
+  end if;
+end $$;
+
+
+-- ============================================================
+-- SOURCE: 016_user_desktop_role.sql
+-- ============================================================
+-- Migration: 016_user_desktop_role.sql
+-- Adds a third role, `user-desktop`, for warehouse users who input data with a
+-- hardware hand scanner instead of the phone camera.
+--
+-- Roles:
+--   staff         -> regular user (camera input)
+--   user-desktop  -> desktop user (hand scanner input)
+--   admin         -> administrator
+--
+-- UI-only capability differences for `user-desktop` are enforced in the app.
+-- This migration only makes the new role value valid.
+
+-- 1. Allow the new role on profiles.role
+alter table public.profiles
+  drop constraint if exists profiles_role_check;
+
+alter table public.profiles
+  add constraint profiles_role_check
+  check (role in ('staff', 'admin', 'user-desktop'));
+
+-- 2. Let admins assign the new role through admin_set_user.
+create or replace function public.admin_set_user(user_id uuid, approved boolean, role text)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  target_role   text;
+  target_ok     boolean;
+  admin_count   integer;
+begin
+  if not public.is_admin() then
+    raise exception 'Only admins can modify users';
+  end if;
+
+  if user_id = auth.uid() then
+    raise exception 'Admin cannot modify their own account';
+  end if;
+
+  if role not in ('staff', 'admin', 'user-desktop') then
+    raise exception 'Invalid role';
+  end if;
+
+  select p.role, p.approved into target_role, target_ok
+  from public.profiles p where p.id = user_id;
+
+  if not found then
+    raise exception 'User not found';
+  end if;
+
+  if target_role = 'admin' and target_ok and (role <> 'admin' or approved = false) then
+    select count(*) into admin_count
+    from public.profiles p where p.role = 'admin' and p.approved = true;
+
+    if admin_count <= 1 then
+      raise exception 'Cannot remove the last admin';
+    end if;
+  end if;
+
+  update public.profiles p
+     set approved = $2, role = $3
+   where p.id = $1;
+end;
+$$;
+
+revoke all on function public.admin_set_user(uuid, boolean, text) from anon, public;
+grant execute on function public.admin_set_user(uuid, boolean, text) to authenticated;
+
+
+-- ============================================================
+-- SOURCE: 017_submit_out_scan.sql
+-- ============================================================
+-- 017: Direct OUT scan submission
+--
+-- OUT scans no longer require the user to pick/scan a locator. The source
+-- locator is resolved from the (globally unique) label code, and the item is
+-- removed from that locator. The resolved locator is written to log_entry so
+-- the admin Log page still shows where the item came from.
+--
+-- The same unique code can only be submitted OUT once.
+
+create or replace function public.submit_out_scan(
+  p_part text,
+  p_qty integer,
+  p_unique text default null,
+  p_locator_id uuid default null
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_part        text := upper(trim(coalesce(p_part, '')));
+  v_unique      text := upper(trim(coalesce(p_unique, '')));
+  v_locator_id  uuid := p_locator_id;
+  v_locator     text;
+  v_user_nik    text;
+  v_user_name   text;
+  v_trx_id      uuid;
+  v_occurred    timestamptz := now();
+  v_remaining   integer;
+  v_item        record;
+begin
+  if not public.is_approved() then
+    raise exception 'Access denied: account not approved';
+  end if;
+
+  if v_part = '' then
+    raise exception 'Invalid scanned part';
+  end if;
+
+  if p_qty is null or p_qty <= 0 then
+    raise exception 'Scan quantity must be greater than zero';
+  end if;
+
+  -- Prevent the same unique label from being submitted OUT twice.
+  if v_unique <> '' and exists (
+    select 1
+    from public.log_entry le
+    where le.event_type = 'OUT'
+      and upper(coalesce(le.payload ->> 'unique_code', '')) = v_unique
+  ) then
+    raise exception 'Unique % has already been scanned OUT', v_unique;
+  end if;
+
+  -- Resolve the source locator from the unique code. Never iterate every
+  -- locator: look the unique up directly, then fall back to the scan history.
+  if v_locator_id is null and v_unique <> '' then
+    select i.locator_id into v_locator_id
+    from public.items i
+    where i.deleted_at is null
+      and i.status = 'in_storage'
+      and i.qty > 0
+      and upper(coalesce(i.unique_id, '')) = v_unique
+    order by i.updated_at desc, i.created_at desc
+    limit 1;
+
+    if v_locator_id is null then
+      select l.id into v_locator_id
+      from public.trx_current t
+      join public.locators l
+        on l.code = upper(trim(t.locator))
+       and l.deleted_at is null
+      where upper(coalesce(t.unique_code, '')) = v_unique
+      order by t.occurred_at desc, t.created_at desc
+      limit 1;
+    end if;
+
+    if v_locator_id is null then
+      select l.id into v_locator_id
+      from public.log_entry le
+      join public.locators l
+        on l.code = upper(coalesce(le.payload ->> 'locator', ''))
+       and l.deleted_at is null
+      where upper(coalesce(le.payload ->> 'unique_code', '')) = v_unique
+      order by le.occurred_at desc, le.id desc
+      limit 1;
+    end if;
+
+    if v_locator_id is null then
+      raise exception 'Unique % was not found in the inventory. Cannot be saved.', v_unique;
+    end if;
+  end if;
+
+  -- No unique code on the scan: fall back to the oldest stock of this part.
+  if v_locator_id is null then
+    select i.locator_id into v_locator_id
+    from public.items i
+    where i.deleted_at is null
+      and i.status = 'in_storage'
+      and i.qty > 0
+      and i.item_name = v_part
+    order by i.md_date asc nulls last, i.created_at asc
+    limit 1;
+
+    if v_locator_id is null then
+      raise exception 'Part % was not found in the inventory. Cannot be saved.', v_part;
+    end if;
+  end if;
+
+  select l.code into v_locator
+  from public.locators l
+  where l.id = v_locator_id and l.deleted_at is null;
+
+  if v_locator is null then
+    raise exception 'Source locator not found or inactive';
+  end if;
+
+  select p.nik, p.name into v_user_nik, v_user_name
+  from public.profiles p
+  where p.id = auth.uid();
+
+  if v_user_nik is null then
+    raise exception 'User profile not found';
+  end if;
+
+  v_remaining := p_qty;
+
+  for v_item in
+    select i.*
+    from public.items i
+    where i.locator_id = v_locator_id
+      and i.item_name = v_part
+      and i.deleted_at is null
+      and i.status = 'in_storage'
+      and i.qty > 0
+    order by i.md_date asc nulls last, i.created_at asc
+    for update
+  loop
+    exit when v_remaining <= 0;
+
+    if v_remaining >= v_item.qty then
+      update public.items
+      set qty = 0,
+          status = 'dispatched',
+          dispatched_at = now(),
+          dispatched_by = v_user_nik,
+          dispatch_note = 'OUT',
+          keterangan = 'OUT',
+          updated_at = now()
+      where id = v_item.id;
+
+      v_remaining := v_remaining - v_item.qty;
+    else
+      update public.items
+      set qty = v_item.qty - v_remaining,
+          keterangan = 'OUT',
+          updated_at = now()
+      where id = v_item.id;
+
+      v_remaining := 0;
+    end if;
+  end loop;
+
+  if v_remaining > 0 then
+    raise exception 'Insufficient stock for part % in locator % (short by %)',
+      v_part, v_locator, v_remaining;
+  end if;
+
+  insert into public.trx_current (
+    part, qty, unique_code, locator, mode, occurred_at, created_by
+  ) values (
+    v_part, p_qty, nullif(v_unique, ''), v_locator, 'OUT', v_occurred, auth.uid()
+  )
+  returning id into v_trx_id;
+
+  insert into public.log_entry (
+    event_type, ref_trx_id, week_ending, payload, occurred_at, created_by
+  ) values (
+    'OUT',
+    v_trx_id,
+    public.current_week_ending(),
+    jsonb_build_object(
+      'part', v_part,
+      'qty', p_qty,
+      'unique_code', nullif(v_unique, ''),
+      'locator', v_locator
+    ),
+    v_occurred,
+    auth.uid()
+  );
+
+  return v_trx_id;
+end;
+$$;
+
+revoke all on function public.submit_out_scan(text, integer, text, uuid) from anon, public;
+grant execute on function public.submit_out_scan(text, integer, text, uuid) to authenticated;
+
+
+-- ============================================================
+-- SOURCE: 018_md_manufacture_date.sql
+-- ============================================================
+-- 018: Interpret MD as Manufacture Date (MMYY) with 3-month expiry window
+--
+-- Trailing 4 digits on item_name (e.g. "PART-A 1026") represent MMYY (Oct 2026)
+-- manufacture month. Items remain valid through 2 months after the MD month
+-- (e.g. 1026 is usable through 12/2026) and become expired 3 months after the
+-- MD month (e.g. 2027-01-01).
+
+create or replace function public.get_item_md_date(p_item_name text, p_md_date date)
+returns date
+language sql stable
+set search_path = public
+as $$
+  select coalesce(
+    p_md_date,
+    case
+      when substring(trim(coalesce(p_item_name, '')) from '(?:^|\s)((?:0[1-9]|1[0-2])\d{2})$') is null
+        then null
+      else to_date(
+        '20'
+        || substring(substring(trim(p_item_name) from '(?:^|\s)((?:0[1-9]|1[0-2])\d{2})$') from 3 for 2)
+        || substring(substring(trim(p_item_name) from '(?:^|\s)((?:0[1-9]|1[0-2])\d{2})$') from 1 for 2)
+        || '01',
+        'YYYYMMDD'
+      )
+    end
+  );
+$$;
+
+create or replace function public.get_item_md_expiry_date(p_item_name text, p_md_date date)
+returns date
+language sql stable
+set search_path = public
+as $$
+  select (date_trunc('month', public.get_item_md_date(p_item_name, p_md_date)) + interval '3 months')::date;
+$$;
+
+revoke all on function public.get_item_md_expiry_date(text, date) from anon, public;
+grant execute on function public.get_item_md_expiry_date(text, date) to authenticated;
+
+create or replace function public.get_locator_summary()
+returns table (
+  id             uuid,
+  code           text,
+  description    text,
+  item_count     bigint,
+  total_qty      bigint,
+  last_item_name text,
+  last_updated   timestamptz,
+  expired_count  bigint,
+  manual_count   bigint,
+  max_capacity   integer,
+  used_capacity  bigint,
+  available_capacity bigint
+)
+language sql stable security definer
+set search_path = public
+as $$
+  select
+    l.id,
+    l.code,
+    l.description,
+    count(i.id)                       as item_count,
+    coalesce(sum(i.qty), 0)           as total_qty,
+    (
+      select i2.item_name
+      from public.items i2
+      where i2.locator_id = l.id and i2.deleted_at is null
+      order by i2.created_at desc
+      limit 1
+    )                                 as last_item_name,
+    greatest(l.updated_at, max(i.updated_at)) as last_updated,
+    count(i.id) filter (
+      where i.status = 'in_storage'
+        and public.get_item_md_expiry_date(i.item_name, i.md_date) <= current_date
+    )                                 as expired_count,
+    count(i.id) filter (
+      where i.status = 'in_storage'
+        and (
+          i.is_manual
+          or upper(coalesce(i.unique_id, '')) like 'MANUAL-%'
+          or upper(coalesce(i.unique_id, '')) like '%-VACUM%'
+          or lower(i.item_name) like '%manual%'
+        )
+    )                                 as manual_count,
+    l.max_capacity,
+    coalesce(sum(i.qty) filter (where i.status = 'in_storage'), 0) as used_capacity,
+    (l.max_capacity - coalesce(sum(i.qty) filter (where i.status = 'in_storage'), 0)) as available_capacity
+  from public.locators l
+  left join public.items i
+    on i.locator_id = l.id and i.deleted_at is null
+  where public.is_approved()
+    and l.deleted_at is null
+  group by l.id
+  order by greatest(l.updated_at, max(i.updated_at)) desc nulls last;
+$$;
+
+create or replace function public.dispatch_item(
+  p_item_id uuid,
+  p_qty integer,
+  p_order_number text,
+  p_destination text,
+  p_note text
+)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_item record;
+  v_user_nik text;
+  v_user_name text;
+  v_is_expired boolean;
+  v_locator_code text;
+  v_outbound_id uuid;
+begin
+  if not public.is_approved() then
+    raise exception 'Access denied: account not approved';
+  end if;
+
+  select p.nik, p.name into v_user_nik, v_user_name
+  from public.profiles p where p.id = auth.uid();
+
+  select * into v_item
+  from public.items
+  where id = p_item_id and deleted_at is null and status = 'in_storage'
+  for update;
+
+  if not found then
+    raise exception 'Item not found or already left the locator';
+  end if;
+
+  if p_qty <= 0 or p_qty > v_item.qty then
+    raise exception 'Invalid outbound quantity (available: %)', v_item.qty;
+  end if;
+
+  select l.code into v_locator_code
+  from public.locators l
+  where l.id = v_item.locator_id;
+
+  v_is_expired := coalesce(public.get_item_md_expiry_date(v_item.item_name, v_item.md_date) <= current_date, false);
+
+  insert into public.outbound_transactions (
+    item_id, locator_id, item_name, qty, unique_id, md_date, is_expired,
+    order_number, destination, note, user_nik, user_name
+  ) values (
+    v_item.id, v_item.locator_id, v_item.item_name, p_qty, v_item.unique_id, v_item.md_date,
+    v_is_expired, p_order_number, p_destination, p_note, v_user_nik, v_user_name
+  )
+  returning id into v_outbound_id;
+
+  insert into public.log_entry (
+    event_type, ref_outbound_id, week_ending, payload, occurred_at, created_by
+  ) values (
+    'OUT',
+    v_outbound_id,
+    public.current_week_ending(),
+    jsonb_build_object(
+      'part', v_item.item_name,
+      'qty', p_qty,
+      'unique_code', v_item.unique_id,
+      'locator', v_locator_code
+    ),
+    now(),
+    auth.uid()
+  );
+
+  if p_qty = v_item.qty then
+    update public.items
+    set qty = 0,
+        status = 'dispatched',
+        dispatched_at = now(),
+        dispatched_by = v_user_nik,
+        dispatch_note = p_note,
+        keterangan = 'OUT',
+        updated_at = now()
+    where id = v_item.id;
+  else
+    update public.items
+    set qty = v_item.qty - p_qty,
+        keterangan = 'OUT',
+        updated_at = now()
+    where id = v_item.id;
+  end if;
+end;
+$$;
+
+create or replace function public.get_inventory_lots(p_locator text, p_part text)
+returns table (
+  id uuid,
+  locator text,
+  part text,
+  description text,
+  qty integer,
+  md text,
+  unique_code text,
+  is_manual boolean,
+  status text
+)
+language sql stable security definer set search_path = public as $$
+  select
+    il.id,
+    l.code,
+    il.part,
+    coalesce(pm.description, 'na'),
+    il.qty,
+    case
+      when il.md_date is not null then to_char(il.md_date, 'MMYY')
+      else substring(trim(il.item_name) from '(?:^|\s)((?:0[1-9]|1[0-2])\d{2})$')
+    end,
+    il.unique_code,
+    il.is_manual,
+    il.status
+  from public.inventory_lot il
+  join public.locators l on l.id = il.locator_id
+  left join public.parts_master pm on pm.part = il.part
+  where public.is_approved()
+    and il.deleted_at is null
+    and (p_locator is null or l.code ilike '%' || p_locator || '%')
+    and (p_part is null or il.part ilike '%' || p_part || '%')
+  order by il.md_date asc nulls last, l.code, il.part;
+$$;
+
+
+
+-- ============================================================
+-- SOURCE: 019_admin_pc_role.sql
+-- ============================================================
+-- Migration: 019_admin_pc_role.sql
+-- Adds a fourth role, `admin-pc`, for the production team that prints QR labels.
+--
+-- Roles:
+--   staff         -> regular user (camera input)
+--   user-desktop  -> desktop user (hand scanner input)
+--   admin         -> administrator (full access)
+--   admin-pc      -> production PC (only Create Labels + Print Log)
+--
+-- UI-only capability differences for `admin-pc` are enforced in the app, the
+-- same pattern used for `user-desktop`. This migration only makes the role
+-- value valid and lets admins assign it.
+
+-- 1. Allow the new role on profiles.role
+alter table public.profiles
+  drop constraint if exists profiles_role_check;
+
+alter table public.profiles
+  add constraint profiles_role_check
+  check (role in ('staff', 'admin', 'user-desktop', 'admin-pc'));
+
+-- 2. Let admins assign the new role through admin_set_user.
+create or replace function public.admin_set_user(user_id uuid, approved boolean, role text)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  target_role   text;
+  target_ok     boolean;
+  admin_count   integer;
+begin
+  if not public.is_admin() then
+    raise exception 'Only admins can modify users';
+  end if;
+
+  if user_id = auth.uid() then
+    raise exception 'Admin cannot modify their own account';
+  end if;
+
+  if role not in ('staff', 'admin', 'user-desktop', 'admin-pc') then
+    raise exception 'Invalid role';
+  end if;
+
+  select p.role, p.approved into target_role, target_ok
+  from public.profiles p where p.id = user_id;
+
+  if not found then
+    raise exception 'User not found';
+  end if;
+
+  if target_role = 'admin' and target_ok and (role <> 'admin' or approved = false) then
+    select count(*) into admin_count
+    from public.profiles p where p.role = 'admin' and p.approved = true;
+
+    if admin_count <= 1 then
+      raise exception 'Cannot remove the last admin';
+    end if;
+  end if;
+
+  update public.profiles p
+     set approved = $2, role = $3
+   where p.id = $1;
+end;
+$$;
+
+revoke all on function public.admin_set_user(uuid, boolean, text) from anon, public;
+grant execute on function public.admin_set_user(uuid, boolean, text) to authenticated;
+
+
+-- ============================================================
+-- SOURCE: 020_super_admin_role.sql
+-- ============================================================
+-- Migration: 020_super_admin_role.sql
+-- Adds a fifth role, `super-admin`, the highest privilege level.
+--
+-- Roles:
+--   staff         -> regular user (camera input)
+--   user-desktop  -> desktop user (hand scanner input)
+--   admin-pc      -> production PC (only Create Labels + Print Log)
+--   admin         -> administrator (monitoring, inventory, log, labels, MD)
+--   super-admin   -> everything admin can do, plus Manage Users, Manage
+--                    Locator, and the upcoming Update Data page.
+--
+-- `admin` no longer manages users or locators (enforced in the UI). These
+-- capability differences are UI-only, matching the existing model.
+
+-- 1. Allow the new role on profiles.role
+alter table public.profiles
+  drop constraint if exists profiles_role_check;
+
+alter table public.profiles
+  add constraint profiles_role_check
+  check (role in ('staff', 'admin', 'user-desktop', 'admin-pc', 'super-admin'));
+
+-- 2. Super-admin inherits all admin RLS/RPC capabilities.
+create or replace function public.is_admin()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1 from public.profiles p
+    where p.id = auth.uid() and p.approved = true and p.role in ('admin', 'super-admin')
+  );
+$$;
+
+-- 3. Dedicated helper for super-admin-only actions.
+create or replace function public.is_super_admin()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1 from public.profiles p
+    where p.id = auth.uid() and p.approved = true and p.role = 'super-admin'
+  );
+$$;
+
+revoke all on function public.is_admin() from anon, public;
+grant execute on function public.is_admin() to authenticated;
+revoke all on function public.is_super_admin() from anon, public;
+grant execute on function public.is_super_admin() to authenticated;
+
+-- 4. User management: available to admin + super-admin.
+--    The app hides Manage Users from `admin`; this mirrors the project-wide
+--    UI-only capability model (same as `user-desktop` / `admin-pc`).
+create or replace function public.admin_set_user(user_id uuid, approved boolean, role text)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  target_role  text;
+  target_ok    boolean;
+  admin_count  integer;
+  super_count  integer;
+begin
+  if not public.is_admin() then
+    raise exception 'Not authorized to modify users';
+  end if;
+
+  if user_id = auth.uid() then
+    raise exception 'Super admin cannot modify their own account';
+  end if;
+
+  if role not in ('staff', 'admin', 'user-desktop', 'admin-pc', 'super-admin') then
+    raise exception 'Invalid role';
+  end if;
+
+  select p.role, p.approved into target_role, target_ok
+  from public.profiles p where p.id = user_id;
+
+  if not found then
+    raise exception 'User not found';
+  end if;
+
+  if target_role = 'super-admin' and target_ok and (role <> 'super-admin' or approved = false) then
+    select count(*) into super_count
+    from public.profiles p where p.role = 'super-admin' and p.approved = true;
+
+    if super_count <= 1 then
+      raise exception 'Cannot remove the last super admin';
+    end if;
+  end if;
+
+  if target_role = 'admin' and target_ok and (role <> 'admin' or approved = false) then
+    select count(*) into admin_count
+    from public.profiles p where p.role = 'admin' and p.approved = true;
+
+    if admin_count <= 1 then
+      raise exception 'Cannot remove the last admin';
+    end if;
+  end if;
+
+  update public.profiles p
+     set approved = $2, role = $3
+   where p.id = $1;
+end;
+$$;
+
+revoke all on function public.admin_set_user(uuid, boolean, text) from anon, public;
+grant execute on function public.admin_set_user(uuid, boolean, text) to authenticated;
+
+-- 5. User deletion: available to admin + super-admin (UI hidden from `admin`).
+create or replace function public.admin_delete_user(target_user_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  target_role text;
+  target_ok   boolean;
+  admin_count integer;
+  super_count integer;
+begin
+  if not public.is_admin() then
+    raise exception 'Not authorized to delete users';
+  end if;
+
+  if target_user_id = auth.uid() then
+    raise exception 'Super admin cannot delete their own account';
+  end if;
+
+  select p.role, p.approved into target_role, target_ok
+  from public.profiles p where p.id = target_user_id;
+
+  if not found then
+    raise exception 'User not found in the database';
+  end if;
+
+  if target_role = 'super-admin' and target_ok then
+    select count(*) into super_count
+    from public.profiles p where p.role = 'super-admin' and p.approved = true;
+
+    if super_count <= 1 then
+      raise exception 'Cannot delete the last super admin';
+    end if;
+  end if;
+
+  if target_role = 'admin' and target_ok then
+    select count(*) into admin_count
+    from public.profiles p where p.role = 'admin' and p.approved = true;
+
+    if admin_count <= 1 then
+      raise exception 'Cannot delete the last active admin';
+    end if;
+  end if;
+
+  delete from auth.users where id = target_user_id;
+  delete from public.profiles where id = target_user_id;
+end;
+$$;
+
+revoke all on function public.admin_delete_user(uuid) from anon, public;
+grant execute on function public.admin_delete_user(uuid) to authenticated;
+
+
+-- ============================================================
+-- SOURCE: SEED default accounts
+-- ============================================================
+-- ============================================================
+-- SEED: default accounts (super-admin, admin, user)
+-- Login uses NIK + password.
+--   SUPERADMIN / superadmin123
+--   ADMIN      / admin123
+--   USER       / user123
+-- Idempotent: re-running resets password + profile.
+-- ============================================================
+
+create extension if not exists pgcrypto;
+
+-- pgcrypto may live in `public` or `extensions`; keep both resolvable.
+set search_path = public, extensions;
+
+do $$
+declare
+  v_seed    record;
+  v_user_id uuid;
+begin
+  for v_seed in
+    select *
+    from (values
+      ('superadmin@warehouse.local', 'superadmin123', 'SuperAdmin', 'SUPERADMIN', 'super-admin'),
+      ('admin@warehouse.local',      'admin123',      'Admin',      'ADMIN',      'admin'),
+      ('user@warehouse.local',       'user123',       'User',       'USER',       'staff')
+    ) as t(email, password, name, nik, role)
+  loop
+    select id into v_user_id from auth.users where email = v_seed.email;
+
+    if v_user_id is null then
+      v_user_id := gen_random_uuid();
+
+      insert into auth.users (
+        instance_id, id, aud, role, email, encrypted_password,
+        email_confirmed_at, raw_app_meta_data, raw_user_meta_data,
+        created_at, updated_at, is_sso_user, is_anonymous,
+        confirmation_token, recovery_token, email_change_token_new,
+        email_change, phone_change, phone_change_token
+      ) values (
+        '00000000-0000-0000-0000-000000000000',
+        v_user_id,
+        'authenticated',
+        'authenticated',
+        v_seed.email,
+        crypt(v_seed.password, gen_salt('bf')),
+        now(),
+        '{"provider":"email","providers":["email"]}'::jsonb,
+        jsonb_build_object('name', v_seed.name, 'nik', v_seed.nik, 'role', v_seed.role),
+        now(),
+        now(),
+        false,
+        false,
+        '', '', '', '', '', ''
+      );
+
+      insert into auth.identities (
+        id, user_id, provider_id, provider, identity_data,
+        last_sign_in_at, created_at, updated_at
+      ) values (
+        gen_random_uuid(),
+        v_user_id,
+        v_user_id::text,
+        'email',
+        jsonb_build_object('sub', v_user_id::text, 'email', v_seed.email, 'email_verified', true),
+        now(), now(), now()
+      );
+    else
+      update auth.users
+         set encrypted_password = crypt(v_seed.password, gen_salt('bf')),
+             email_confirmed_at = coalesce(email_confirmed_at, now()),
+             raw_app_meta_data = '{"provider":"email","providers":["email"]}'::jsonb,
+             raw_user_meta_data = jsonb_build_object('name', v_seed.name, 'nik', v_seed.nik, 'role', v_seed.role),
+             updated_at = now()
+       where id = v_user_id;
+
+      if not exists (
+        select 1 from auth.identities
+        where user_id = v_user_id and provider = 'email'
+      ) then
+        insert into auth.identities (
+          id, user_id, provider_id, provider, identity_data,
+          last_sign_in_at, created_at, updated_at
+        ) values (
+          gen_random_uuid(),
+          v_user_id,
+          v_user_id::text,
+          'email',
+          jsonb_build_object('sub', v_user_id::text, 'email', v_seed.email, 'email_verified', true),
+          now(), now(), now()
+        );
+      end if;
+    end if;
+
+    delete from public.profiles
+    where nik = v_seed.nik and id <> v_user_id;
+
+    insert into public.profiles (id, name, nik, role, approved)
+    values (v_user_id, v_seed.name, v_seed.nik, v_seed.role, true)
+    on conflict (id) do update
+      set name = excluded.name,
+          nik = excluded.nik,
+          role = excluded.role,
+          approved = excluded.approved;
+
+    raise notice 'Seed siap: % (%) role=%', v_seed.nik, v_seed.email, v_seed.role;
+  end loop;
+end $$;
+
+select u.email, p.name, p.nik, p.role, p.approved
+from auth.users u
+join public.profiles p on p.id = u.id
+where u.email in ('superadmin@warehouse.local', 'admin@warehouse.local', 'user@warehouse.local')
+order by p.role;

@@ -1,14 +1,9 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { adminDeleteUser, adminSetUser, getProfiles, type Profile } from '../../lib/api'
 import { useAuth } from '../../contexts/AuthContext'
 
-const MANAGE_USERS_PASSWORD = 'Printec2'
-
 export function ManageUsersPage() {
   const { user } = useAuth()
-  const [unlocked, setUnlocked] = useState(false)
-  const [password, setPassword] = useState('')
-  const [passwordError, setPasswordError] = useState<string | null>(null)
   const [profiles, setProfiles] = useState<Profile[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -43,24 +38,13 @@ export function ManageUsersPage() {
   }, [])
 
   useEffect(() => {
-    if (unlocked) void load()
-  }, [load, unlocked])
-
-  const handleUnlock = (event: FormEvent) => {
-    event.preventDefault()
-    if (password === MANAGE_USERS_PASSWORD) {
-      setUnlocked(true)
-      setPasswordError(null)
-      setPassword('')
-      return
-    }
-    setPasswordError('Incorrect password')
-  }
+    void load()
+  }, [load])
 
   const update = async (
     row: Profile,
     approved: boolean,
-    role: 'staff' | 'admin' | 'user-desktop'
+    role: 'staff' | 'admin' | 'user-desktop' | 'admin-pc' | 'super-admin'
   ) => {
     setBusyId(row.id)
     setError(null)
@@ -89,70 +73,6 @@ export function ManageUsersPage() {
     } finally {
       setIsDeleting(false)
     }
-  }
-
-  if (!unlocked) {
-    return (
-      <>
-        <header className="shrink-0 z-20 flex items-center justify-between gap-3 border-b border-slate-200 bg-white px-6 py-4 shadow-xs">
-          <div className="min-w-0">
-            <h2 className="text-xl font-bold text-slate-900 tracking-tight">Manage Users</h2>
-            <p className="truncate text-xs text-slate-500 mt-0.5 font-medium">
-              Password required to manage user accounts
-            </p>
-          </div>
-        </header>
-
-        <div className="flex-1 min-h-0 overflow-y-auto">
-          <main className="mx-auto w-full max-w-md px-6 py-12">
-          <form
-            onSubmit={handleUnlock}
-            className="rounded-2xl border border-border bg-white p-6 shadow-card"
-          >
-            <div className="mb-5 flex items-center gap-3">
-              <span className="flex h-10 w-10 items-center justify-center rounded-full bg-primary-50 text-primary-700">
-                <span className="material-symbols-rounded">lock</span>
-              </span>
-              <div>
-                <h3 className="text-sm font-bold text-ink">Restricted Page</h3>
-                <p className="text-xs text-ink-secondary">Enter the admin password to continue.</p>
-              </div>
-            </div>
-
-            <label
-              htmlFor="manage-users-password"
-              className="block text-xs font-semibold text-ink uppercase tracking-wider mb-1.5"
-            >
-              Password
-            </label>
-            <input
-              id="manage-users-password"
-              type="password"
-              autoFocus
-              value={password}
-              onChange={(event) => {
-                setPassword(event.target.value)
-                setPasswordError(null)
-              }}
-              placeholder="Enter password"
-              className="input-field"
-            />
-
-            {passwordError && (
-              <div className="mt-3 flex items-center gap-1.5 rounded-xl bg-danger-light px-3 py-2 text-xs font-semibold text-danger">
-                <span className="material-symbols-rounded text-base">error</span>
-                <span>{passwordError}</span>
-              </div>
-            )}
-
-            <button type="submit" className="btn-primary mt-5 w-full">
-              Unlock
-            </button>
-          </form>
-          </main>
-        </div>
-      </>
-    )
   }
 
   return (
@@ -231,12 +151,21 @@ export function ManageUsersPage() {
                               void update(
                                 row,
                                 row.approved,
-                                e.target.value as 'staff' | 'admin' | 'user-desktop'
+                                e.target.value as
+                                  | 'staff'
+                                  | 'admin'
+                                  | 'user-desktop'
+                                  | 'admin-pc'
+                                  | 'super-admin'
                               )
                             }
                             className={`rounded-lg border px-2 py-1 text-[10px] font-bold uppercase cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${
-                              row.role === 'admin'
+                              row.role === 'super-admin'
+                                ? 'bg-fuchsia-50 text-fuchsia-700 border-fuchsia-200'
+                                : row.role === 'admin'
                                 ? 'bg-primary-50 text-primary-700 border-primary-200'
+                                : row.role === 'admin-pc'
+                                ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
                                 : row.role === 'user-desktop'
                                 ? 'bg-amber-50 text-amber-700 border-amber-200'
                                 : 'bg-surface-muted text-ink-secondary border-slate-200'
@@ -244,7 +173,9 @@ export function ManageUsersPage() {
                           >
                             <option value="staff">User</option>
                             <option value="user-desktop">User-Desktop</option>
+                            <option value="admin-pc">Admin-PC</option>
                             <option value="admin">Admin</option>
+                            <option value="super-admin">Super-Admin</option>
                           </select>
                         </td>
 

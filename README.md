@@ -65,7 +65,7 @@ update public.profiles set role = 'admin', approved = true where nik = 'MG057';
 ## Supabase Manual Steps
 
 1. Create a Supabase project at [supabase.com](https://supabase.com).
-2. In **SQL Editor**, run `supabase/migrations/000_main_query_supabase.sql` once on the empty project (covers 001–011), then run `supabase/migrations/012_print_labels.sql` for the label-print columns and RPCs, followed by `supabase/migrations/013_monitoring_manage_locator.sql` for locator capacity and monitoring RPCs. For plain PostgreSQL use `000_main_query.sql`, `012_print_labels_plain.sql`, then `013_monitoring_manage_locator_plain.sql`. `dataDummy.sql` is optional demo data only.
+2. In **SQL Editor**, run `supabase/migrations/000_main_query_supabase.sql` once on the empty project. It is the single fresh-install script: it covers migrations 001–020 and seeds the default accounts (`SUPERADMIN`/`superadmin123`, `ADMIN`/`admin123`, `USER`/`user123`). For plain PostgreSQL use `000_main_query.sql` the same way. `dataDummy.sql` is optional demo data only.
 3. **Authentication → Providers → Email**: turn **Enable Email Signup** ON so `/daftar` can create accounts.
 4. **Authentication → Settings**: turn **Confirm email** OFF so new users are signed in immediately.
 5. Copy Project URL and anon public key into `.env` (**Project Settings → API**).
@@ -139,7 +139,7 @@ Diagnosa berurutan (hentikan di langkah pertama yang gagal):
    - jangan pakai *Fit to page* agar QR tidak buram.
 4. Web di Vercel tetap memakai driver PC yang membukanya; printer harus terpasang di PC itu.
 
-Ukuran label awal 58×40 mm (menyesuaikan layout existing). Tabel/RPC audit `012_print_labels.sql` tetap disarankan agar riwayat label tersimpan.
+Ukuran label awal 58×40 mm (menyesuaikan layout existing). Tabel/RPC audit label sudah termasuk di `000_main_query_supabase.sql` / `000_main_query.sql` agar riwayat label tersimpan.
 
 ## Deploy to Vercel
 

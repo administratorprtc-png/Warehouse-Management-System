@@ -18,7 +18,9 @@ export function DashboardPage() {
 
   // Redirect admin directly to admin dashboard
   useEffect(() => {
-    if (user?.isAdmin) {
+    if (user?.isAdminPc) {
+      navigate('/admin/labels', { replace: true })
+    } else if (user?.isAdmin || user?.isSuperAdmin) {
       navigate('/admin', { replace: true })
     }
   }, [user, navigate])

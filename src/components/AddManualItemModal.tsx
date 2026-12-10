@@ -119,7 +119,7 @@ export function AddManualItemModal({ isOpen, onClose, onSubmit }: Props) {
 
           <div>
             <label className="block text-xs font-semibold text-ink uppercase tracking-wider mb-1.5">
-              MD / Expiry Date
+              MD (Manufacture Date)
             </label>
             <input
               type="date"

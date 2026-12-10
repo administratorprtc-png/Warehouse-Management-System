@@ -5,6 +5,7 @@ import { useToday } from '../../hooks/useToday'
 import {
   EXPIRED_LABEL,
   formatMdDate,
+  formatMdMonth,
   getMdDate,
   isExpired,
   isManualItem,
@@ -74,7 +75,7 @@ export function DaftarMdPage() {
               </span>
             </div>
             <p className="text-xs text-slate-500 mt-0.5 font-medium">
-              Items with MD up to today ({formatMdDate(today)}) — updated automatically every day
+              Items 3 months past manufacture month (MD) as of {formatMdDate(today)} — updated automatically every day
             </p>
           </div>
 
@@ -147,7 +148,7 @@ export function DaftarMdPage() {
                 check_circle
               </span>
               <p className="font-bold text-sm text-slate-900">
-                No items past today&apos;s MD date
+                No expired MD items
               </p>
               <p className="text-xs text-slate-500 mt-1">
                 All materials are safe or none match your search.
@@ -180,7 +181,7 @@ export function DaftarMdPage() {
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
                     <span className="px-2.5 py-0.5 rounded-full bg-red-100 text-red-700 font-bold text-xs font-mono">
-                      {formatMdDate(it.mdDate, false)}
+                      {formatMdMonth(it.mdDate)}
                     </span>
                     <span className="material-symbols-outlined text-slate-400 text-lg">
                       chevron_right

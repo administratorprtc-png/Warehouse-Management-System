@@ -20,7 +20,9 @@ export function HomePage() {
   const isDesktop = user?.role === 'user-desktop'
 
   useEffect(() => {
-    if (user?.isAdmin) {
+    if (user?.isAdminPc) {
+      navigate('/admin/labels', { replace: true })
+    } else if (user?.isAdmin || user?.isSuperAdmin) {
       navigate('/admin', { replace: true })
     }
   }, [user, navigate])
@@ -109,7 +111,7 @@ export function HomePage() {
           </button>
 
           {/* Admin panel (admin role only) */}
-          {user?.isAdmin && (
+          {(user?.isAdmin || user?.isSuperAdmin) && (
             <button
               type="button"
               onClick={() => navigate('/admin')}

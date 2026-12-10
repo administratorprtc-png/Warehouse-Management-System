@@ -66,7 +66,7 @@ export async function getProfiles(): Promise<Profile[]> {
 export async function adminSetUser(
   userId: string,
   approved: boolean,
-  role: 'staff' | 'admin' | 'user-desktop'
+  role: 'staff' | 'admin' | 'user-desktop' | 'admin-pc' | 'super-admin'
 ): Promise<void> {
   const { error } = await (supabase as any).rpc('admin_set_user', {
     user_id: userId,
@@ -663,6 +663,68 @@ export async function getPartsMaster(): Promise<PartMaster[]> {
   return (data ?? []) as PartMaster[]
 }
 
+// ─── Barcode data (printable parts) ───────────────────────────────────────────
+// Backed by `parts_master`: only parts listed here can be printed as barcode.
+// `qty` is the default quantity used by the Create Labels page.
+
+export interface BarcodeDataRow {
+  part: string
+  description: string | null
+  qty: number
+}
+
+export interface BarcodeDataInput {
+  part: string
+  description: string | null
+  qty: number
+}
+
+export async function getBarcodeData(): Promise<BarcodeDataRow[]> {
+  const { data, error } = await fromTable('parts_master')
+    .select('part, description, qty')
+    .order('part', { ascending: true })
+  if (error) throw error
+  return (data ?? []) as BarcodeDataRow[]
+}
+
+export async function createBarcodeData(input: BarcodeDataInput): Promise<void> {
+  const { error } = await fromTable('parts_master').insert({
+    part: input.part.trim().toUpperCase(),
+    description: input.description?.trim() || null,
+    qty: input.qty,
+  })
+  if (error) throw error
+}
+
+export async function updateBarcodeData(input: BarcodeDataInput): Promise<void> {
+  const { error } = await fromTable('parts_master')
+    .update({
+      description: input.description?.trim() || null,
+      qty: input.qty,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('part', input.part)
+  if (error) throw error
+}
+
+export async function deleteBarcodeData(part: string): Promise<void> {
+  const { error } = await fromTable('parts_master').delete().eq('part', part)
+  if (error) throw error
+}
+
+export async function upsertBarcodeData(rows: BarcodeDataInput[]): Promise<number> {
+  if (rows.length === 0) return 0
+  const payload = rows.map((row) => ({
+    part: row.part.trim().toUpperCase(),
+    description: row.description?.trim() || null,
+    qty: row.qty,
+    updated_at: new Date().toISOString(),
+  }))
+  const { error } = await fromTable('parts_master').upsert(payload, { onConflict: 'part' })
+  if (error) throw error
+  return payload.length
+}
+
 export async function recordLabelPrint(params: {
   part: string
   qty: number
@@ -711,6 +773,66 @@ export async function getLabelByPart(part: string): Promise<PrintLabelRecord | n
     .maybeSingle()
   if (error) throw error
   return (data as PrintLabelRecord | null) ?? null
+}
+
+const UNIQUE_LOOKUP_CHUNK = 200
+
+/**
+ * Returns the unique codes that already exist in `labels` within the given
+ * time window (used to screen newly generated codes before printing).
+ */
+export async function findRecentLabelUniques(
+  uniqueCodes: string[],
+  since: string
+): Promise<Set<string>> {
+  const codes = [...new Set(uniqueCodes.map((code) => code.trim().toUpperCase()).filter(Boolean))]
+  const found = new Set<string>()
+
+  for (let index = 0; index < codes.length; index += UNIQUE_LOOKUP_CHUNK) {
+    const chunk = codes.slice(index, index + UNIQUE_LOOKUP_CHUNK)
+    const { data, error } = await fromTable('labels')
+      .select('unique_code')
+      .in('unique_code', chunk)
+      .gte('created_at', since)
+    if (error) throw error
+    for (const row of (data ?? []) as Array<{ unique_code: string }>) {
+      found.add(row.unique_code.trim().toUpperCase())
+    }
+  }
+
+  return found
+}
+
+export interface PrintLogRow {
+  id: string
+  part: string
+  qty: number
+  mode: 'Normal' | 'RE'
+  unique_code: string
+  station_code: string | null
+  created_at: string
+  printed_at: string | null
+}
+
+export async function getPrintLog(params: {
+  from?: string
+  to?: string
+} = {}): Promise<PrintLogRow[]> {
+  let query = fromTable('labels')
+    .select('id, part, qty, mode, unique_code, station_code, created_at, printed_at')
+    .order('created_at', { ascending: false })
+    .limit(5000)
+
+  if (params.from) {
+    query = query.gte('created_at', params.from)
+  }
+  if (params.to) {
+    query = query.lte('created_at', params.to)
+  }
+
+  const { data, error } = await query
+  if (error) throw error
+  return (data ?? []) as PrintLogRow[]
 }
 
 export async function updatePrintLabelStatus(

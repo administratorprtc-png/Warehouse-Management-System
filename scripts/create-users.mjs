@@ -146,7 +146,7 @@ async function run() {
   console.log(`🎉 Selesai: ${created} akun baru, ${updated} akun diperbarui.`)
   console.log('⚠️ Password bersama tersimpan di .env.admin — jangan dikomit.')
   console.log('⚠️ Samakan AUTH_EMAIL_DOMAIN dengan VITE_AUTH_EMAIL_DOMAIN di .env.')
-  console.log('⚠️ Jalankan 003_access_control.sql, lalu set role admin di tabel profiles.')
+  console.log('⚠️ Pastikan 000_main_query_supabase.sql sudah dijalankan, lalu set role admin di tabel profiles.')
   console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━')
 }
 

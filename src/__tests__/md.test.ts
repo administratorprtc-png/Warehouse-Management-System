@@ -7,11 +7,14 @@ vi.mock('../lib/supabase', () => ({
 
 import {
   formatMdDate,
+  formatMdMonth,
   getMdDate,
+  getMdExpiryDate,
   getMdToken,
+  getMdUsableUntilDate,
   isExpired,
   isManualItem,
-  parseMmddDate,
+  parseMdTag,
   type MdItemLike,
 } from '../lib/md'
 import { formatExportTime, mapExportRow } from '../lib/api'
@@ -26,58 +29,70 @@ function item(overrides: Partial<MdItemLike> = {}): MdItemLike {
   }
 }
 
-const today = new Date(2026, 10, 21, 9, 0, 0)
+const dec10 = new Date(2026, 11, 10, 9, 0, 0)
 
-describe('parseMmddDate', () => {
-  it('parses a MMDD suffix with the given year', () => {
-    const result = parseMmddDate('JJN62-4B10 1103', 2026)
-    expect(result).toEqual(new Date(2026, 10, 3))
+describe('parseMdTag', () => {
+  it('parses a trailing MMYY manufacture tag into the first day of that month', () => {
+    expect(parseMdTag('JJN62-4B10 1026')).toEqual(new Date(2026, 9, 1))
+    expect(parseMdTag('1026')).toEqual(new Date(2026, 9, 1))
   })
 
-  it('returns null when no MMDD suffix exists', () => {
-    expect(parseMmddDate('JJN62-4B10', 2026)).toBeNull()
-  })
-
-  it('returns null for an invalid calendar date', () => {
-    expect(parseMmddDate('ITEM 0230', 2026)).toBeNull()
+  it('returns null when no MMYY suffix exists or month is invalid', () => {
+    expect(parseMdTag('JJN62-4B10')).toBeNull()
+    expect(parseMdTag('ITEM 1326')).toBeNull()
+    expect(parseMdTag('ITEM 0026')).toBeNull()
+    expect(parseMdTag('HXH20-1026')).toBeNull()
   })
 })
 
 describe('getMdDate', () => {
-  it('prefers an explicit md_date over the MMDD suffix', () => {
+  it('prefers an explicit md_date over the MMYY suffix', () => {
     const result = getMdDate(
-      item({ item_name: 'ITEM 1103', md_date: '2026-12-25' }),
-      today
+      item({ item_name: 'ITEM 1026', md_date: '2026-08-15' }),
+      dec10
     )
-    expect(result).toEqual(new Date(2026, 11, 25))
+    expect(result).toEqual(new Date(2026, 7, 15))
   })
 
-  it('falls back to the MMDD suffix when md_date is null', () => {
-    expect(getMdDate(item({ item_name: 'ITEM 1103' }), today)).toEqual(
-      new Date(2026, 10, 3)
+  it('falls back to the MMYY suffix when md_date is null', () => {
+    expect(getMdDate(item({ item_name: 'ITEM 1026' }), dec10)).toEqual(
+      new Date(2026, 9, 1)
     )
   })
 })
 
+describe('getMdExpiryDate & getMdUsableUntilDate', () => {
+  it('expires 3 months after the MD manufacture month (e.g. 1026 usable through 12/2026)', () => {
+    const sample = item({ item_name: 'JJN62-4B10 1026' })
+    expect(getMdExpiryDate(sample)).toEqual(new Date(2027, 0, 1))
+    expect(getMdUsableUntilDate(sample)).toEqual(new Date(2026, 11, 31))
+  })
+})
+
 describe('isExpired', () => {
-  it('flags MD equal to today as expired', () => {
-    expect(isExpired(item({ md_date: '2026-11-21' }), today)).toBe(true)
+  it('keeps item 1026 usable throughout December 2026 and expires starting Jan 2027', () => {
+    const tag1026 = item({ item_name: 'JJN62-4B10 1026' })
+    expect(isExpired(tag1026, new Date(2026, 9, 1))).toBe(false)
+    expect(isExpired(tag1026, dec10)).toBe(false)
+    expect(isExpired(tag1026, new Date(2026, 11, 31))).toBe(false)
+    expect(isExpired(tag1026, new Date(2027, 0, 1))).toBe(true)
   })
 
-  it('flags past MD as expired', () => {
-    expect(isExpired(item({ md_date: '2026-11-20' }), today)).toBe(true)
+  it('flags item 0926 as usable in Nov 2026 and expired starting Dec 2026', () => {
+    const tag0926 = item({ item_name: 'JJN62-4B10 0926' })
+    expect(isExpired(tag0926, new Date(2026, 10, 30))).toBe(false)
+    expect(isExpired(tag0926, new Date(2026, 11, 1))).toBe(true)
+    expect(isExpired(tag0926, dec10)).toBe(true)
   })
 
-  it('keeps future MD safe', () => {
-    expect(isExpired(item({ md_date: '2026-11-22' }), today)).toBe(false)
+  it('applies the 3-month manufacture-date rule to explicit md_date values', () => {
+    expect(isExpired(item({ md_date: '2026-09-15' }), new Date(2026, 10, 30))).toBe(false)
+    expect(isExpired(item({ md_date: '2026-09-15' }), dec10)).toBe(true)
+    expect(isExpired(item({ md_date: '2026-10-15' }), dec10)).toBe(false)
   })
 
   it('keeps items without any MD safe', () => {
-    expect(isExpired(item(), today)).toBe(false)
-  })
-
-  it('uses MMDD from the item name for scanned items', () => {
-    expect(isExpired(item({ item_name: 'JJN62-4B10 1103' }), today)).toBe(true)
+    expect(isExpired(item(), dec10)).toBe(false)
   })
 })
 
@@ -107,7 +122,7 @@ describe('isManualItem', () => {
   })
 })
 
-describe('formatMdDate', () => {
+describe('formatMdDate & formatMdMonth', () => {
   it('formats with year by default', () => {
     expect(formatMdDate(new Date(2026, 0, 5))).toBe('05/01/2026')
   })
@@ -116,37 +131,43 @@ describe('formatMdDate', () => {
     expect(formatMdDate(new Date(2026, 0, 5), false)).toBe('05/01')
   })
 
+  it('formats manufacture month as MM/YYYY', () => {
+    expect(formatMdMonth(new Date(2026, 9, 1))).toBe('10/2026')
+    expect(formatMdMonth(null)).toBe('-')
+  })
+
   it('returns a dash for missing dates', () => {
     expect(formatMdDate(null)).toBe('-')
   })
 })
 
 describe('getMdToken', () => {
-  it('extracts exact 4 trailing digits from item_name', () => {
-    expect(getMdToken(item({ item_name: 'HXH20-4B12 1102' }))).toBe('1102')
+  it('extracts exact 4 trailing MMYY digits from item_name', () => {
+    expect(getMdToken(item({ item_name: 'HXH20-4B12 1026' }))).toBe('1026')
   })
 
-  it('extracts 4 digits when item_name is only 4 digits', () => {
-    expect(getMdToken(item({ item_name: '1102' }))).toBe('1102')
+  it('extracts 4 digits when item_name is only 4 MMYY digits', () => {
+    expect(getMdToken(item({ item_name: '1026' }))).toBe('1026')
   })
 
-  it('treats fewer or more than 4 trailing digits as normal item names', () => {
+  it('treats fewer/more than 4 trailing digits, hyphenated numbers, or invalid months as null', () => {
     expect(getMdToken(item({ item_name: 'HXH20-4B12 110' }))).toBeNull()
-    expect(getMdToken(item({ item_name: 'HXH20-4B12 11025' }))).toBeNull()
-    expect(getMdToken(item({ item_name: 'HXH20-1102' }))).toBeNull()
+    expect(getMdToken(item({ item_name: 'HXH20-4B12 10265' }))).toBeNull()
+    expect(getMdToken(item({ item_name: 'HXH20-1026' }))).toBeNull()
+    expect(getMdToken(item({ item_name: 'HXH20-4B12 1326' }))).toBeNull()
   })
 
-  it('falls back to MMDD from md_date for manual items', () => {
+  it('falls back to MMYY from md_date for manual items', () => {
     expect(
       getMdToken(
         item({
           item_name: 'Label Polos',
           unique_id: null,
           is_manual: true,
-          md_date: '2026-11-03',
+          md_date: '2026-10-03',
         })
       )
-    ).toBe('1103')
+    ).toBe('1026')
   })
 
   it('returns null when both trailing 4 digits and md_date are missing', () => {
@@ -176,21 +197,21 @@ describe('formatExportTime', () => {
 describe('mapExportRow', () => {
   const sampleDate = new Date(2026, 10, 16, 23, 16, 51).toISOString()
 
-  it('maps all 10 columns in Excel order with Expired status and Notes', () => {
+  it('maps all 10 columns in Excel order with Expired status when 3 months have elapsed', () => {
     const mapped = mapExportRow(
       {
-        item_name: 'HXH20-4B12 1102',
+        item_name: 'HXH20-4B12 0926',
         qty: 500,
         unique_id: 'NER-001',
         locators: { code: 'B2-01' },
         created_at: sampleDate,
         keterangan: 'Moved from A1-01 to B2-01',
         is_manual: false,
-        md_date: '2026-11-02',
+        md_date: '2026-09-01',
         user_nik: 'MG057',
         user_name: 'Dani',
       },
-      today
+      dec10
     )
 
     expect(Object.keys(mapped)).toEqual([
@@ -206,20 +227,38 @@ describe('mapExportRow', () => {
       'User Name',
     ])
     expect(mapped).toEqual({
-      Part: 'HXH20-4B12 1102',
+      Part: 'HXH20-4B12 0926',
       Qty: 500,
       Unique: 'NER-001',
       Locator: 'B2-01',
       Time: '11:16:51 PM | 16-Nov-26',
       Notes: 'Moved from A1-01 to B2-01',
-      MD: '1102',
+      MD: '0926',
       Status: 'Expired',
       NIK: 'MG057',
       'User Name': 'Dani',
     })
   })
 
-  it('maps items without MD and manual items without MD as Active', () => {
+  it('maps item 1026 in Dec 2026, items without MD, and manual items without MD as Active', () => {
+    const active1026 = mapExportRow(
+      {
+        item_name: 'HXH20-4B12 1026',
+        qty: 300,
+        unique_id: 'NER-003',
+        locators: { code: 'C1-01' },
+        created_at: sampleDate,
+        keterangan: null,
+        is_manual: false,
+        md_date: '2026-10-01',
+        user_nik: 'ST01',
+        user_name: 'Budi',
+      },
+      dec10
+    )
+    expect(active1026.MD).toBe('1026')
+    expect(active1026.Status).toBe('Active')
+
     const emptyMd = mapExportRow(
       {
         item_name: 'JJN62-4B10',
@@ -233,7 +272,7 @@ describe('mapExportRow', () => {
         user_nik: 'ST01',
         user_name: 'Budi',
       },
-      today
+      dec10
     )
     expect(emptyMd.MD).toBe('')
     expect(emptyMd.Status).toBe('Active')
@@ -252,7 +291,7 @@ describe('mapExportRow', () => {
         user_nik: 'ST01',
         user_name: 'Budi',
       },
-      today
+      dec10
     )
     expect(manualNoMd.MD).toBe('')
     expect(manualNoMd.Status).toBe('Active')

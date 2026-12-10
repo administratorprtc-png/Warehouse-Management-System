@@ -10,7 +10,7 @@ import {
 } from '../../lib/api'
 import {
   EXPIRED_LABEL,
-  formatMdDate,
+  formatMdMonth,
   getMdDate,
   isExpired,
   isManualItem,
@@ -219,7 +219,7 @@ export function QRPage() {
         qty: item.qty,
         unique_id: manual || !inBom ? null : unique,
         payload: manual || !inBom ? undefined : buildQrPayload(item, unique),
-        md_label: mdDate ? formatMdDate(mdDate) : null,
+        md_label: mdDate ? formatMdMonth(mdDate) : null,
         expired: isExpired(item, today),
       }
     })
@@ -424,7 +424,7 @@ export function QRPage() {
                           )}
                           {mdDateValue && (
                             <span className="font-mono text-[10px] font-medium text-[#475569]">
-                              MD: {formatMdDate(mdDateValue)}
+                              MD: {formatMdMonth(mdDateValue)}
                             </span>
                           )}
                         </div>

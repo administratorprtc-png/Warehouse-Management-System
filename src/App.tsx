@@ -16,6 +16,8 @@ import { ManageLocatorsPage } from './pages/admin/ManageLocatorsPage'
 import { InventoryPage } from './pages/admin/InventoryPage'
 import { LogOutputPage } from './pages/admin/LogOutputPage'
 import { BuatLabelPage } from './pages/admin/BuatLabelPage'
+import { PrintLogPage } from './pages/admin/PrintLogPage'
+import { UpdateDataPage } from './pages/admin/UpdateDataPage'
 import { QrTestPage } from './pages/dev/QrTestPage'
 import { PrintTestPage } from './pages/dev/PrintTestPage'
 import { ConfigNoticePage } from './pages/system/ConfigNoticePage'
@@ -93,22 +95,73 @@ export default function App() {
             {/* Admin Routes (shared persistent sidebar layout) */}
             <Route
               element={
-                <ProtectedRoute requireAdmin>
+                <ProtectedRoute requireAdminArea>
                   <AdminLayout />
                 </ProtectedRoute>
               }
             >
-              <Route path="/admin" element={<AdminPage />} />
-              <Route path="/admin/inventory" element={<InventoryPage />} />
-              <Route path="/admin/log" element={<LogOutputPage />} />
+              <Route
+                path="/admin"
+                element={
+                  <ProtectedRoute adminOnly>
+                    <AdminPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/admin/inventory"
+                element={
+                  <ProtectedRoute adminOnly>
+                    <InventoryPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/admin/log"
+                element={
+                  <ProtectedRoute adminOnly>
+                    <LogOutputPage />
+                  </ProtectedRoute>
+                }
+              />
               <Route path="/admin/log-output" element={<LocalRedirect to="/admin/log" />} />
               <Route path="/admin/labels" element={<BuatLabelPage />} />
+              <Route path="/admin/print-log" element={<PrintLogPage />} />
               <Route path="/admin/buat-label" element={<LocalRedirect to="/admin/labels" />} />
-              <Route path="/admin/md" element={<DaftarMdPage />} />
-              <Route path="/admin/locators" element={<ManageLocatorsPage />} />
+              <Route
+                path="/admin/md"
+                element={
+                  <ProtectedRoute adminOnly>
+                    <DaftarMdPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/admin/locators"
+                element={
+                  <ProtectedRoute superAdminOnly>
+                    <ManageLocatorsPage />
+                  </ProtectedRoute>
+                }
+              />
               <Route path="/admin/lokator" element={<LocalRedirect to="/admin/locators" />} />
-              <Route path="/admin/users" element={<ManageUsersPage />} />
+              <Route
+                path="/admin/users"
+                element={
+                  <ProtectedRoute superAdminOnly>
+                    <ManageUsersPage />
+                  </ProtectedRoute>
+                }
+              />
               <Route path="/admin/pengguna" element={<LocalRedirect to="/admin/users" />} />
+              <Route
+                path="/admin/update-data"
+                element={
+                  <ProtectedRoute superAdminOnly>
+                    <UpdateDataPage />
+                  </ProtectedRoute>
+                }
+              />
             </Route>
 
             {/* Fallback */}

@@ -30,7 +30,15 @@ export function LoginPage() {
 
   useEffect(() => {
     if (!session || !user || !user.approved) return
-    navigate(fromPath || (user.isAdmin ? '/admin' : '/'), { replace: true })
+    navigate(
+      fromPath ||
+        (user.isAdminPc
+          ? '/admin/labels'
+          : user.isAdmin || user.isSuperAdmin
+          ? '/admin'
+          : '/'),
+      { replace: true }
+    )
   }, [session, user, fromPath, navigate])
 
   useEffect(() => {
@@ -71,7 +79,15 @@ export function LoginPage() {
 
     try {
       const profile = await signIn(name, nik, password)
-      navigate(fromPath || (profile.isAdmin ? '/admin' : '/'), { replace: true })
+      navigate(
+        fromPath ||
+          (profile.isAdminPc
+            ? '/admin/labels'
+            : profile.isAdmin || profile.isSuperAdmin
+            ? '/admin'
+            : '/'),
+        { replace: true }
+      )
     } catch (err) {
       const nextFailed = failedCount + 1
       setFailedCount(nextFailed)

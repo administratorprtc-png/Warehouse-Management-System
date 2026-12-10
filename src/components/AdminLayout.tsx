@@ -2,20 +2,173 @@ import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 
-const ADMIN_NAV_ITEMS = [
-  { to: '/admin', label: 'Monitoring Page', icon: 'monitoring', end: true, iconClass: 'text-[#1E3A8A]' },
-  { to: '/admin/inventory', label: 'Inventory', icon: 'inventory_2', end: false, iconClass: 'text-[#1E3A8A]' },
-  { to: '/admin/log', label: 'Log', icon: 'receipt_long', end: false, iconClass: 'text-[#1E3A8A]' },
-  { to: '/admin/labels', label: 'Create Labels', icon: 'qr_code_2', end: false, iconClass: 'text-[#1E3A8A]' },
-  { to: '/admin/md', label: 'MD List', icon: 'event_busy', end: false, iconClass: 'text-red-600' },
-  { to: '/admin/locators', label: 'Manage Locator', icon: 'shelves', end: false, iconClass: 'text-[#1E3A8A]' },
-  { to: '/admin/users', label: 'Manage Users', icon: 'group', end: false, iconClass: 'text-[#1E3A8A]' },
+type AdminNavItem = {
+  to: string
+  label: string
+  icon: string
+  end: boolean
+  iconClass: string
+  activeClass?: string
+  hoverClass?: string
+}
+
+const ADMIN_NAV_ITEMS: AdminNavItem[] = [
+  {
+    to: '/admin',
+    label: 'Monitoring Page',
+    icon: 'monitoring',
+    end: true,
+    iconClass: 'text-blue-700',
+    activeClass: 'bg-blue-100 text-blue-800',
+    hoverClass: 'hover:bg-blue-50 hover:text-blue-800',
+  },
+  {
+    to: '/admin/inventory',
+    label: 'Inventory',
+    icon: 'inventory_2',
+    end: false,
+    iconClass: 'text-teal-600',
+    activeClass: 'bg-teal-100 text-teal-800',
+    hoverClass: 'hover:bg-teal-50 hover:text-teal-800',
+  },
+  {
+    to: '/admin/log',
+    label: 'Log',
+    icon: 'receipt_long',
+    end: false,
+    iconClass: 'text-indigo-600',
+    activeClass: 'bg-indigo-100 text-indigo-800',
+    hoverClass: 'hover:bg-indigo-50 hover:text-indigo-800',
+  },
+  {
+    to: '/admin/labels',
+    label: 'Create Labels',
+    icon: 'qr_code_2',
+    end: false,
+    iconClass: 'text-cyan-600',
+    activeClass: 'bg-cyan-100 text-cyan-800',
+    hoverClass: 'hover:bg-cyan-50 hover:text-cyan-800',
+  },
+  {
+    to: '/admin/md',
+    label: 'MD List',
+    icon: 'event_busy',
+    end: false,
+    iconClass: 'text-red-600',
+    activeClass: 'bg-red-100 text-red-800',
+    hoverClass: 'hover:bg-red-50 hover:text-red-800',
+  },
+]
+
+const SUPER_ADMIN_NAV_ITEMS: AdminNavItem[] = [
+  {
+    to: '/admin',
+    label: 'Monitoring Page',
+    icon: 'monitoring',
+    end: true,
+    iconClass: 'text-blue-700',
+    activeClass: 'bg-blue-100 text-blue-800',
+    hoverClass: 'hover:bg-blue-50 hover:text-blue-800',
+  },
+  {
+    to: '/admin/inventory',
+    label: 'Inventory',
+    icon: 'inventory_2',
+    end: false,
+    iconClass: 'text-teal-600',
+    activeClass: 'bg-teal-100 text-teal-800',
+    hoverClass: 'hover:bg-teal-50 hover:text-teal-800',
+  },
+  {
+    to: '/admin/log',
+    label: 'Log',
+    icon: 'receipt_long',
+    end: false,
+    iconClass: 'text-indigo-600',
+    activeClass: 'bg-indigo-100 text-indigo-800',
+    hoverClass: 'hover:bg-indigo-50 hover:text-indigo-800',
+  },
+  {
+    to: '/admin/labels',
+    label: 'Create Labels',
+    icon: 'qr_code_2',
+    end: false,
+    iconClass: 'text-cyan-600',
+    activeClass: 'bg-cyan-100 text-cyan-800',
+    hoverClass: 'hover:bg-cyan-50 hover:text-cyan-800',
+  },
+  {
+    to: '/admin/md',
+    label: 'MD List',
+    icon: 'event_busy',
+    end: false,
+    iconClass: 'text-red-600',
+    activeClass: 'bg-red-100 text-red-800',
+    hoverClass: 'hover:bg-red-50 hover:text-red-800',
+  },
+  {
+    to: '/admin/locators',
+    label: 'Manage Locator',
+    icon: 'shelves',
+    end: false,
+    iconClass: 'text-emerald-600',
+    activeClass: 'bg-emerald-100 text-emerald-800',
+    hoverClass: 'hover:bg-emerald-50 hover:text-emerald-800',
+  },
+  {
+    to: '/admin/users',
+    label: 'Manage Users',
+    icon: 'group',
+    end: false,
+    iconClass: 'text-violet-600',
+    activeClass: 'bg-violet-100 text-violet-800',
+    hoverClass: 'hover:bg-violet-50 hover:text-violet-800',
+  },
+  {
+    to: '/admin/update-data',
+    label: 'Update Data',
+    icon: 'database',
+    end: false,
+    iconClass: 'text-amber-600',
+    activeClass: 'bg-amber-100 text-amber-800',
+    hoverClass: 'hover:bg-amber-50 hover:text-amber-800',
+  },
+]
+
+const ADMIN_PC_NAV_ITEMS: AdminNavItem[] = [
+  {
+    to: '/admin/labels',
+    label: 'Create Labels',
+    icon: 'qr_code_2',
+    end: true,
+    iconClass: 'text-cyan-600',
+    activeClass: 'bg-cyan-100 text-cyan-800',
+    hoverClass: 'hover:bg-cyan-50 hover:text-cyan-800',
+  },
+  {
+    to: '/admin/print-log',
+    label: 'Print Log',
+    icon: 'receipt_long',
+    end: true,
+    iconClass: 'text-rose-600',
+    activeClass: 'bg-rose-100 text-rose-800',
+    hoverClass: 'hover:bg-rose-50 hover:text-rose-800',
+  },
 ]
 
 export function AdminLayout() {
   const { user, signOut } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
+
+  const isAdminPc = !!user?.isAdminPc
+  const isSuperAdmin = !!user?.isSuperAdmin
+  const navItems = isAdminPc
+    ? ADMIN_PC_NAV_ITEMS
+    : isSuperAdmin
+    ? SUPER_ADMIN_NAV_ITEMS
+    : ADMIN_NAV_ITEMS
+  const roleLabel = isSuperAdmin ? 'SUPER-ADMIN' : isAdminPc ? 'ADMIN-PC' : 'ADMIN'
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [isAccountDrawerOpen, setIsAccountDrawerOpen] = useState(false)
@@ -71,7 +224,7 @@ export function AdminLayout() {
 
           {/* Navigation Links */}
           <nav aria-label="Admin Navigation" className="p-3 flex flex-col gap-1.5 overflow-y-auto">
-            {ADMIN_NAV_ITEMS.map((item) => (
+            {navItems.map((item) => (
               <NavLink
                 key={item.to}
                 to={item.to}
@@ -82,19 +235,15 @@ export function AdminLayout() {
                     sidebarCollapsed ? 'justify-center px-0' : 'px-3.5'
                   } rounded-xl flex items-center gap-3 text-sm font-semibold transition-colors text-left ${
                     isActive
-                      ? 'bg-[#DBEAFE] text-[#1E3A8A]'
-                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                      ? item.activeClass ?? 'bg-[#DBEAFE] text-[#1E3A8A]'
+                      : `text-slate-600 ${item.hoverClass ?? 'hover:bg-slate-100 hover:text-slate-900'}`
                   }`
                 }
               >
                 {({ isActive }) => (
                   <>
                     <span
-                      className={`material-symbols-outlined text-xl shrink-0 ${
-                        isActive || item.iconClass !== 'text-[#1E3A8A]'
-                          ? item.iconClass
-                          : 'text-slate-500'
-                      }`}
+                      className={`material-symbols-outlined text-xl shrink-0 ${item.iconClass}`}
                       style={isActive ? { fontVariationSettings: "'FILL' 1" } : undefined}
                     >
                       {item.icon}
@@ -147,7 +296,7 @@ export function AdminLayout() {
 
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-700 font-bold text-[11px] uppercase tracking-wide">
-                  ADMIN
+                  {roleLabel}
                 </span>
                 <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[11px]">
                   Approved
@@ -191,7 +340,7 @@ export function AdminLayout() {
                   {user?.name || 'Dani'}
                 </p>
                 <p className="font-mono text-[10px] text-slate-500 truncate leading-none">
-                  {user?.nik || 'MG057'} • ADMIN
+                  {user?.nik || 'MG057'} • {roleLabel}
                 </p>
               </div>
             </div>
@@ -254,4 +403,3 @@ export function AdminLayout() {
     </div>
   )
 }
-

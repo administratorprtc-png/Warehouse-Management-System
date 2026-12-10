@@ -57,7 +57,7 @@ export function AdminPage() {
   const [loadingItems, setLoadingItems] = useState(false)
   const [loadingMonitoring, setLoadingMonitoring] = useState(true)
   const [isExporting, setIsExporting] = useState(false)
-  const [searchQuery, setSearchQuery] = useState('')
+  const [searchQuery] = useState('')
   const [lastSyncTime, setLastSyncTime] = useState<string>('')
   const [rangeFrom, setRangeFrom] = useState(defaultFrom)
   const [rangeTo, setRangeTo] = useState(defaultTo)
@@ -356,20 +356,6 @@ export function AdminPage() {
             </div>
 
             <div className="flex items-center gap-3 flex-1 justify-end max-w-xl">
-              <div className="w-full relative">
-                <span className="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-lg text-slate-400 pointer-events-none">
-                  search
-                </span>
-                <input
-                  id="admin-search"
-                  type="search"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search locator, item name, or unique ID..."
-                  className="w-full min-h-[44px] pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white transition"
-                />
-              </div>
-
               <button
                 type="button"
                 onClick={handleExportExcel}

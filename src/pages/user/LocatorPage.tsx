@@ -20,7 +20,7 @@ import {
 } from '../../lib/parser'
 import {
   EXPIRED_LABEL,
-  formatMdDate,
+  formatMdMonth,
   getMdDate,
   isExpired,
   isManualItem,
@@ -751,7 +751,7 @@ export function LocatorPage() {
                     </p>
                     {mdDateValue && (
                       <p className="mt-0.5 font-mono text-[10px] text-ink-muted">
-                        MD: {formatMdDate(mdDateValue, false)}
+                        MD: {formatMdMonth(mdDateValue)}
                       </p>
                     )}
                     {expired && (

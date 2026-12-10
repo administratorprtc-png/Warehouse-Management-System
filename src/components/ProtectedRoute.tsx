@@ -6,6 +6,9 @@ import { PendingApprovalPage } from '../pages/auth/PendingApprovalPage'
 interface Props {
   children: React.ReactNode
   requireAdmin?: boolean
+  requireAdminArea?: boolean
+  adminOnly?: boolean
+  superAdminOnly?: boolean
   staffOnly?: boolean
   blockDesktop?: boolean
 }
@@ -13,6 +16,9 @@ interface Props {
 export function ProtectedRoute({
   children,
   requireAdmin = false,
+  requireAdminArea = false,
+  adminOnly = false,
+  superAdminOnly = false,
   staffOnly = false,
   blockDesktop = false,
 }: Props) {
@@ -37,12 +43,27 @@ export function ProtectedRoute({
     return <PendingApprovalPage />
   }
 
-  if (requireAdmin && !user.isAdmin) {
+  const isSuperAdmin = user.isSuperAdmin
+  const adminHome = isSuperAdmin || user.isAdmin ? '/admin' : '/admin/labels'
+
+  if (requireAdminArea && !user.isAdmin && !user.isSuperAdmin && !user.isAdminPc) {
     return <Navigate to="/" replace />
   }
 
-  if (staffOnly && user.isAdmin) {
-    return <Navigate to="/admin" replace />
+  if (requireAdmin && !user.isAdmin && !user.isSuperAdmin) {
+    return <Navigate to="/" replace />
+  }
+
+  if (superAdminOnly && !isSuperAdmin) {
+    return <Navigate to={user.isAdminPc ? '/admin/labels' : user.isAdmin ? '/admin' : '/'} replace />
+  }
+
+  if (adminOnly && user.isAdminPc) {
+    return <Navigate to="/admin/labels" replace />
+  }
+
+  if (staffOnly && (user.isAdmin || user.isSuperAdmin || user.isAdminPc)) {
+    return <Navigate to={adminHome} replace />
   }
 
   if (blockDesktop && user.isUserDesktop) {

@@ -36,8 +36,8 @@ A mobile-first warehouse scanning web application for rugged Android handhelds (
 ├── docs/                     # Planning, flowcharts, use cases & analysis documents
 ├── supabase/
 │   └── migrations/
-│       ├── 000_main_query.sql           # Fresh install untuk PostgreSQL biasa (001–011)
-│       ├── 000_main_query_supabase.sql  # Fresh install untuk Supabase (001–011)
+│       ├── 000_main_query.sql           # Fresh install PostgreSQL biasa (001–020 + seed akun)
+│       ├── 000_main_query_supabase.sql  # Fresh install Supabase (001–020 + seed akun)
 │       └── dataDummy.sql                # Data demo opsional: 10 locator, item, log
 ├── scripts/
 │   ├── create-users.mjs      # Local admin script: provisions auth users from users.json
@@ -106,7 +106,7 @@ A mobile-first warehouse scanning web application for rugged Android handhelds (
 
 ## 3. Data Model & Supabase Setup
 
-Defined in `supabase/migrations/000_main_query_supabase.sql` for Supabase and `supabase/migrations/000_main_query.sql` for plain PostgreSQL; both cover the former 001–011 chain.
+Defined in `supabase/migrations/000_main_query_supabase.sql` for Supabase and `supabase/migrations/000_main_query.sql` for plain PostgreSQL; both cover the former 001–020 chain and seed the default accounts.
 
 **Deployment prerequisite**: run one consolidated main query once on an empty database. `dataDummy.sql` is optional demo data and should not be used in production.
 
@@ -320,7 +320,7 @@ npm run build     # Production build to dist/
 npm run preview   # Preview built app locally
 ```
 
-> Jalankan `supabase/migrations/000_main_query_supabase.sql` sekali pada project Supabase yang masih kosong, lalu `012_print_labels.sql`, lalu `013_monitoring_manage_locator.sql`. Untuk PostgreSQL biasa gunakan `000_main_query.sql`, `012_print_labels_plain.sql`, lalu `013_monitoring_manage_locator_plain.sql`. `dataDummy.sql` hanya untuk demo.
+> Jalankan `supabase/migrations/000_main_query_supabase.sql` sekali pada project Supabase yang masih kosong; file ini sudah mencakup 001–020 dan seed akun default. Untuk PostgreSQL biasa gunakan `000_main_query.sql` dengan cara yang sama. `dataDummy.sql` hanya untuk demo.
 
 ### Deploy to Vercel
 1. Push code to GitHub repository.

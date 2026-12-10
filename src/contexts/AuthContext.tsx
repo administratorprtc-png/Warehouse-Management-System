@@ -10,9 +10,11 @@ export interface AuthUser {
   id: string
   name: string
   nik: string
-  role: 'staff' | 'admin' | 'user-desktop'
+  role: 'staff' | 'admin' | 'user-desktop' | 'admin-pc' | 'super-admin'
   approved: boolean
   isAdmin: boolean
+  isAdminPc: boolean
+  isSuperAdmin: boolean
   isUserDesktop: boolean
 }
 
@@ -38,7 +40,7 @@ const AuthContext = createContext<AuthContextValue>({
   user: null,
   profile: null,
   refreshProfile: async () => null,
-  signIn: async () => ({ id: '', name: '', nik: '', role: 'staff', approved: false, isAdmin: false, isUserDesktop: false }),
+  signIn: async () => ({ id: '', name: '', nik: '', role: 'staff', approved: false, isAdmin: false, isAdminPc: false, isSuperAdmin: false, isUserDesktop: false }),
   signUp: async () => ({ user: null, needsConfirmation: false }),
   signOut: async () => { },
 })
@@ -52,6 +54,8 @@ function authUserFromProfile(profile: ProfileRow | null): AuthUser | null {
     role: profile.role,
     approved: profile.approved,
     isAdmin: profile.role === 'admin' && profile.approved,
+    isAdminPc: profile.role === 'admin-pc' && profile.approved,
+    isSuperAdmin: profile.role === 'super-admin' && profile.approved,
     isUserDesktop: profile.role === 'user-desktop',
   }
 }
