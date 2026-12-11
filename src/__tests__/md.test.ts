@@ -8,6 +8,7 @@ vi.mock('../lib/supabase', () => ({
 import {
   formatMdDate,
   formatMdMonth,
+  formatMmyy,
   getMdDate,
   getMdExpiryDate,
   getMdToken,
@@ -15,6 +16,7 @@ import {
   isExpired,
   isManualItem,
   parseMdTag,
+  withMdSuffix,
   type MdItemLike,
 } from '../lib/md'
 import { formatExportTime, mapExportRow } from '../lib/api'
@@ -181,6 +183,26 @@ describe('getMdToken', () => {
         })
       )
     ).toBeNull()
+  })
+})
+
+describe('formatMmyy & withMdSuffix', () => {
+  const nov15 = new Date(2026, 10, 15)
+
+  it('formats a date as MMYY', () => {
+    expect(formatMmyy(nov15)).toBe('1126')
+    expect(formatMmyy(new Date(2026, 0, 1))).toBe('0126')
+  })
+
+  it('appends manual MMYY only when needsMd is true and a valid MMYY code is provided', () => {
+    expect(withMdSuffix('HCK68-4B10', true, '1026')).toBe('HCK68-4B10 1026')
+    expect(withMdSuffix('HCK68-4B10', true, '')).toBe('HCK68-4B10')
+    expect(withMdSuffix('HCK68-4B10', true, null)).toBe('HCK68-4B10')
+    expect(withMdSuffix('HCK68-4B10', false, '1026')).toBe('HCK68-4B10')
+  })
+
+  it('does not append a second MMYY tag', () => {
+    expect(withMdSuffix('HCK68-4B10 1026', true, '1126')).toBe('HCK68-4B10 1026')
   })
 })
 

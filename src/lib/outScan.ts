@@ -2,6 +2,7 @@ import { formatScan, type ParsedScan } from './parser'
 
 export interface OutScanQueueItem {
   key: string
+  requestId: string
   part: string
   qty: number
   unique: string | null
@@ -19,10 +20,18 @@ export function outScanKey(raw: string, unique?: string | null): string {
   return raw.trim().toUpperCase()
 }
 
+function createRequestId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID()
+  }
+  return `req_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`
+}
+
 export function createOutScanItem(raw: string, scan: ParsedScan): OutScanQueueItem {
   const unique = scan.unique_id?.trim().toUpperCase() || null
   return {
     key: outScanKey(raw, unique),
+    requestId: createRequestId(),
     part: scan.item_name,
     qty: scan.qty,
     unique,

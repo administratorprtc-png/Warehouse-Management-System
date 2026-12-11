@@ -830,7 +830,8 @@ grant execute on function public.relocate_item(uuid, uuid, integer, text) to aut
 
 -- ─── 1. Notes column on the items table ─────────────────────
 alter table public.items
-  add column if not exists keterangan text;
+  add column if not exists keterangan text,
+  add column if not exists throw_reason text;
 
 -- ─── 2. RPC: scan_item (Increment aggregate or insert new stock) ─
 create or replace function public.scan_item(
@@ -1109,6 +1110,7 @@ create table if not exists public.parts_master (
   workcentre text,
   countpoint boolean not null default false,
   include boolean not null default false,
+  needs_md boolean not null default false,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -2081,10 +2083,15 @@ language plpgsql security definer set search_path = public as $$
 declare
   v_item public.items%rowtype;
   v_trx_id uuid;
+  v_user_nik text;
+  v_user_name text;
 begin
   if not public.is_admin() then
     raise exception 'Only admins can perform THROW';
   end if;
+
+  select p.nik, p.name into v_user_nik, v_user_name
+  from public.profiles p where p.id = public.current_user_id();
 
   select * into v_item
   from public.items
@@ -2105,6 +2112,9 @@ begin
 
   update public.items
      set keterangan = 'THROW',
+         throw_reason = nullif(trim(coalesce(p_note, '')), ''),
+         user_nik = coalesce(v_user_nik, user_nik),
+         user_name = coalesce(v_user_name, user_name),
          updated_at = now()
    where id = v_item.id;
 
@@ -2128,7 +2138,9 @@ begin
       'qty', v_item.qty,
       'unique_code', v_item.unique_id,
       'locator', 'THROW',
-      'note', p_note
+      'note', p_note,
+      'user_nik', v_user_nik,
+      'user_name', v_user_name
     ),
     now(),
     public.current_user_id()
@@ -2323,6 +2335,7 @@ declare
   v_batch_id uuid := gen_random_uuid();
   v_item jsonb;
   v_part text;
+  v_print_name text;
   v_qty integer;
   v_mode text;
   v_unique_code text;
@@ -2346,6 +2359,7 @@ begin
   for v_item in select value from jsonb_array_elements(p_items)
   loop
     v_part := upper(trim(coalesce(v_item->>'part', '')));
+    v_print_name := upper(trim(coalesce(v_item->>'print_name', v_item->>'part', '')));
     v_qty := (v_item->>'qty')::integer;
     v_unique_code := upper(trim(coalesce(v_item->>'unique_code', '')));
     v_payload := upper(trim(coalesce(v_item->>'payload', '')));
@@ -2363,11 +2377,11 @@ begin
     if v_unique_code = '' or v_unique_code ~ '\.' or v_unique_code ~ '[[:space:]]' then
       raise exception 'Label unique code is invalid: %', v_unique_code;
     end if;
-    if v_unique_code = v_part then
+    if v_unique_code = v_part or v_unique_code = v_print_name then
       raise exception 'Label unique code must be unique per label, not the part number';
     end if;
-    if v_payload <> v_part || '.' || v_qty::text || '.' || v_unique_code then
-      raise exception 'Invalid label payload: expected PART.QTY.UNIQUE';
+    if v_payload <> v_print_name || '.' || v_qty::text || '.' || v_unique_code then
+      raise exception 'Invalid label payload: expected PRINT_NAME.QTY.UNIQUE';
     end if;
 
     insert into public.labels (

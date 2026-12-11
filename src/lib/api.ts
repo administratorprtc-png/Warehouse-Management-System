@@ -461,26 +461,165 @@ export async function getExportData(locatorId?: string): Promise<ExportRow[]> {
 export async function getLogData(params: {
   from?: string
   to?: string
+  markDeletedUsers?: boolean
 } = {}): Promise<ExportRow[]> {
-  let query = fromTable('items')
-    .select('*, locators(code)')
-    .is('deleted_at', null)
-    .order('created_at', { ascending: false })
+  const baseSelect = () =>
+    fromTable('items').select('*, locators(code)').is('deleted_at', null)
 
-  if (params.from) {
-    query = query.gte('created_at', params.from)
-  }
-  if (params.to) {
-    query = query.lte('created_at', params.to)
+  // IN/OUT/MOVE rows keep their creation time (existing behaviour).
+  let standardQuery = baseSelect().order('created_at', { ascending: false })
+  if (params.from) standardQuery = standardQuery.gte('created_at', params.from)
+  if (params.to) standardQuery = standardQuery.lte('created_at', params.to)
+
+  // THROW rows use the throw time (`updated_at`), so an item created outside
+  // the range still appears when it is thrown inside the range.
+  let throwQuery = baseSelect()
+    .ilike('keterangan', 'THROW')
+    .order('updated_at', { ascending: false })
+  if (params.from) throwQuery = throwQuery.gte('updated_at', params.from)
+  if (params.to) throwQuery = throwQuery.lte('updated_at', params.to)
+
+  // The THROW log entry stores the real acting account (`created_by`, plus a
+  // denormalized NIK/name snapshot). Use it instead of the item's historical
+  // owner so the Log always shows who actually performed the throw.
+  let throwLogQuery = fromTable('log_entry')
+    .select('payload, created_by, occurred_at')
+    .eq('event_type', 'THROW')
+    .order('occurred_at', { ascending: false })
+  if (params.from) throwLogQuery = throwLogQuery.gte('occurred_at', params.from)
+  if (params.to) throwLogQuery = throwLogQuery.lte('occurred_at', params.to)
+
+  const [standardResult, throwResult, throwLogResult] = await Promise.all([
+    standardQuery,
+    throwQuery,
+    throwLogQuery,
+  ])
+  if (standardResult.error) throw standardResult.error
+  if (throwResult.error) throw throwResult.error
+
+  const isThrowRow = (row: Record<string, unknown>) =>
+    String(row.keterangan ?? '').trim().toUpperCase() === 'THROW'
+  const eventTime = (row: Record<string, unknown>) =>
+    String((isThrowRow(row) ? row.updated_at : row.created_at) ?? '')
+
+  const byId = new Map<string, Record<string, unknown>>()
+  for (const row of [
+    ...((standardResult.data ?? []) as Array<Record<string, unknown>>),
+    ...((throwResult.data ?? []) as Array<Record<string, unknown>>),
+  ]) {
+    byId.set(String(row.id), row)
   }
 
-  const { data, error } = await query
-  if (error) throw error
+  const rows = Array.from(byId.values()).sort(
+    (a, b) => new Date(eventTime(b)).getTime() - new Date(eventTime(a)).getTime()
+  )
+
+  const actorKey = (value: unknown) => String(value ?? '').trim().toUpperCase()
+
+  interface ThrowActor {
+    nik: string
+    name: string
+    userId: string
+  }
+
+  const throwActorByKey = new Map<string, ThrowActor>()
+  const throwActorIds = new Set<string>()
+  const throwLogs = throwLogResult.error
+    ? []
+    : ((throwLogResult.data ?? []) as Array<{
+        payload: Record<string, unknown> | null
+        created_by: string | null
+      }>)
+
+  for (const entry of throwLogs) {
+    const payload = entry.payload ?? {}
+    const key = actorKey(payload.unique_code || payload.part)
+    if (!key) continue
+    const createdBy = String(entry.created_by ?? '').trim()
+    if (createdBy) throwActorIds.add(createdBy)
+    if (!throwActorByKey.has(key)) {
+      throwActorByKey.set(key, {
+        nik: String(payload.user_nik ?? '').trim(),
+        name: String(payload.user_name ?? '').trim(),
+        userId: createdBy,
+      })
+    }
+  }
+
+  const throwActorById = new Map<string, { nik: string; name: string }>()
+  if (throwActorIds.size > 0) {
+    const { data: actorProfiles, error: actorError } = await fromTable('profiles')
+      .select('id, nik, name')
+      .in('id', Array.from(throwActorIds))
+    if (!actorError) {
+      for (const profile of (actorProfiles ?? []) as Array<{
+        id: string
+        nik: string | null
+        name: string | null
+      }>) {
+        throwActorById.set(String(profile.id), {
+          nik: String(profile.nik ?? '').trim(),
+          name: String(profile.name ?? '').trim(),
+        })
+      }
+    }
+  }
+
+  for (const actor of throwActorByKey.values()) {
+    if (actor.nik && actor.name) continue
+    const profile = actor.userId ? throwActorById.get(actor.userId) : undefined
+    if (!profile) continue
+    if (!actor.nik) actor.nik = profile.nik
+    if (!actor.name) actor.name = profile.name
+  }
 
   const today = new Date()
 
+  // Detect users that have been deleted by a super-admin. Items keep a
+  // denormalized `user_nik`, so history stays but the account row is gone.
+  // Only admins can read every profile (RLS), so skip it for other roles to
+  // avoid mislabeling rows as Non-Active.
+  let activeNiks: Set<string> | null = null
+  if (params.markDeletedUsers) {
+    const { data: profileRows, error: profileError } = await fromTable('profiles').select('nik')
+    if (!profileError) {
+      activeNiks = new Set(
+        ((profileRows ?? []) as Array<{ nik: string | null }>)
+          .map((profile) => String(profile.nik ?? '').trim().toUpperCase())
+          .filter(Boolean)
+      )
+    }
+  }
+
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  return (data ?? []).map((row: any) => mapExportRow(row, today))
+  return rows.map((row) => {
+    const mapped = mapExportRow(row, today)
+    mapped.Time = formatExportTime(eventTime(row))
+    const note = String(mapped.Notes ?? '').trim()
+
+    if (!note) {
+      mapped.Notes = 'IN'
+    } else if (note.toUpperCase() === 'THROW') {
+      const reason = String(row.throw_reason ?? '').trim()
+      mapped.Notes = reason ? `THROW: ${reason}` : 'THROW'
+    }
+
+    if (isThrowRow(row)) {
+      const key = actorKey(row.unique_id || row.item_name)
+      const actor = key ? throwActorByKey.get(key) : undefined
+      if (actor) {
+        if (actor.nik) mapped.NIK = actor.nik
+        if (actor.name) mapped['User Name'] = actor.name
+      }
+    }
+
+    const nik = String(mapped.NIK ?? '').trim().toUpperCase()
+    if (activeNiks && nik && !activeNiks.has(nik)) {
+      mapped.Status = 'Non-Active'
+    }
+
+    return mapped
+  })
 }
 
 export interface InventoryRow {
@@ -653,11 +792,12 @@ export interface PartMaster {
   workcentre: string | null
   countpoint: boolean
   include: boolean
+  needs_md: boolean
 }
 
 export async function getPartsMaster(): Promise<PartMaster[]> {
   const { data, error } = await fromTable('parts_master')
-    .select('part, description, color, qty, from_loc, to_loc, packing, workcentre, countpoint, include')
+    .select('part, description, color, qty, from_loc, to_loc, packing, workcentre, countpoint, include, needs_md')
     .order('part', { ascending: true })
   if (error) throw error
   return (data ?? []) as PartMaster[]
@@ -671,6 +811,7 @@ export interface BarcodeDataRow {
   part: string
   description: string | null
   qty: number
+  needs_md: boolean
 }
 
 export interface BarcodeDataInput {
@@ -681,10 +822,20 @@ export interface BarcodeDataInput {
 
 export async function getBarcodeData(): Promise<BarcodeDataRow[]> {
   const { data, error } = await fromTable('parts_master')
-    .select('part, description, qty')
+    .select('part, description, qty, needs_md')
     .order('part', { ascending: true })
   if (error) throw error
   return (data ?? []) as BarcodeDataRow[]
+}
+
+export async function setBarcodeDataNeedsMd(part: string, needsMd: boolean): Promise<void> {
+  const { error } = await fromTable('parts_master')
+    .update({
+      needs_md: needsMd,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('part', part)
+  if (error) throw error
 }
 
 export async function createBarcodeData(input: BarcodeDataInput): Promise<void> {
@@ -748,6 +899,7 @@ export async function createPrintLabels(params: {
 }): Promise<PrintLabelRecord[]> {
   const items = params.items.map((item) => ({
     part: item.part,
+    print_name: item.printName ?? item.part,
     qty: item.qty,
     mode: item.mode,
     unique_code: item.uniqueCode,

@@ -17,6 +17,7 @@ import {
   buildPrintPlan,
   generateLabelUnique,
   getStationCode,
+  labelPartForPrint,
   setStationCode,
   validatePrintItem,
   type LabelMode,
@@ -67,7 +68,7 @@ function toLabelForPrint(row: QueueRow): LabelForPrint {
   return {
     uniqueCode: row.uniqueCode,
     payload: row.payload,
-    part: row.part,
+    part: row.printName ?? row.part,
     qty: row.qty,
     description: row.description ?? null,
     monthLabel: row.monthLabel ?? null,
@@ -89,8 +90,14 @@ async function replaceDuplicateUniques(rows: QueueRow[]): Promise<QueueRow[]> {
 
   const screened = rows.map((row) => {
     const uniqueCode = generateLabelUnique(used)
+    const printName = row.mdCode ? labelPartForPrint(row) : (row.printName ?? labelPartForPrint(row))
     used.add(uniqueCode)
-    return { ...row, uniqueCode, payload: buildLabelPayload(row, uniqueCode) }
+    return {
+      ...row,
+      printName,
+      uniqueCode,
+      payload: buildLabelPayload({ part: printName, qty: row.qty }, uniqueCode),
+    }
   })
 
   for (let attempt = 0; attempt < 5; attempt += 1) {
@@ -102,9 +109,13 @@ async function replaceDuplicateUniques(rows: QueueRow[]): Promise<QueueRow[]> {
     if (duplicates.length === 0) break
     for (const row of duplicates) {
       const uniqueCode = generateLabelUnique(used)
+      const printName = row.mdCode
+        ? labelPartForPrint(row)
+        : (row.printName ?? labelPartForPrint(row))
       used.add(uniqueCode)
+      row.printName = printName
       row.uniqueCode = uniqueCode
-      row.payload = buildLabelPayload(row, uniqueCode)
+      row.payload = buildLabelPayload({ part: printName, qty: row.qty }, uniqueCode)
     }
   }
 
@@ -122,6 +133,7 @@ export function BuatLabelPage() {
   const [mode, setMode] = useState<LabelMode>('Normal')
   const [stationCode, setStationCodeState] = useState(() => getStationCode())
   const [monthLabel, setMonthLabel] = useState('')
+  const [mdCode, setMdCode] = useState('')
   const [queue, setQueue] = useState<QueueRow[]>(() => loadStoredQueue())
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -161,6 +173,7 @@ export function BuatLabelPage() {
 
   useEffect(() => {
     if (selected) setQty(String(selected.qty))
+    setMdCode('')
   }, [selected?.part])
 
   const partOptions = useMemo(
@@ -174,9 +187,10 @@ export function BuatLabelPage() {
   )
 
   const previewPart = selectedPart ? selectedPart.trim().toUpperCase() : '-'
+  const previewMdCode = selected?.needs_md ? mdCode.trim() : null
   const previewUnique = useMemo(
     () => generateLabelUnique(),
-    [previewPart, qty, copies, mode, monthLabel]
+    [previewPart, qty, copies, mode, monthLabel, previewMdCode, selected?.needs_md]
   )
   const previewRow: QueueRow = queue[0] ?? {
     id: 'preview',
@@ -184,11 +198,26 @@ export function BuatLabelPage() {
     qty: Number(qty) || 0,
     copies: Number(copies) || 1,
     mode,
+    needsMd: !!selected?.needs_md,
+    mdCode: previewMdCode,
+    printName: labelPartForPrint({
+      part: previewPart,
+      needsMd: !!selected?.needs_md,
+      mdCode: previewMdCode,
+    }),
     fromLoc: selected?.from_loc ?? null,
     toLoc: selected?.to_loc ?? null,
     monthLabel: monthLabel.trim() || null,
     uniqueCode: previewUnique,
-    payload: buildLabelPayload({ part: previewPart, qty: Number(qty) || 0 }, previewUnique),
+    payload: buildLabelPayload(
+      {
+        part: previewPart,
+        qty: Number(qty) || 0,
+        needsMd: !!selected?.needs_md,
+        mdCode: previewMdCode,
+      },
+      previewUnique
+    ),
     copyIndex: 1,
     description: selected?.description ?? null,
   }
@@ -208,6 +237,8 @@ export function BuatLabelPage() {
       qty: Number(qty),
       copies: Number(copies),
       mode,
+      needsMd: !!selected?.needs_md,
+      mdCode: selected?.needs_md ? mdCode.trim() : null,
       fromLoc: selected?.from_loc ?? null,
       toLoc: selected?.to_loc ?? null,
       monthLabel: monthLabel.trim() || null,
@@ -271,7 +302,7 @@ export function BuatLabelPage() {
         locatorCode: stationCode,
         headerLabel: 'STATION',
         items: freshQueue.map((row) => ({
-          item_name: row.part,
+          item_name: row.printName ?? row.part,
           qty: row.qty,
           unique_id: row.uniqueCode,
           payload: row.payload,
@@ -394,6 +425,23 @@ export function BuatLabelPage() {
                 className="rounded-md border border-slate-300 px-3 py-2 font-mono text-xs focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
               />
             </label>
+            {selected?.needs_md && (
+              <label className="col-span-2 flex flex-col gap-1">
+                <span className="text-[11px] font-semibold text-slate-500">
+                  Label MD (MMYY) <span className="text-red-600">*</span>
+                </span>
+                <input
+                  value={mdCode}
+                  maxLength={4}
+                  inputMode="numeric"
+                  placeholder="e.g. 1026"
+                  onChange={(event) =>
+                    setMdCode(event.target.value.replace(/\D/g, '').slice(0, 4))
+                  }
+                  className="rounded-md border border-slate-300 px-3 py-2 font-mono text-sm focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
+                />
+              </label>
+            )}
           </div>
 
           <div className="flex flex-col gap-1.5">
@@ -487,7 +535,7 @@ export function BuatLabelPage() {
                     <tr key={row.id}>
                       <td className="px-3 py-2 font-mono">{index + 1}</td>
                       <td className="px-3 py-2">
-                        <div className="font-mono font-semibold">{row.part}</div>
+                        <div className="font-mono font-semibold">{row.printName ?? row.part}</div>
                         <div className="text-slate-500">{row.description ?? ''}</div>
                       </td>
                       <td className="px-3 py-2">{row.qty}</td>

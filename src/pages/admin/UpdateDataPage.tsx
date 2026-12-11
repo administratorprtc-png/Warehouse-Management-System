@@ -12,6 +12,7 @@ import {
   createBarcodeData,
   deleteBarcodeData,
   getBarcodeData,
+  setBarcodeDataNeedsMd,
   updateBarcodeData,
   upsertBarcodeData,
   type BarcodeDataRow,
@@ -66,6 +67,7 @@ export function UpdateDataPage() {
   const [editQty, setEditQty] = useState('')
 
   const [deleteTarget, setDeleteTarget] = useState<BarcodeDataRow | null>(null)
+  const [togglingParts, setTogglingParts] = useState<Set<string>>(() => new Set())
 
   const fileInputRef = useRef<HTMLInputElement | null>(null)
 
@@ -247,6 +249,36 @@ export function UpdateDataPage() {
       setError(err instanceof Error ? err.message : 'Failed to update part')
     } finally {
       setBusy(false)
+    }
+  }
+
+  const toggleNeedsMd = async (row: BarcodeDataRow) => {
+    const next = !row.needs_md
+    setError(null)
+    setRows((previous) =>
+      previous.map((entry) => (entry.part === row.part ? { ...entry, needs_md: next } : entry))
+    )
+    setTogglingParts((previous) => new Set(previous).add(row.part))
+    try {
+      await setBarcodeDataNeedsMd(row.part, next)
+      showNotice(`${row.part}: MD ${next ? 'enabled' : 'disabled'}.`)
+    } catch (err) {
+      setRows((previous) =>
+        previous.map((entry) =>
+          entry.part === row.part ? { ...entry, needs_md: !next } : entry
+        )
+      )
+      setError(
+        err instanceof Error
+          ? `Failed to update MD flag for ${row.part}: ${err.message}`
+          : 'Failed to update MD flag'
+      )
+    } finally {
+      setTogglingParts((previous) => {
+        const nextSet = new Set(previous)
+        nextSet.delete(row.part)
+        return nextSet
+      })
     }
   }
 
@@ -479,6 +511,12 @@ export function UpdateDataPage() {
                       </th>
                     )
                   })}
+                  <th
+                    className="w-16 border-r border-slate-200 px-3 py-2 text-center"
+                    title="Needs MD: require manual Label MD (MMYY) when printing"
+                  >
+                    <span className="text-[11px] font-bold uppercase text-slate-600">MD</span>
+                  </th>
                   <th className="w-40 border-r border-slate-200 px-3 py-2 last:border-r-0">
                     <span className="text-[11px] font-bold uppercase text-slate-600">
                       Actions
@@ -489,7 +527,7 @@ export function UpdateDataPage() {
               <tbody className="divide-y divide-slate-200">
                 {loading ? (
                   <tr>
-                    <td colSpan={5} className="px-4 py-16 text-center text-sm text-slate-500">
+                    <td colSpan={6} className="px-4 py-16 text-center text-sm text-slate-500">
                       <div className="flex flex-col items-center gap-2">
                         <span className="material-symbols-outlined animate-spin text-2xl text-[#1E3A8A]">
                           progress_activity
@@ -500,7 +538,7 @@ export function UpdateDataPage() {
                   </tr>
                 ) : filtered.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="px-4 py-16 text-center text-sm text-slate-500">
+                    <td colSpan={6} className="px-4 py-16 text-center text-sm text-slate-500">
                       <div className="flex flex-col items-center gap-2">
                         <span className="material-symbols-outlined text-4xl text-slate-300">
                           table_rows
@@ -552,6 +590,17 @@ export function UpdateDataPage() {
                                 className="w-20 rounded border border-slate-300 px-2 py-1 font-mono text-xs focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
                               />
                             </td>
+                            <td className="border-r border-slate-200 px-3 py-1.5 text-center">
+                              <input
+                                type="checkbox"
+                                checked={row.needs_md}
+                                disabled={togglingParts.has(row.part)}
+                                onChange={() => void toggleNeedsMd(row)}
+                                aria-label={`Needs MD for ${row.part}`}
+                                title="Require manual Label MD (MMYY) when printing"
+                                className="h-3.5 w-3.5 rounded border-slate-300 accent-[#1E3A8A] disabled:opacity-50"
+                              />
+                            </td>
                             <td className="px-3 py-1.5">
                               <div className="flex gap-1.5">
                                 <button
@@ -579,6 +628,17 @@ export function UpdateDataPage() {
                             </td>
                             <td className="border-r border-slate-200 px-3 py-1.5 font-mono tabular-nums">
                               {row.qty}
+                            </td>
+                            <td className="border-r border-slate-200 px-3 py-1.5 text-center">
+                              <input
+                                type="checkbox"
+                                checked={row.needs_md}
+                                disabled={togglingParts.has(row.part)}
+                                onChange={() => void toggleNeedsMd(row)}
+                                aria-label={`Needs MD for ${row.part}`}
+                                title="Require manual Label MD (MMYY) when printing"
+                                className="h-3.5 w-3.5 rounded border-slate-300 accent-[#1E3A8A] disabled:opacity-50"
+                              />
                             </td>
                             <td className="px-3 py-1.5">
                               <div className="flex gap-1.5">

@@ -10,6 +10,7 @@ import { getLogData, type ExportRow } from '../../lib/api'
 import { EXPIRED_LABEL } from '../../lib/md'
 import { exportRowsToExcel } from '../../lib/exportExcel'
 import { supabase } from '../../lib/supabase'
+import { useAuth } from '../../contexts/AuthContext'
 
 type ColumnKey = keyof ExportRow
 
@@ -86,6 +87,7 @@ function rangeEnd(isoDate: string): string {
 }
 
 export function LogOutputPage() {
+  const { user } = useAuth()
   const [rows, setRows] = useState<ExportRow[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -96,6 +98,8 @@ export function LogOutputPage() {
   const [to, setTo] = useState(() => weekEndingOf(formatLocalDate(new Date())))
   const [toast, setToast] = useState<Toast | null>(null)
 
+  const canSeeUserStatus = Boolean(user?.isAdmin || user?.isSuperAdmin)
+
   const loadData = useCallback(async () => {
     setIsLoading(true)
     setError(null)
@@ -103,6 +107,7 @@ export function LogOutputPage() {
       const data = await getLogData({
         from: from ? rangeStart(from) : undefined,
         to: to ? rangeEnd(to) : undefined,
+        markDeletedUsers: canSeeUserStatus,
       })
       // Data terbaru di paling atas (asumsi getLogData mengembalikan ascending)
       setRows(data)
@@ -111,7 +116,7 @@ export function LogOutputPage() {
     } finally {
       setIsLoading(false)
     }
-  }, [from, to])
+  }, [from, to, canSeeUserStatus])
 
   useEffect(() => {
     void loadData()
@@ -492,12 +497,15 @@ export function LogOutputPage() {
                 ) : (
                   filteredRows.map((row, index) => {
                     const isExpired = row.Status === EXPIRED_LABEL
+                    const isInactive = row.Status === 'Non-Active'
                     return (
                       <tr
                         key={`${row.Unique || row.Part}-${row.Time}-${index}`}
                         className={`h-8 ${isExpired
                           ? 'bg-red-50 text-red-900 hover:bg-red-100'
-                          : 'bg-white hover:bg-slate-50'
+                          : isInactive
+                            ? 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                            : 'bg-white hover:bg-slate-50'
                           }`}
                       >
                         <td className="border-r border-slate-200 px-2.5 py-1 font-mono text-[11px] font-bold whitespace-nowrap">
@@ -525,7 +533,9 @@ export function LogOutputPage() {
                           <span
                             className={`rounded px-2 py-0.5 text-[11px] font-semibold ${isExpired
                               ? 'bg-red-600 text-white'
-                              : 'bg-emerald-100 text-emerald-800'
+                              : isInactive
+                                ? 'bg-slate-400 text-white'
+                                : 'bg-emerald-100 text-emerald-800'
                               }`}
                           >
                             {statusLabel(row)}

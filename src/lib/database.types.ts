@@ -83,6 +83,7 @@ export interface Database {
           dispatched_by: string | null
           dispatch_note: string | null
           keterangan: string | null
+          throw_reason: string | null
           created_at: string
           updated_at: string
           deleted_at: string | null
@@ -102,6 +103,7 @@ export interface Database {
           dispatched_by?: string | null
           dispatch_note?: string | null
           keterangan?: string | null
+          throw_reason?: string | null
           created_at?: string
           updated_at?: string
           deleted_at?: string | null
@@ -121,6 +123,7 @@ export interface Database {
           dispatched_by?: string | null
           dispatch_note?: string | null
           keterangan?: string | null
+          throw_reason?: string | null
           created_at?: string
           updated_at?: string
           deleted_at?: string | null
@@ -138,6 +141,7 @@ export interface Database {
           workcentre: string | null
           countpoint: boolean
           include: boolean
+          needs_md: boolean
           created_at: string
           updated_at: string
         }
@@ -152,6 +156,7 @@ export interface Database {
           workcentre?: string | null
           countpoint?: boolean
           include?: boolean
+          needs_md?: boolean
           created_at?: string
           updated_at?: string
         }
@@ -166,6 +171,7 @@ export interface Database {
           workcentre?: string | null
           countpoint?: boolean
           include?: boolean
+          needs_md?: boolean
           created_at?: string
           updated_at?: string
         }

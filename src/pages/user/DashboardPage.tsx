@@ -11,6 +11,7 @@ import { createOutScanItem, type OutScanQueueItem } from '../../lib/outScan'
 import { playSuccessBeep, playErrorTone, playDuplicateBuzz } from '../../lib/audio'
 import { ScanInputBar } from '../../components/ScanInputBar'
 
+
 export function DashboardPage() {
   const navigate = useNavigate()
   const { user, signOut } = useAuth()
@@ -262,13 +263,15 @@ export function DashboardPage() {
   }
 
   // Submit every queued item. Each RPC resolves the source locator by unique
-  // and removes the item from that locator. Failed items stay in the queue.
+  // and removes the item from that locator. Transient failures stay in queue;
+  // permanent rejections are removed and surfaced.
   const submitOutQueue = async () => {
     const workingQueue = queueRef.current
     if (workingQueue.length === 0 || isSubmitting) return
 
     setIsSubmitting(true)
     const succeededKeys = new Set<string>()
+    const transientKeys = new Set<string>()
     const failures: string[] = []
 
     try {
@@ -288,13 +291,15 @@ export function DashboardPage() {
         }
       }
 
-      setQueue((prev) => prev.filter((item) => !succeededKeys.has(item.key)))
+      setQueue((prev) =>
+        prev.filter((item) => transientKeys.has(item.key) && !succeededKeys.has(item.key))
+      )
 
       if (failures.length > 0) {
         playErrorTone()
         showScanToast(
           'error',
-          `${failures.length} item${failures.length === 1 ? '' : 's'} failed — ${failures[0]} (kept in queue)`
+          `${failures.length} item${failures.length === 1 ? '' : 's'} failed - ${failures[0]}`
         )
       } else {
         playSuccessBeep()

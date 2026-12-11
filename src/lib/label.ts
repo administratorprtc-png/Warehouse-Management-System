@@ -1,3 +1,4 @@
+import { MD_TAG_RE, withMdSuffix } from './md'
 import { parseScan } from './parser'
 
 export type LabelMode = 'Normal' | 'RE'
@@ -11,6 +12,9 @@ export interface PrintLabelItemInput {
   qty: number
   copies: number
   mode: LabelMode
+  needsMd?: boolean
+  mdCode?: string | null
+  printName?: string
   fromLoc?: string | null
   toLoc?: string | null
   monthLabel?: string | null
@@ -88,11 +92,21 @@ export function formatMonthLabel(date = new Date()): string {
   return `${MONTHS[date.getMonth()]}-${String(date.getFullYear()).slice(-2)}`
 }
 
+/**
+ * The part name as it should appear on a printed label. When the part is
+ * flagged for MD tracking, the manual MMYY tag is appended once.
+ */
+export function labelPartForPrint(
+  item: Pick<PrintLabelItemInput, 'part' | 'needsMd' | 'mdCode'>
+): string {
+  return withMdSuffix(item.part, !!item.needsMd, item.mdCode)
+}
+
 export function buildLabelPayload(
-  item: Pick<PrintLabelItemInput, 'part' | 'qty'>,
+  item: Pick<PrintLabelItemInput, 'part' | 'qty'> & { needsMd?: boolean; mdCode?: string | null },
   uniqueCode: string
 ): string {
-  const part = item.part.trim().toUpperCase()
+  const part = labelPartForPrint(item).toUpperCase()
   return `${part}.${item.qty}.${uniqueCode.trim().toUpperCase()}`
 }
 
@@ -109,6 +123,11 @@ export function validatePrintItem(
     return 'Copies must be between 1 and 100'
   }
   if (item.mode !== 'Normal' && item.mode !== 'RE') return 'Invalid label mode'
+  if (item.needsMd) {
+    const cleanMd = (item.mdCode ?? '').trim()
+    if (!cleanMd) return 'Label MD (MMYY) is required for this part'
+    if (!MD_TAG_RE.test(cleanMd)) return 'Label MD must be 4 digits MMYY (e.g. 1026)'
+  }
   return null
 }
 
@@ -120,11 +139,13 @@ export function buildPrintPlan(
   const used = new Set(existingUniques)
 
   for (const item of items) {
+    const printName = labelPartForPrint(item)
     for (let copyIndex = 1; copyIndex <= item.copies; copyIndex += 1) {
       const uniqueCode = generateLabelUnique(used)
       used.add(uniqueCode)
       rows.push({
         ...item,
+        printName,
         uniqueCode,
         payload: buildLabelPayload(item, uniqueCode),
         copyIndex,

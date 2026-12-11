@@ -34,6 +34,8 @@ const COLUMN_LABELS: Record<ColumnKey, string> = {
   qty: 'QTY',
 }
 
+const THROW_REASONS = ['ZONK', 'Refresh locator', 'EOT', 'Passing MD', 'BTP'] as const
+
 function formatNumber(value: number): string {
   return value.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.')
 }
@@ -47,6 +49,7 @@ export function InventoryPage() {
   const [popover, setPopover] = useState<PopoverState | null>(null)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [isThrowModalOpen, setIsThrowModalOpen] = useState(false)
+  const [throwReason, setThrowReason] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [toast, setToast] = useState<Toast | null>(null)
 
@@ -225,15 +228,33 @@ export function InventoryPage() {
     }
   }
 
+  const openThrowModal = () => {
+    setThrowReason('')
+    setIsThrowModalOpen(true)
+  }
+
+  const closeThrowModal = () => {
+    setIsThrowModalOpen(false)
+    setThrowReason('')
+  }
+
   const confirmThrow = async () => {
+    const reason = throwReason.trim()
+    if (!reason) {
+      setToast({
+        kind: 'error',
+        text: 'Please select or type a reason for this throw.',
+      })
+      return
+    }
     const count = selectedIds.size
     setIsSubmitting(true)
     try {
       for (const id of selectedIds) {
-        await markItemThrow(id)
+        await markItemThrow(id, reason)
       }
       setSelectedIds(new Set())
-      setIsThrowModalOpen(false)
+      closeThrowModal()
       await loadData()
       setToast({ kind: 'success', text: `THROW completed for ${count} item(s).` })
     } catch (err) {
@@ -248,8 +269,8 @@ export function InventoryPage() {
 
   const popoverValues = popover
     ? valuesForColumn(popover.column).filter((value) =>
-        value.toLowerCase().includes(popover.search.trim().toLowerCase())
-      )
+      value.toLowerCase().includes(popover.search.trim().toLowerCase())
+    )
     : []
   const allPopoverValuesSelected =
     popover !== null &&
@@ -302,7 +323,7 @@ export function InventoryPage() {
           </button>
           <button
             type="button"
-            onClick={() => setIsThrowModalOpen(true)}
+            onClick={openThrowModal}
             disabled={selectedIds.size === 0}
             className="flex h-12 shrink-0 items-center gap-2 rounded-md bg-red-600 px-4 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50"
           >
@@ -323,11 +344,10 @@ export function InventoryPage() {
       <main className="flex flex-1 min-h-0 flex-col gap-4 p-5 overflow-hidden">
         {toast && (
           <div
-            className={`shrink-0 flex items-center justify-between gap-3 rounded-md border px-4 py-3 text-sm font-semibold ${
-              toast.kind === 'success'
+            className={`shrink-0 flex items-center justify-between gap-3 rounded-md border px-4 py-3 text-sm font-semibold ${toast.kind === 'success'
                 ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
                 : 'border-red-200 bg-red-50 text-red-700'
-            }`}
+              }`}
           >
             <div className="flex items-center gap-2">
               <span className="material-symbols-outlined text-lg">
@@ -413,11 +433,10 @@ export function InventoryPage() {
                             type="button"
                             onClick={(event) => openPopover(column, event)}
                             aria-label={`Filter ${COLUMN_LABELS[column]}`}
-                            className={`flex h-5 w-5 shrink-0 items-center justify-center rounded border transition-colors ${
-                              isFiltered
+                            className={`flex h-5 w-5 shrink-0 items-center justify-center rounded border transition-colors ${isFiltered
                                 ? 'border-[#1E3A8A] bg-[#1E3A8A] text-white'
                                 : 'border-slate-300 bg-white text-slate-500 hover:border-[#1E3A8A] hover:text-[#1E3A8A]'
-                            }`}
+                              }`}
                           >
                             <span className="material-symbols-outlined text-sm">
                               arrow_drop_down
@@ -475,11 +494,10 @@ export function InventoryPage() {
                   filteredRows.map((row) => (
                     <tr
                       key={row.id}
-                      className={`h-8 ${
-                        selectedIds.has(row.id)
+                      className={`h-8 ${selectedIds.has(row.id)
                           ? 'bg-blue-50/60'
                           : 'bg-white hover:bg-slate-50'
-                      }`}
+                        }`}
                     >
                       <td className="border-r border-slate-200 px-2 py-1 text-center">
                         <input
@@ -615,6 +633,7 @@ export function InventoryPage() {
                 </h3>
                 <p className="mt-0.5 text-xs text-slate-500">
                   Item notes will be changed to THROW. Quantity stays the same and no data is deleted.
+                  The reason below is recorded once for this entire throw.
                 </p>
               </div>
             </div>
@@ -644,11 +663,46 @@ export function InventoryPage() {
               </table>
             </div>
 
+            <div className="mt-4">
+              <label className="text-xs font-bold text-slate-700">
+                Reason for throw <span className="text-red-600">*</span>
+              </label>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {THROW_REASONS.map((reason) => {
+                  const isSelected = throwReason.trim().toLowerCase() === reason.toLowerCase()
+                  return (
+                    <button
+                      key={reason}
+                      type="button"
+                      onClick={() => setThrowReason(reason)}
+                      className={`rounded-md border px-3 py-2 text-xs font-semibold transition ${isSelected
+                          ? 'border-red-600 bg-red-600 text-white'
+                          : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                        }`}
+                    >
+                      {reason}
+                    </button>
+                  )
+                })}
+              </div>
+              <input
+                type="text"
+                value={throwReason}
+                onChange={(event) => setThrowReason(event.target.value)}
+                placeholder="Or type another reason..."
+                className="mt-2 h-11 w-full rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
+              />
+              <p className="mt-1 text-[11px] text-slate-500">
+                This reason is recorded for this whole throw as{' '}
+                <span className="font-mono">THROW: &lt;reason&gt;</span> in the log.
+              </p>
+            </div>
+
             <div className="mt-4 flex items-center justify-end gap-3 border-t border-slate-200 pt-2">
               <button
                 type="button"
                 autoFocus
-                onClick={() => setIsThrowModalOpen(false)}
+                onClick={closeThrowModal}
                 className="h-12 rounded-md bg-[#1E3A8A] px-5 text-sm font-semibold text-white hover:bg-blue-700"
               >
                 Cancel
@@ -656,7 +710,7 @@ export function InventoryPage() {
               <button
                 type="button"
                 onClick={() => void confirmThrow()}
-                disabled={isSubmitting}
+                disabled={isSubmitting || !throwReason.trim()}
                 className="h-12 rounded-md border border-red-600 bg-white px-5 text-sm font-semibold text-red-600 hover:bg-red-600 hover:text-white disabled:opacity-50"
               >
                 {isSubmitting ? 'Processing...' : `THROW (${selectedRows.length} item(s))`}

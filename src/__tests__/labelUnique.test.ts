@@ -58,6 +58,35 @@ describe('print plan (1 printed label = 1 unique QR Code)', () => {
     expect(codes.size).toBe(250)
   })
 
+  it('appends manual MMYY to the printed name and payload when needsMd is set', () => {
+    const payload = buildLabelPayload(
+      { part: 'HCK68-4B10', qty: 500, needsMd: true, mdCode: '1026' },
+      'ABC123'
+    )
+    expect(payload).toBe('HCK68-4B10 1026.500.ABC123')
+
+    const rows = buildPrintPlan([
+      { part: 'HCK68-4B10', qty: 500, copies: 1, mode: 'Normal', needsMd: true, mdCode: '1026' },
+    ])
+    const row = rows[0]
+    expect(row.printName).toBe('HCK68-4B10 1026')
+    expect(row.payload).toBe(`HCK68-4B10 1026.500.${row.uniqueCode}`)
+  })
+
+  it('does not auto-append MMYY when mdCode is omitted', () => {
+    const rows = buildPrintPlan([
+      { part: 'HCK68-4B10', qty: 500, copies: 1, mode: 'Normal', needsMd: true },
+    ])
+    expect(rows[0].printName).toBe('HCK68-4B10')
+  })
+
+  it('does not append a second MMYY tag to an already dated part', () => {
+    const rows = buildPrintPlan([
+      { part: 'HCK68-4B10 1026', qty: 500, copies: 1, mode: 'Normal', needsMd: true, mdCode: '1126' },
+    ])
+    expect(rows[0].printName).toBe('HCK68-4B10 1026')
+  })
+
   it('keeps PART.QTY.UNIQUE payloads compatible with the scanner parser', () => {
     const uniqueCode = generateLabelUnique()
     const payload = buildLabelPayload({ part: 'JNJ62-4B10', qty: 400 }, uniqueCode)
@@ -79,6 +108,7 @@ describe('print validation', () => {
   it('accepts valid Normal and RE master items', () => {
     expect(validatePrintItem(base, master)).toBeNull()
     expect(validatePrintItem({ ...base, mode: 'RE' }, master)).toBeNull()
+    expect(validatePrintItem({ ...base, needsMd: true, mdCode: '1026' }, master)).toBeNull()
   })
 
   it('rejects parts outside the master', () => {
@@ -88,6 +118,8 @@ describe('print validation', () => {
   it.each([
     [{ ...base, qty: 0 }, 'Qty'],
     [{ ...base, copies: 0 }, 'Copies'],
+    [{ ...base, needsMd: true, mdCode: '' }, 'Label MD'],
+    [{ ...base, needsMd: true, mdCode: '1326' }, 'MMYY'],
   ])('rejects invalid print input', (item, expected) => {
     expect(validatePrintItem(item, master)).toContain(expected)
   })

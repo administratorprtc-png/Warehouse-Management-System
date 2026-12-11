@@ -37,6 +37,7 @@ type PendingEntry =
   | {
       kind: 'scan'
       tempId: string
+      requestId: string
       locatorId: string
       scan: ParsedScan
       mdDate: string | null
@@ -46,6 +47,7 @@ type PendingEntry =
   | {
       kind: 'manual'
       tempId: string
+      requestId: string
       locatorId: string
       itemName: string
       qty: number
@@ -53,6 +55,24 @@ type PendingEntry =
       timestamp: number
       errorMsg?: string
     }
+
+function createRequestId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID()
+  }
+  return `req_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`
+}
+
+function isTransientSyncError(err: unknown): boolean {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return true
+  const msg =
+    err instanceof Error
+      ? err.message
+      : String((err as { message?: string })?.message ?? '')
+  return /failed to fetch|networkerror|network request failed|load failed|timeout|timed out|503|502|504|temporar|connection/i.test(
+    msg
+  )
+}
 
 export function LocatorPage() {
   const { id } = useParams<{ id: string }>()
@@ -99,22 +119,42 @@ export function LocatorPage() {
         localStorage.getItem(`locator_pending_${id}`)
       if (!saved) return []
       const parsed = JSON.parse(saved) as Array<Partial<PendingEntry> & { scan?: ParsedScan }>
-      return parsed.map((entry) => {
-        if (entry.kind === 'manual') return entry as Extract<PendingEntry, { kind: 'manual' }>
-        return {
-          kind: 'scan' as const,
+      const entries: PendingEntry[] = []
+      for (const entry of parsed) {
+        if (entry.kind === 'manual') {
+          const manual = entry as Partial<Extract<PendingEntry, { kind: 'manual' }>>
+          if (!manual.locatorId || !manual.itemName || typeof manual.qty !== 'number') continue
+          entries.push({
+            kind: 'manual',
+            tempId: manual.tempId ?? `legacy_${Date.now()}_${Math.random()}`,
+            requestId: manual.requestId ?? createRequestId(),
+            locatorId: manual.locatorId,
+            itemName: manual.itemName,
+            qty: manual.qty,
+            mdDate: manual.mdDate ?? null,
+            timestamp: manual.timestamp ?? Date.now(),
+            errorMsg: manual.errorMsg,
+          })
+          continue
+        }
+        if (!entry.scan) continue
+        entries.push({
+          kind: 'scan',
           tempId: entry.tempId ?? `legacy_${Date.now()}_${Math.random()}`,
+          requestId: (entry as Partial<Extract<PendingEntry, { kind: 'scan' }>>).requestId ?? createRequestId(),
           locatorId: entry.locatorId ?? id ?? '',
           scan: entry.scan as ParsedScan,
           mdDate: entry.mdDate ?? null,
           timestamp: entry.timestamp ?? Date.now(),
           errorMsg: entry.errorMsg,
-        }
-      })
+        })
+      }
+      return entries
     } catch {
       return []
     }
   })
+  const isRetryingRef = useRef(false)
 
   // Sync pendingQueue to localStorage
   useEffect(() => {
@@ -191,11 +231,7 @@ export function LocatorPage() {
     toastTimerRef.current = setTimeout(() => setScanToast(null), 3500)
   }
 
-  const isNetworkFailure = (err: unknown): boolean => {
-    if (typeof navigator !== 'undefined' && !navigator.onLine) return true
-    const msg = err instanceof Error ? err.message : String((err as { message?: string })?.message ?? '')
-    return /failed to fetch|networkerror|network request failed|load failed|timeout/i.test(msg)
-  }
+  const isNetworkFailure = (err: unknown): boolean => isTransientSyncError(err)
 
   // Handle item scan execution
   const processScan = async (rawInput: string) => {
@@ -310,6 +346,7 @@ export function LocatorPage() {
     )
     const mdDate = mdDateValue ? toIsoDate(mdDateValue) : null
 
+    const requestId = createRequestId()
     try {
       const newItem = await createItem(id, item_name, qty, mdDate, uniqueCode)
       playSuccessBeep()
@@ -332,10 +369,11 @@ export function LocatorPage() {
         })
         return
       }
-      // Network error: keep scan in offline pending queue
+      // Network/timeout: keep scan in offline pending queue for safe retry.
       const pendingItem: Extract<PendingEntry, { kind: 'scan' }> = {
         kind: 'scan',
         tempId: `pending_${Date.now()}_${Math.random()}`,
+        requestId,
         locatorId: id,
         scan: result.value,
         mdDate,
@@ -354,6 +392,7 @@ export function LocatorPage() {
       throw new Error('Target locator is at full capacity')
     }
 
+    const requestId = createRequestId()
     try {
       const newItem = await createManualItem(
         id,
@@ -374,6 +413,7 @@ export function LocatorPage() {
       const pendingItem: Extract<PendingEntry, { kind: 'manual' }> = {
         kind: 'manual',
         tempId: `manual_${Date.now()}_${Math.random()}`,
+        requestId,
         locatorId: id,
         itemName: input.itemName,
         qty: input.qty,
@@ -382,44 +422,71 @@ export function LocatorPage() {
         errorMsg: err?.message || 'Failed to connect to server',
       }
       setPendingQueue((prev) => [pendingItem, ...prev])
-      showScanToast('duplicate', 'Manual item saved to queue, pending sync')
+      showScanToast('info', 'Manual item saved to queue, pending sync')
     }
   }
 
   // Retry sending all pending scans and manual items
   const retryPendingScans = async () => {
-    if (pendingQueue.length === 0) return
-    const queueToProcess = [...pendingQueue]
-    const remainingQueue: PendingEntry[] = []
+    if (pendingQueue.length === 0 || isRetryingRef.current) return
+    isRetryingRef.current = true
+    try {
+      const queueToProcess = [...pendingQueue]
+      const remainingQueue: PendingEntry[] = []
+      let droppedCount = 0
 
-    for (const entry of queueToProcess) {
-      try {
-        const created =
-          entry.kind === 'scan'
-            ? await createItem(
-                entry.locatorId,
-                entry.scan.item_name,
-                entry.scan.qty,
-                entry.mdDate,
-                (entry.scan.unique_id ?? formatScan(entry.scan)).trim().toUpperCase()
-              )
-            : await createManualItem(
-                entry.locatorId,
-                entry.itemName,
-                entry.qty,
-                entry.mdDate
-              )
-        if (created.locator_id === id) {
-          setItems((prev) => [created, ...prev.filter((it) => it.id !== created.id)])
+      for (const entry of queueToProcess) {
+        try {
+          const created =
+            entry.kind === 'scan'
+              ? await createItem(
+                  entry.locatorId,
+                  entry.scan.item_name,
+                  entry.scan.qty,
+                  entry.mdDate,
+                  (entry.scan.unique_id ?? formatScan(entry.scan)).trim().toUpperCase()
+                )
+              : await createManualItem(
+                  entry.locatorId,
+                  entry.itemName,
+                  entry.qty,
+                  entry.mdDate
+                )
+          if (created.locator_id === id) {
+            setItems((prev) => [created, ...prev.filter((it) => it.id !== created.id)])
+          }
+        } catch (err: any) { // eslint-disable-line @typescript-eslint/no-explicit-any
+          if (isTransientSyncError(err)) {
+            remainingQueue.push({
+              ...entry,
+              errorMsg: err?.message || 'Failed to resend',
+            })
+          } else {
+            droppedCount += 1
+            setScanError({
+              raw:
+                entry.kind === 'scan'
+                  ? formatScan(entry.scan)
+                  : entry.itemName,
+              message: err?.message || 'Failed to resend pending item',
+            })
+          }
         }
-      } catch (err: any) { // eslint-disable-line @typescript-eslint/no-explicit-any
-        remainingQueue.push({
-          ...entry,
-          errorMsg: err?.message || 'Failed to resend',
-        })
       }
+
+      setPendingQueue(remainingQueue)
+      if (queueToProcess.length > 0 && remainingQueue.length === 0 && droppedCount === 0) {
+        await loadData()
+      }
+      if (remainingQueue.length === 0 && droppedCount > 0) {
+        showScanToast(
+          'info',
+          `${droppedCount} pending item${droppedCount === 1 ? '' : 's'} removed (rejected by server).`
+        )
+      }
+    } finally {
+      isRetryingRef.current = false
     }
-    setPendingQueue(remainingQueue)
   }
 
   // Camera controls

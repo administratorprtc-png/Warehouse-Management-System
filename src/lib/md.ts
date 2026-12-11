@@ -30,6 +30,32 @@ export function getMdToken(item: MdItemLike): string | null {
   return null
 }
 
+/**
+ * Formats a date as the 4-digit MMYY manufacture tag used on labels
+ * (e.g. Nov 2026 -> "1126").
+ */
+export function formatMmyy(date = new Date()): string {
+  const mm = String(date.getMonth() + 1).padStart(2, '0')
+  return `${mm}${String(date.getFullYear()).slice(-2)}`
+}
+
+export const MD_TAG_RE = /^(0[1-9]|1[0-2])\d{2}$/
+
+/**
+ * Appends a manual MMYY tag to a part name when the part needs MD tracking.
+ * Names that already carry a valid trailing MMYY tag are left unchanged.
+ * Without a valid manual MMYY tag, returns the trimmed part name without
+ * generating an automatic date.
+ */
+export function withMdSuffix(name: string, needsMd: boolean, mdCode?: string | null): string {
+  const trimmed = name.trim()
+  if (!needsMd || !trimmed) return trimmed
+  if (MMYY_TAG_RE.test(trimmed)) return trimmed
+  const cleanMd = (mdCode ?? '').trim()
+  if (!MD_TAG_RE.test(cleanMd)) return trimmed
+  return `${trimmed} ${cleanMd}`
+}
+
 function makeValidDate(year: number, month: number, day: number): Date | null {
   const date = new Date(year, month - 1, day)
   if (
