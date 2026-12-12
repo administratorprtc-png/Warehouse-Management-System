@@ -1285,8 +1285,10 @@ create or replace function public.stamp_attribution()
 returns trigger language plpgsql security definer set search_path = public as $$
 begin
   if public.current_user_id() is not null then
-    select p.nik, p.name into new.user_nik, new.user_name
-    from public.profiles p where p.id = public.current_user_id();
+    if tg_table_name <> 'scan_pending' then
+      select p.nik, p.name into new.user_nik, new.user_name
+      from public.profiles p where p.id = public.current_user_id();
+    end if;
     new.created_by := public.current_user_id();
   end if;
   return new;

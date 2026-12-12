@@ -1,6 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { supabase } from '../../lib/supabase'
 import {
   ActivityDonut,
   ActivityTrend,
@@ -139,23 +138,20 @@ export function AdminPage() {
     void loadMonitoring()
   }, [loadMonitoring])
 
-  // Realtime: refresh monitoring when log_entry changes
-  const monitorRefreshRef = useRef<number | null>(null)
+  // Polling: refresh monitoring + summary while the tab is visible.
   useEffect(() => {
-    const channel = supabase
-      .channel('admin-monitoring-log-entry')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'log_entry' }, () => {
-        if (monitorRefreshRef.current) window.clearTimeout(monitorRefreshRef.current)
-        monitorRefreshRef.current = window.setTimeout(() => {
-          void loadMonitoring()
-          void loadData()
-        }, 400)
-      })
-      .subscribe()
+    const refresh = () => {
+      if (document.visibilityState !== 'visible') return
+      void loadMonitoring()
+      void loadData()
+    }
+
+    const interval = window.setInterval(refresh, 10_000)
+    document.addEventListener('visibilitychange', refresh)
 
     return () => {
-      if (monitorRefreshRef.current) window.clearTimeout(monitorRefreshRef.current)
-      void supabase.removeChannel(channel)
+      window.clearInterval(interval)
+      document.removeEventListener('visibilitychange', refresh)
     }
   }, [loadMonitoring, loadData])
 

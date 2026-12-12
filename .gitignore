@@ -5,10 +5,12 @@ node_modules/
 dist/
 *.tsbuildinfo
 
-# # Environment files — NEVER commit these
-# .env
-# .env.local
-# .env.admin
+# Environment files — NEVER commit these
+.env
+.env.local
+.env.admin
+server/.env
+users.json
 
 # Generated QR — printed artifact, never commit
 access-qr.png

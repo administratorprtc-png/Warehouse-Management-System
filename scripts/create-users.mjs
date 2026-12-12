@@ -1,6 +1,5 @@
 import fs from 'fs'
 import path from 'path'
-import { createClient } from '@supabase/supabase-js'
 
 function loadEnvFile(filePath) {
   const env = {}
@@ -21,26 +20,30 @@ function loadEnvFile(filePath) {
 const envAdminPath = path.resolve(process.cwd(), '.env.admin')
 const env = loadEnvFile(envAdminPath)
 
-const supabaseUrl = env.SUPABASE_URL || process.env.SUPABASE_URL
-const serviceRoleKey =
-  env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY
-const password = env.WAREHOUSE_PASSWORD || process.env.WAREHOUSE_PASSWORD
-const domain = (env.AUTH_EMAIL_DOMAIN || process.env.AUTH_EMAIL_DOMAIN || '')
+const apiUrl = (env.API_URL || process.env.API_URL || 'http://127.0.0.1:8787')
   .trim()
-  .toLowerCase()
+  .replace(/\/+$/, '')
+const superAdminNik =
+  env.SUPERADMIN_NIK || process.env.SUPERADMIN_NIK || 'SUPERADMIN'
+const superAdminName =
+  env.SUPERADMIN_NAME || process.env.SUPERADMIN_NAME || 'SuperAdmin'
+const superAdminPassword =
+  env.SUPERADMIN_PASSWORD || process.env.SUPERADMIN_PASSWORD
+const password = env.WAREHOUSE_PASSWORD || process.env.WAREHOUSE_PASSWORD
 
-if (!supabaseUrl || !serviceRoleKey || !password || !domain) {
-  console.error('❌ Lengkapi .env.admin:')
-  console.error('SUPABASE_URL=https://xxxx.supabase.co')
-  console.error('SUPABASE_SERVICE_ROLE_KEY=...')
-  console.error('WAREHOUSE_PASSWORD=password-bersama')
-  console.error('AUTH_EMAIL_DOMAIN=warehouse.local')
+if (!superAdminPassword || !password) {
+  console.error('Lengkapi .env.admin:')
+  console.error('API_URL=http://127.0.0.1:8787')
+  console.error('SUPERADMIN_NIK=SUPERADMIN')
+  console.error('SUPERADMIN_NAME=SuperAdmin')
+  console.error('SUPERADMIN_PASSWORD=password-super-admin')
+  console.error('WAREHOUSE_PASSWORD=password-bersama-semua-user')
   process.exit(1)
 }
 
 const usersPath = path.resolve(process.cwd(), process.argv[2] || 'users.json')
 if (!fs.existsSync(usersPath)) {
-  console.error(`❌ File ${usersPath} tidak ditemukan.`)
+  console.error(`File ${usersPath} tidak ditemukan.`)
   console.error('Salin scripts/users.json menjadi users.json lalu isi datanya.')
   process.exit(1)
 }
@@ -49,13 +52,22 @@ let users
 try {
   users = JSON.parse(fs.readFileSync(usersPath, 'utf-8'))
 } catch (err) {
-  console.error('❌ users.json bukan JSON yang valid:', err.message)
+  console.error('users.json bukan JSON yang valid:', err.message)
   process.exit(1)
 }
 
 if (!Array.isArray(users) || users.length === 0) {
-  console.error('❌ users.json harus berisi array user yang tidak kosong.')
+  console.error('users.json harus berisi array user yang tidak kosong.')
   process.exit(1)
+}
+
+const ROLE_ALIASES = {
+  user: 'staff',
+  staff: 'staff',
+  admin: 'admin',
+  'user-desktop': 'user-desktop',
+  'admin-pc': 'admin-pc',
+  'super-admin': 'super-admin',
 }
 
 const seen = new Set()
@@ -63,94 +75,128 @@ const prepared = []
 for (const [index, user] of users.entries()) {
   const name = String(user.name ?? '').trim()
   const nik = String(user.nik ?? '').trim().replace(/\s+/g, '')
-  const role = String(user.role ?? 'user').trim() || 'user'
+  const role = ROLE_ALIASES[String(user.role ?? 'user').trim().toLowerCase()]
 
   if (!name || !nik) {
-    console.error(`❌ Baris ${index + 1}: name dan nik wajib diisi.`)
+    console.error(`Baris ${index + 1}: name dan nik wajib diisi.`)
     process.exit(1)
   }
   if (!/^[a-z0-9]+$/i.test(nik)) {
-    console.error(`❌ Baris ${index + 1}: NIK hanya boleh huruf dan angka.`)
+    console.error(`Baris ${index + 1}: NIK hanya boleh huruf dan angka.`)
+    process.exit(1)
+  }
+  if (!role) {
+    console.error(`Baris ${index + 1}: role tidak dikenal.`)
     process.exit(1)
   }
   if (seen.has(nik.toLowerCase())) {
-    console.error(`❌ Baris ${index + 1}: NIK ${nik} duplikat.`)
+    console.error(`Baris ${index + 1}: NIK ${nik} duplikat.`)
     process.exit(1)
   }
   seen.add(nik.toLowerCase())
 
-  prepared.push({ name, nik, role, email: `${nik.toLowerCase()}@${domain}` })
+  prepared.push({ name, nik, role })
 }
 
-const supabaseAdmin = createClient(supabaseUrl, serviceRoleKey, {
-  auth: { autoRefreshToken: false, persistSession: false },
-})
+let cookie = ''
 
-async function listAllUsers() {
-  const all = []
-  const perPage = 1000
-  let page = 1
+function captureCookies(response) {
+  const setCookie = response.headers.getSetCookie?.() ?? []
+  if (setCookie.length === 0) return
+  cookie = setCookie.map((value) => value.split(';')[0]).join('; ')
+}
 
-  while (true) {
-    const { data, error } = await supabaseAdmin.auth.admin.listUsers({
-      page,
-      perPage,
-    })
-    if (error) throw error
-    all.push(...data.users)
-    if (data.users.length < perPage) break
-    page += 1
+async function api(pathname, options = {}) {
+  const response = await fetch(`${apiUrl}${pathname}`, {
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(cookie ? { cookie } : {}),
+      ...(options.headers ?? {}),
+    },
+  })
+  captureCookies(response)
+
+  const text = await response.text()
+  let data = null
+  if (text) {
+    try {
+      data = JSON.parse(text)
+    } catch {
+      data = text
+    }
   }
 
-  return all
+  if (!response.ok) {
+    const message =
+      data && typeof data === 'object' && data.error
+        ? data.error
+        : `HTTP ${response.status}`
+    throw new Error(message)
+  }
+
+  return data
 }
 
 async function run() {
-  console.log(`🔄 Menyiapkan ${prepared.length} akun dari ${usersPath}...`)
-  console.log(`📧 Domain email: ${domain}`)
+  console.log(`Menyiapkan ${prepared.length} akun dari ${usersPath}...`)
+  console.log(`API: ${apiUrl}`)
 
-  const existingUsers = await listAllUsers()
-  const existingByEmail = new Map(
-    existingUsers.map((user) => [user.email?.toLowerCase(), user])
+  await api('/api/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({
+      name: superAdminName,
+      nik: superAdminNik,
+      password: superAdminPassword,
+    }),
+  })
+
+  const profiles = await api('/api/profiles')
+  const byNik = new Map(
+    (profiles ?? []).map((profile) => [String(profile.nik ?? '').toLowerCase(), profile])
   )
 
   let created = 0
   let updated = 0
 
   for (const user of prepared) {
-    const metadata = { name: user.name, nik: user.nik, role: user.role }
-    const existing = existingByEmail.get(user.email)
+    const existing = byNik.get(user.nik.toLowerCase())
 
     if (existing) {
-      const { error } = await supabaseAdmin.auth.admin.updateUserById(existing.id, {
-        password,
-        user_metadata: metadata,
+      await api(`/api/profiles/${existing.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ approved: true, role: user.role }),
       })
-      if (error) throw new Error(`Gagal mengupdate ${user.nik}: ${error.message}`)
+      await api(`/api/admin/users/${existing.id}/reset-password`, {
+        method: 'POST',
+        body: JSON.stringify({ password }),
+      })
       updated += 1
-      console.log(`♻️  ${user.name} (${user.nik}) diperbarui`)
+      console.log(`[update] ${user.name} (${user.nik}) - ${user.role}`)
     } else {
-      const { error } = await supabaseAdmin.auth.admin.createUser({
-        email: user.email,
-        password,
-        email_confirm: true,
-        user_metadata: metadata,
+      await api('/api/admin/users', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: user.name,
+          nik: user.nik,
+          password,
+          role: user.role,
+        }),
       })
-      if (error) throw new Error(`Gagal membuat ${user.nik}: ${error.message}`)
       created += 1
-      console.log(`✅ ${user.name} (${user.nik}) dibuat`)
+      console.log(`[create] ${user.name} (${user.nik}) - ${user.role}`)
     }
   }
 
-  console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━')
-  console.log(`🎉 Selesai: ${created} akun baru, ${updated} akun diperbarui.`)
-  console.log('⚠️ Password bersama tersimpan di .env.admin — jangan dikomit.')
-  console.log('⚠️ Samakan AUTH_EMAIL_DOMAIN dengan VITE_AUTH_EMAIL_DOMAIN di .env.')
-  console.log('⚠️ Pastikan 000_main_query_supabase.sql sudah dijalankan, lalu set role admin di tabel profiles.')
-  console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━')
+  await api('/api/auth/logout', { method: 'POST', body: '{}' }).catch(() => undefined)
+
+  console.log('--------------------------------------------')
+  console.log(`Selesai: ${created} akun baru, ${updated} akun diperbarui.`)
+  console.log('Password bersama tersimpan di .env.admin - jangan dikomit.')
+  console.log('--------------------------------------------')
 }
 
 run().catch((err) => {
-  console.error('❌ Terjadi kesalahan fatal:', err)
+  console.error('Terjadi kesalahan fatal:', err)
   process.exit(1)
 })

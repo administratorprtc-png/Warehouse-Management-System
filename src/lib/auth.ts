@@ -28,16 +28,15 @@ export function describeAuthError(error: unknown): string {
 
   if (
     status === 429 ||
-    code === 'over_email_send_rate_limit' ||
-    code === 'over_request_rate_limit' ||
+    code === 'RATE_LIMITED' ||
     lower.includes('rate limit')
   ) {
-    return 'Too many sign-in or email attempts. Wait a few minutes, then try again. If this keeps happening, disable Confirm email in Supabase or set up SMTP.'
+    return 'Too many sign-in attempts. Wait a few minutes, then try again.'
   }
-  if (lower.includes('email not confirmed')) {
-    return 'Account not confirmed. Contact an administrator or make sure Confirm email is disabled in Supabase.'
+  if (status === 403 || code === 'NOT_APPROVED') {
+    return 'Your account is not approved yet. Wait for admin approval.'
   }
-  if (lower.includes('invalid login credentials')) {
+  if (lower.includes('invalid login credentials') || code === 'INVALID_CREDENTIALS') {
     return 'Invalid name, NIK, or password.'
   }
   return message || 'Authentication failed.'

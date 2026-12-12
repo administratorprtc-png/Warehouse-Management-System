@@ -1,7 +1,7 @@
 /**
- * Data-access layer — all Supabase calls are here, never in components.
+ * Data-access layer — all API calls are here, never in components.
  */
-import { supabase } from './supabase'
+import { ApiError, http } from './http'
 import type { Database } from './database.types'
 import {
   EXPIRED_LABEL,
@@ -32,21 +32,18 @@ export interface LocatorSummary {
   available_capacity: number
 }
 
-// Helper to access untyped table query builder when needed
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const fromTable = (table: string) => (supabase as any).from(table)
-
 // ─── Auth ─────────────────────────────────────────────────────────────────────
 
 export async function getSession() {
-  const { data, error } = await supabase.auth.getSession()
-  if (error) throw error
-  return data.session
+  try {
+    return await http.get<{ user: unknown }>('/api/auth/me')
+  } catch {
+    return null
+  }
 }
 
 export async function signOut() {
-  const { error } = await supabase.auth.signOut()
-  if (error) throw error
+  await http.post<void>('/api/auth/logout', {})
 }
 
 // ─── Profiles / admin ─────────────────────────────────────────
@@ -54,13 +51,7 @@ export async function signOut() {
 export type Profile = Database['public']['Tables']['profiles']['Row']
 
 export async function getProfiles(): Promise<Profile[]> {
-  const { data, error } = await supabase
-    .from('profiles')
-    .select('*')
-    .order('approved', { ascending: true })
-    .order('name', { ascending: true })
-  if (error) throw error
-  return (data ?? []) as Profile[]
+  return http.get<Profile[]>('/api/profiles')
 }
 
 export async function adminSetUser(
@@ -68,103 +59,65 @@ export async function adminSetUser(
   approved: boolean,
   role: 'staff' | 'admin' | 'user-desktop' | 'admin-pc' | 'super-admin'
 ): Promise<void> {
-  const { error } = await (supabase as any).rpc('admin_set_user', {
-    user_id: userId,
-    approved,
-    role,
-  })
-  if (error) throw error
+  await http.patch<void>(`/api/profiles/${userId}`, { approved, role })
 }
 
 export async function adminDeleteUser(userId: string): Promise<void> {
-  const { error } = await (supabase as any).rpc('admin_delete_user', {
-    target_user_id: userId,
-  })
-  if (error) throw error
+  await http.delete<void>(`/api/profiles/${userId}`)
 }
 
 export async function adminDeleteLocator(locatorId: string): Promise<void> {
-  const { error } = await (supabase as any).rpc('admin_delete_locator', {
-    locator_id: locatorId,
-  })
-  if (error) throw error
+  await http.post<void>('/api/admin/locators/delete', { locatorId })
 }
 
 // ─── Locators ─────────────────────────────────────────────────────────────────
 
 export async function getLocatorSummaries(): Promise<LocatorSummary[]> {
-  const { data, error } = await supabase.rpc('get_locator_summary')
-  if (error) throw error
-  return (data ?? []) as LocatorSummary[]
+  return http.get<LocatorSummary[]>('/api/locators/summary')
 }
 
 export async function getLocatorById(id: string): Promise<Locator | null> {
-  const { data, error } = await fromTable('locators')
-    .select('*')
-    .eq('id', id)
-    .is('deleted_at', null)
-    .single()
-  if (error) {
-    if (error.code === 'PGRST116') return null
+  try {
+    return await http.get<Locator>(`/api/locators/${id}`)
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null
     throw error
   }
-  return data as Locator
 }
 
 export async function getLocatorByCode(code: string): Promise<Locator | null> {
-  const { data, error } = await fromTable('locators')
-    .select('*')
-    .eq('code', code.toUpperCase().trim())
-    .is('deleted_at', null)
-    .maybeSingle()
-  if (error) throw error
-  return data as Locator | null
+  return http.get<Locator | null>(
+    `/api/locators/by-code/${encodeURIComponent(code.toUpperCase().trim())}`
+  )
 }
 
 export async function createLocator(
   code: string,
   description?: string
 ): Promise<Locator> {
-  const { data, error } = await fromTable('locators')
-    .insert({ code: code.toUpperCase().trim(), description: description ?? null })
-    .select()
-    .single()
-  if (error) throw error
-  return data as Locator
+  return http.post<Locator>('/api/locators', {
+    code: code.toUpperCase().trim(),
+    description: description ?? null,
+  })
 }
 
 export async function setLocatorCapacity(
   id: string,
   maxCapacity: number
 ): Promise<void> {
-  const { error } = await (supabase as any).rpc('set_locator_capacity', {
-    p_locator_id: id,
-    p_max_capacity: maxCapacity,
-  })
-  if (error) throw error
+  await http.patch<void>(`/api/locators/${id}/capacity`, { maxCapacity })
 }
 
 export async function softDeleteLocator(id: string): Promise<void> {
-  const { error } = await fromTable('locators')
-    .update({ deleted_at: new Date().toISOString() })
-    .eq('id', id)
-  if (error) throw error
+  await http.delete<void>(`/api/locators/${id}`)
 }
 
 export async function restoreLocator(id: string): Promise<void> {
-  const { error } = await fromTable('locators')
-    .update({ deleted_at: null })
-    .eq('id', id)
-  if (error) throw error
+  await http.post<void>(`/api/locators/${id}/restore`, {})
 }
 
 export async function getAllLocators(): Promise<Locator[]> {
-  const { data, error } = await fromTable('locators')
-    .select('*')
-    .is('deleted_at', null)
-    .order('code', { ascending: true })
-  if (error) throw error
-  return (data ?? []) as Locator[]
+  return http.get<Locator[]>('/api/locators')
 }
 
 export async function updateLocator(
@@ -172,30 +125,16 @@ export async function updateLocator(
   code: string,
   description: string | null
 ): Promise<Locator> {
-  const { data, error } = await fromTable('locators')
-    .update({
-      code: code.toUpperCase().trim(),
-      description: description?.trim() || null,
-    })
-    .eq('id', id)
-    .select()
-    .single()
-  if (error) throw error
-  return data as Locator
+  return http.patch<Locator>(`/api/locators/${id}`, {
+    code: code.toUpperCase().trim(),
+    description: description?.trim() || null,
+  })
 }
 
 // ─── Items ────────────────────────────────────────────────────────────────────
 
 export async function getItemsByLocator(locatorId: string): Promise<Item[]> {
-  const { data, error } = await fromTable('items')
-    .select('*')
-    .eq('locator_id', locatorId)
-    .eq('status', 'in_storage')
-    .gt('qty', 0)
-    .is('deleted_at', null)
-    .order('created_at', { ascending: false })
-  if (error) throw error
-  return (data ?? []) as Item[]
+  return http.get<Item[]>(`/api/items/by-locator/${locatorId}`)
 }
 
 export async function createItem(
@@ -205,15 +144,13 @@ export async function createItem(
   mdDate: string | null = null,
   uniqueCode: string | null = null
 ): Promise<Item> {
-  const { data, error } = await (supabase as any).rpc('scan_item', {
-    p_locator_id: locatorId,
-    p_item_name: itemName,
-    p_qty: qty,
-    p_md_date: mdDate,
-    p_unique: uniqueCode,
+  return http.post<Item>('/api/items/scan', {
+    locatorId,
+    itemName,
+    qty,
+    mdDate,
+    uniqueCode,
   })
-  if (error) throw error
-  return data as Item
 }
 
 export async function createManualItem(
@@ -222,57 +159,35 @@ export async function createManualItem(
   qty: number,
   mdDate: string | null
 ): Promise<Item> {
-  const { data, error } = await (supabase as any).rpc('create_manual_item', {
-    p_locator_id: locatorId,
-    p_item_name: itemName,
-    p_qty: qty,
-    p_md_date: mdDate,
+  return http.post<Item>('/api/items/manual', {
+    locatorId,
+    itemName,
+    qty,
+    mdDate,
   })
-  if (error) throw error
-  return data as Item
 }
 
 export async function updateItemQty(id: string, qty: number): Promise<Item> {
-  const { data, error } = await fromTable('items')
-    .update({ qty, updated_at: new Date().toISOString() })
-    .eq('id', id)
-    .select()
-    .single()
-  if (error) throw error
-  return data as Item
+  return http.patch<Item>(`/api/items/${id}`, { qty })
 }
 
 export async function softDeleteItem(id: string): Promise<void> {
-  const { error } = await fromTable('items')
-    .update({ deleted_at: new Date().toISOString() })
-    .eq('id', id)
-  if (error) throw error
+  await http.delete<void>(`/api/items/${id}`)
 }
 
 export async function softDeleteItems(ids: string[]): Promise<void> {
   if (ids.length === 0) return
-  const { error } = await fromTable('items')
-    .update({ deleted_at: new Date().toISOString() })
-    .in('id', ids)
-  if (error) throw error
+  await http.post<void>('/api/items/bulk-delete', { ids })
 }
 
 export async function restoreItem(id: string): Promise<void> {
-  const { error } = await fromTable('items')
-    .update({ deleted_at: null })
-    .eq('id', id)
-  if (error) throw error
+  await http.post<void>(`/api/items/${id}/restore`, {})
 }
 
 export async function getAllItems(): Promise<
   (Item & { locators: { code: string } | null })[]
 > {
-  const { data, error } = await fromTable('items')
-    .select('*, locators(code)')
-    .is('deleted_at', null)
-    .order('created_at', { ascending: false })
-  if (error) throw error
-  return (data ?? []) as (Item & { locators: { code: string } | null })[]
+  return http.get<(Item & { locators: { code: string } | null })[]>('/api/items/all')
 }
 
 export async function updateItem(
@@ -291,30 +206,16 @@ export async function updateItem(
   if (fields.md_date !== undefined) payload.md_date = fields.md_date
   if (fields.is_manual !== undefined) payload.is_manual = fields.is_manual
 
-  const { data, error } = await fromTable('items')
-    .update(payload)
-    .eq('id', id)
-    .select()
-    .single()
-  if (error) throw error
-  return data as Item
+  return http.patch<Item>(`/api/items/${id}`, payload)
 }
 
 export async function findStockByPart(locatorId: string, part: string): Promise<
   (Item & { locators: { id: string; code: string } | null }) | null
 > {
-  const { data, error } = await fromTable('items')
-    .select('*, locators(id, code)')
-    .eq('locator_id', locatorId)
-    .eq('item_name', part)
-    .eq('status', 'in_storage')
-    .gt('qty', 0)
-    .is('deleted_at', null)
-    .order('md_date', { ascending: true })
-    .limit(1)
-    .maybeSingle()
-  if (error) throw error
-  return data as (Item & { locators: { id: string; code: string } | null }) | null
+  return http.get<(Item & { locators: { id: string; code: string } | null }) | null>(
+    '/api/items/find-stock',
+    { locator_id: locatorId, part }
+  )
 }
 
 export interface ActiveItemByUnique {
@@ -327,14 +228,22 @@ export interface ActiveItemByUnique {
   uniqueCode: string
 }
 
+interface ActiveItemRow {
+  source: string
+  item_id: string | null
+  locator_id: string | null
+  locator_code: string | null
+  item_name: string | null
+  qty: number | null
+  unique_code: string | null
+}
+
 export async function findActiveItemByUnique(uniqueCode: string): Promise<ActiveItemByUnique | null> {
   const normalized = uniqueCode.trim().toUpperCase()
   if (!normalized) return null
-  const { data, error } = await (supabase as any).rpc('find_active_item_by_unique', {
-    p_unique: normalized,
+  const row = await http.get<ActiveItemRow | null>('/api/items/active-by-unique', {
+    unique: normalized,
   })
-  if (error) throw error
-  const row = ((data ?? []) as Database['public']['Functions']['find_active_item_by_unique']['Returns'])[0]
   if (!row) return null
   return {
     source: row.source,
@@ -412,50 +321,29 @@ export async function relocateItem(params: {
   qty: number
   note?: string
 }): Promise<void> {
-  const { error } = await (supabase as any).rpc('relocate_item', {
-    p_item_id: params.itemId,
-    p_to_locator_id: params.toLocatorId,
-    p_qty: params.qty,
-    p_note: params.note || null,
+  await http.post<void>('/api/relocations', {
+    itemId: params.itemId,
+    toLocatorId: params.toLocatorId,
+    qty: params.qty,
+    note: params.note || null,
   })
-  if (error) throw error
 }
 
 export async function getOutboundHistory(): Promise<OutboundTransaction[]> {
-  const { data, error } = await fromTable('outbound_transactions')
-    .select('*')
-    .order('created_at', { ascending: false })
-    .limit(100)
-  if (error) return []
-  return (data ?? []) as OutboundTransaction[]
+  return http.get<OutboundTransaction[]>('/api/outbound/history')
 }
 
 export async function getRelocationHistory(): Promise<ItemRelocation[]> {
-  const { data, error } = await fromTable('item_relocations')
-    .select('*')
-    .order('created_at', { ascending: false })
-    .limit(100)
-  if (error) return []
-  return (data ?? []) as ItemRelocation[]
+  return http.get<ItemRelocation[]>('/api/relocations/history')
 }
 
 export async function getExportData(locatorId?: string): Promise<ExportRow[]> {
-  let query = fromTable('items')
-    .select('*, locators(code)')
-    .is('deleted_at', null)
-    .order('created_at', { ascending: true })
-
-  if (locatorId) {
-    query = query.eq('locator_id', locatorId)
-  }
-
-  const { data, error } = await query
-  if (error) throw error
-
-  const today = new Date()
-
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  return (data ?? []).map((row: any) => mapExportRow(row, today))
+  const data = await http.get<any[]>('/api/items/export', {
+    locator_id: locatorId,
+  })
+  const today = new Date()
+  return (data ?? []).map((row) => mapExportRow(row, today))
 }
 
 export async function getLogData(params: {
@@ -463,39 +351,21 @@ export async function getLogData(params: {
   to?: string
   markDeletedUsers?: boolean
 } = {}): Promise<ExportRow[]> {
-  const baseSelect = () =>
-    fromTable('items').select('*, locators(code)').is('deleted_at', null)
+  interface LogRawResponse {
+    standard: Array<Record<string, unknown>>
+    throws: Array<Record<string, unknown>>
+    throwLogs: Array<{
+      payload: Record<string, unknown> | null
+      created_by: string | null
+    }>
+    profiles: Array<{ id: string; nik: string | null; name: string | null }> | null
+  }
 
-  // IN/OUT/MOVE rows keep their creation time (existing behaviour).
-  let standardQuery = baseSelect().order('created_at', { ascending: false })
-  if (params.from) standardQuery = standardQuery.gte('created_at', params.from)
-  if (params.to) standardQuery = standardQuery.lte('created_at', params.to)
-
-  // THROW rows use the throw time (`updated_at`), so an item created outside
-  // the range still appears when it is thrown inside the range.
-  let throwQuery = baseSelect()
-    .ilike('keterangan', 'THROW')
-    .order('updated_at', { ascending: false })
-  if (params.from) throwQuery = throwQuery.gte('updated_at', params.from)
-  if (params.to) throwQuery = throwQuery.lte('updated_at', params.to)
-
-  // The THROW log entry stores the real acting account (`created_by`, plus a
-  // denormalized NIK/name snapshot). Use it instead of the item's historical
-  // owner so the Log always shows who actually performed the throw.
-  let throwLogQuery = fromTable('log_entry')
-    .select('payload, created_by, occurred_at')
-    .eq('event_type', 'THROW')
-    .order('occurred_at', { ascending: false })
-  if (params.from) throwLogQuery = throwLogQuery.gte('occurred_at', params.from)
-  if (params.to) throwLogQuery = throwLogQuery.lte('occurred_at', params.to)
-
-  const [standardResult, throwResult, throwLogResult] = await Promise.all([
-    standardQuery,
-    throwQuery,
-    throwLogQuery,
-  ])
-  if (standardResult.error) throw standardResult.error
-  if (throwResult.error) throw throwResult.error
+  const raw = await http.get<LogRawResponse>('/api/items/log-raw', {
+    from: params.from,
+    to: params.to,
+    markDeletedUsers: params.markDeletedUsers ? 'true' : undefined,
+  })
 
   const isThrowRow = (row: Record<string, unknown>) =>
     String(row.keterangan ?? '').trim().toUpperCase() === 'THROW'
@@ -503,10 +373,7 @@ export async function getLogData(params: {
     String((isThrowRow(row) ? row.updated_at : row.created_at) ?? '')
 
   const byId = new Map<string, Record<string, unknown>>()
-  for (const row of [
-    ...((standardResult.data ?? []) as Array<Record<string, unknown>>),
-    ...((throwResult.data ?? []) as Array<Record<string, unknown>>),
-  ]) {
+  for (const row of [...(raw.standard ?? []), ...(raw.throws ?? [])]) {
     byId.set(String(row.id), row)
   }
 
@@ -524,12 +391,7 @@ export async function getLogData(params: {
 
   const throwActorByKey = new Map<string, ThrowActor>()
   const throwActorIds = new Set<string>()
-  const throwLogs = throwLogResult.error
-    ? []
-    : ((throwLogResult.data ?? []) as Array<{
-        payload: Record<string, unknown> | null
-        created_by: string | null
-      }>)
+  const throwLogs = raw.throwLogs ?? []
 
   for (const entry of throwLogs) {
     const payload = entry.payload ?? {}
@@ -547,22 +409,12 @@ export async function getLogData(params: {
   }
 
   const throwActorById = new Map<string, { nik: string; name: string }>()
-  if (throwActorIds.size > 0) {
-    const { data: actorProfiles, error: actorError } = await fromTable('profiles')
-      .select('id, nik, name')
-      .in('id', Array.from(throwActorIds))
-    if (!actorError) {
-      for (const profile of (actorProfiles ?? []) as Array<{
-        id: string
-        nik: string | null
-        name: string | null
-      }>) {
-        throwActorById.set(String(profile.id), {
-          nik: String(profile.nik ?? '').trim(),
-          name: String(profile.name ?? '').trim(),
-        })
-      }
-    }
+  for (const profile of raw.profiles ?? []) {
+    if (!profile) continue
+    throwActorById.set(String(profile.id), {
+      nik: String(profile.nik ?? '').trim(),
+      name: String(profile.name ?? '').trim(),
+    })
   }
 
   for (const actor of throwActorByKey.values()) {
@@ -575,20 +427,13 @@ export async function getLogData(params: {
 
   const today = new Date()
 
-  // Detect users that have been deleted by a super-admin. Items keep a
-  // denormalized `user_nik`, so history stays but the account row is gone.
-  // Only admins can read every profile (RLS), so skip it for other roles to
-  // avoid mislabeling rows as Non-Active.
   let activeNiks: Set<string> | null = null
-  if (params.markDeletedUsers) {
-    const { data: profileRows, error: profileError } = await fromTable('profiles').select('nik')
-    if (!profileError) {
-      activeNiks = new Set(
-        ((profileRows ?? []) as Array<{ nik: string | null }>)
-          .map((profile) => String(profile.nik ?? '').trim().toUpperCase())
-          .filter(Boolean)
-      )
-    }
+  if (params.markDeletedUsers && raw.profiles) {
+    activeNiks = new Set(
+      raw.profiles
+        .map((profile) => String(profile.nik ?? '').trim().toUpperCase())
+        .filter(Boolean)
+    )
   }
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -634,16 +479,26 @@ export interface InventoryRow {
   status: string
 }
 
+interface InventoryLotRow {
+  id: string
+  locator: string
+  part: string | null
+  description: string | null
+  qty: number
+  md: string | null
+  unique_code: string | null
+  is_manual: boolean
+  status: string
+}
+
 export async function getInventoryRows(params?: {
   locator?: string
   part?: string
 }): Promise<InventoryRow[]> {
-  const { data, error } = await (supabase as any).rpc('get_inventory_lots', {
-    p_locator: params?.locator ?? null,
-    p_part: params?.part ?? null,
+  const rows = await http.get<InventoryLotRow[]>('/api/inventory/lots', {
+    locator: params?.locator,
+    part: params?.part,
   })
-  if (error) throw error
-  const rows = (data ?? []) as Database['public']['Functions']['get_inventory_lots']['Returns']
   return rows.map((row) => ({
     id: row.id,
     locator: row.locator,
@@ -670,10 +525,21 @@ export interface InventoryListingRow {
   time: string
 }
 
+interface InventoryListingRaw {
+  id: string
+  locator: string | null
+  part: string | null
+  description: string | null
+  qty: number | null
+  keterangan: string | null
+  md_date: string | null
+  unique_code: string | null
+  is_manual: boolean
+  created_at: string
+}
+
 export async function getInventoryListing(): Promise<InventoryListingRow[]> {
-  const { data, error } = await (supabase as any).rpc('get_inventory_listing')
-  if (error) throw error
-  const rows = (data ?? []) as Database['public']['Functions']['get_inventory_listing']['Returns']
+  const rows = await http.get<InventoryListingRaw[]>('/api/inventory/listing')
   return rows.map((row) => ({
     id: row.id,
     locator: row.locator ?? '',
@@ -694,12 +560,11 @@ export async function getInventoryListing(): Promise<InventoryListingRow[]> {
 }
 
 export async function markItemThrow(itemId: string, note?: string): Promise<string> {
-  const { data, error } = await (supabase as any).rpc('mark_item_throw', {
-    p_item_id: itemId,
-    p_note: note ?? null,
+  const result = await http.post<string | null>('/api/items/throw', {
+    itemId,
+    note: note ?? null,
   })
-  if (error) throw error
-  return data as string
+  return result ?? ''
 }
 
 export async function throwLot(params: {
@@ -707,12 +572,11 @@ export async function throwLot(params: {
   qty: number
   uniqueCode?: string | null
 }): Promise<void> {
-  const { error } = await (supabase as any).rpc('throw_lot', {
-    p_part: params.part,
-    p_total_qty: params.qty,
-    p_unique_code: params.uniqueCode ?? null,
+  await http.post<void>('/api/items/throw-lot', {
+    part: params.part,
+    qty: params.qty,
+    uniqueCode: params.uniqueCode ?? null,
   })
-  if (error) throw error
 }
 
 export interface LogRow {
@@ -726,16 +590,25 @@ export interface LogRow {
   week: string
 }
 
+interface LogRowRaw {
+  id: string
+  part: string | null
+  qty: number | null
+  unique: string | null
+  locator: string | null
+  time: string | null
+  status: string
+  week: string
+}
+
 export async function getLogRows(params?: {
   from?: string
   to?: string
 }): Promise<LogRow[]> {
-  const { data, error } = await (supabase as any).rpc('get_log_rows', {
-    p_from: params?.from ?? null,
-    p_to: params?.to ?? null,
+  const rows = await http.get<LogRowRaw[]>('/api/logs/rows', {
+    from: params?.from,
+    to: params?.to,
   })
-  if (error) throw error
-  const rows = (data ?? []) as Database['public']['Functions']['get_log_rows']['Returns']
   return rows.map((row) => ({
     id: row.id,
     part: row.part ?? '',
@@ -756,16 +629,23 @@ export interface MonitoringEventRow {
   total_events: number
 }
 
+interface MonitoringEventRaw {
+  operational_date: string
+  shift: number | string
+  event_type: MonitoringEventRow['event_type']
+  total_qty: number | string | null
+  total_events: number | string | null
+}
+
 export async function getMonitoringEvents(params: {
   from: string
   to: string
 }): Promise<MonitoringEventRow[]> {
-  const { data, error } = await (supabase as any).rpc('get_monitoring_events', {
-    p_from: params.from,
-    p_to: params.to,
+  const rows = await http.get<MonitoringEventRaw[]>('/api/logs/monitoring', {
+    from: params.from,
+    to: params.to,
   })
-  if (error) throw error
-  return ((data ?? []) as MonitoringEventRow[]).map((row) => ({
+  return rows.map((row) => ({
     operational_date: row.operational_date,
     shift: Number(row.shift),
     event_type: row.event_type,
@@ -775,10 +655,7 @@ export async function getMonitoringEvents(params: {
 }
 
 export async function archiveWeek(weekEnding: string): Promise<void> {
-  const { error } = await (supabase as any).rpc('archive_week', {
-    p_week_ending: weekEnding,
-  })
-  if (error) throw error
+  await http.post<void>('/api/logs/archive', { weekEnding })
 }
 
 export interface PartMaster {
@@ -796,11 +673,7 @@ export interface PartMaster {
 }
 
 export async function getPartsMaster(): Promise<PartMaster[]> {
-  const { data, error } = await fromTable('parts_master')
-    .select('part, description, color, qty, from_loc, to_loc, packing, workcentre, countpoint, include, needs_md')
-    .order('part', { ascending: true })
-  if (error) throw error
-  return (data ?? []) as PartMaster[]
+  return http.get<PartMaster[]>('/api/parts-master')
 }
 
 // ─── Barcode data (printable parts) ───────────────────────────────────────────
@@ -821,59 +694,43 @@ export interface BarcodeDataInput {
 }
 
 export async function getBarcodeData(): Promise<BarcodeDataRow[]> {
-  const { data, error } = await fromTable('parts_master')
-    .select('part, description, qty, needs_md')
-    .order('part', { ascending: true })
-  if (error) throw error
-  return (data ?? []) as BarcodeDataRow[]
+  return http.get<BarcodeDataRow[]>('/api/barcode-data')
 }
 
 export async function setBarcodeDataNeedsMd(part: string, needsMd: boolean): Promise<void> {
-  const { error } = await fromTable('parts_master')
-    .update({
-      needs_md: needsMd,
-      updated_at: new Date().toISOString(),
-    })
-    .eq('part', part)
-  if (error) throw error
+  await http.patch<void>('/api/barcode-data/needs-md', { part, needsMd })
 }
 
 export async function createBarcodeData(input: BarcodeDataInput): Promise<void> {
-  const { error } = await fromTable('parts_master').insert({
+  await http.post<void>('/api/barcode-data', {
     part: input.part.trim().toUpperCase(),
     description: input.description?.trim() || null,
     qty: input.qty,
   })
-  if (error) throw error
 }
 
 export async function updateBarcodeData(input: BarcodeDataInput): Promise<void> {
-  const { error } = await fromTable('parts_master')
-    .update({
-      description: input.description?.trim() || null,
-      qty: input.qty,
-      updated_at: new Date().toISOString(),
-    })
-    .eq('part', input.part)
-  if (error) throw error
+  await http.put<void>('/api/barcode-data', {
+    part: input.part,
+    description: input.description?.trim() || null,
+    qty: input.qty,
+  })
 }
 
 export async function deleteBarcodeData(part: string): Promise<void> {
-  const { error } = await fromTable('parts_master').delete().eq('part', part)
-  if (error) throw error
+  await http.post<void>('/api/barcode-data/delete', { part })
 }
 
 export async function upsertBarcodeData(rows: BarcodeDataInput[]): Promise<number> {
   if (rows.length === 0) return 0
-  const payload = rows.map((row) => ({
-    part: row.part.trim().toUpperCase(),
-    description: row.description?.trim() || null,
-    qty: row.qty,
-    updated_at: new Date().toISOString(),
-  }))
-  const { error } = await fromTable('parts_master').upsert(payload, { onConflict: 'part' })
-  if (error) throw error
-  return payload.length
+  const result = await http.post<{ count: number }>('/api/barcode-data/upsert', {
+    rows: rows.map((row) => ({
+      part: row.part.trim().toUpperCase(),
+      description: row.description?.trim() || null,
+      qty: row.qty,
+    })),
+  })
+  return result?.count ?? rows.length
 }
 
 export async function recordLabelPrint(params: {
@@ -882,13 +739,12 @@ export async function recordLabelPrint(params: {
   printType: 'thermal' | 'a4'
   mode: 'Normal' | 'RE'
 }): Promise<void> {
-  const { error } = await (supabase as any).rpc('record_label', {
-    p_part: params.part,
-    p_qty: params.qty,
-    p_print_type: params.printType,
-    p_mode: params.mode,
+  await http.post<void>('/api/labels/record', {
+    part: params.part,
+    qty: params.qty,
+    printType: params.printType,
+    mode: params.mode,
   })
-  if (error) throw error
 }
 
 export type PrintLabelRecord = Database['public']['Tables']['labels']['Row']
@@ -908,26 +764,15 @@ export async function createPrintLabels(params: {
     from_loc: item.fromLoc ?? null,
     to_loc: item.toLoc ?? null,
   }))
-  const { data, error } = await (supabase as any).rpc('create_print_labels', {
-    p_station_code: params.stationCode,
-    p_items: items,
+  return http.post<PrintLabelRecord[]>('/api/labels/print', {
+    stationCode: params.stationCode,
+    items,
   })
-  if (error) throw error
-  return (data ?? []) as PrintLabelRecord[]
 }
 
 export async function getLabelByPart(part: string): Promise<PrintLabelRecord | null> {
-  const { data, error } = await fromTable('labels')
-    .select('*')
-    .eq('part', part)
-    .order('created_at', { ascending: false })
-    .limit(1)
-    .maybeSingle()
-  if (error) throw error
-  return (data as PrintLabelRecord | null) ?? null
+  return http.get<PrintLabelRecord | null>('/api/labels/by-part', { part })
 }
-
-const UNIQUE_LOOKUP_CHUNK = 200
 
 /**
  * Returns the unique codes that already exist in `labels` within the given
@@ -938,21 +783,15 @@ export async function findRecentLabelUniques(
   since: string
 ): Promise<Set<string>> {
   const codes = [...new Set(uniqueCodes.map((code) => code.trim().toUpperCase()).filter(Boolean))]
-  const found = new Set<string>()
+  if (codes.length === 0) return new Set()
 
-  for (let index = 0; index < codes.length; index += UNIQUE_LOOKUP_CHUNK) {
-    const chunk = codes.slice(index, index + UNIQUE_LOOKUP_CHUNK)
-    const { data, error } = await fromTable('labels')
-      .select('unique_code')
-      .in('unique_code', chunk)
-      .gte('created_at', since)
-    if (error) throw error
-    for (const row of (data ?? []) as Array<{ unique_code: string }>) {
-      found.add(row.unique_code.trim().toUpperCase())
-    }
-  }
-
-  return found
+  const rows = await http.post<Array<{ unique_code: string }>>(
+    '/api/labels/recent-uniques',
+    { codes, since }
+  )
+  return new Set(
+    (rows ?? []).map((row) => String(row.unique_code ?? '').trim().toUpperCase()).filter(Boolean)
+  )
 }
 
 export interface PrintLogRow {
@@ -970,21 +809,10 @@ export async function getPrintLog(params: {
   from?: string
   to?: string
 } = {}): Promise<PrintLogRow[]> {
-  let query = fromTable('labels')
-    .select('id, part, qty, mode, unique_code, station_code, created_at, printed_at')
-    .order('created_at', { ascending: false })
-    .limit(5000)
-
-  if (params.from) {
-    query = query.gte('created_at', params.from)
-  }
-  if (params.to) {
-    query = query.lte('created_at', params.to)
-  }
-
-  const { data, error } = await query
-  if (error) throw error
-  return (data ?? []) as PrintLogRow[]
+  return http.get<PrintLogRow[]>('/api/labels/print-log', {
+    from: params.from,
+    to: params.to,
+  })
 }
 
 export async function updatePrintLabelStatus(
@@ -992,12 +820,11 @@ export async function updatePrintLabelStatus(
   printerName: string,
   failedUniqueCodes: string[]
 ): Promise<void> {
-  const { error } = await (supabase as any).rpc('update_print_label_status', {
-    p_batch_id: batchId,
-    p_printer_name: printerName,
-    p_failed_unique_codes: failedUniqueCodes,
+  await http.patch<void>('/api/labels/print-status', {
+    batchId,
+    printerName,
+    failedUniqueCodes,
   })
-  if (error) throw error
 }
 
 export interface PendingScanInput {
@@ -1013,27 +840,22 @@ export interface PendingScanInput {
 }
 
 export async function createPendingScan(params: PendingScanInput): Promise<string> {
-  const { data, error } = await (supabase as any).rpc('create_scan_pending', {
-    p_locator: params.locator,
-    p_locator_id: params.locatorId ?? null,
-    p_part: params.part,
-    p_description: params.description ?? null,
-    p_qty: params.qty,
-    p_unique_code: params.partCode,
-    p_mode: params.mode ?? null,
-    p_parse_version: params.parseVersion ?? 'canonical',
-    p_label_id: params.labelId ?? null,
+  const id = await http.post<string | null>('/api/scan/pending', {
+    locator: params.locator,
+    locatorId: params.locatorId ?? null,
+    part: params.part,
+    description: params.description ?? null,
+    qty: params.qty,
+    partCode: params.partCode,
+    mode: params.mode ?? null,
+    parseVersion: params.parseVersion ?? 'canonical',
+    labelId: params.labelId ?? null,
   })
-  if (error) throw error
-  return data as string
+  return id ?? ''
 }
 
 export async function submitPendingScan(pendingId: string): Promise<string | null> {
-  const { data, error } = await (supabase as any).rpc('submit_scan', {
-    p_pending_id: pendingId,
-  })
-  if (error) throw error
-  return (data as string | null) ?? null
+  return http.post<string | null>('/api/scan/submit', { pendingId })
 }
 
 export interface SubmitOutScanInput {
@@ -1044,12 +866,11 @@ export interface SubmitOutScanInput {
 }
 
 export async function submitOutScan(params: SubmitOutScanInput): Promise<string> {
-  const { data, error } = await (supabase as any).rpc('submit_out_scan', {
-    p_part: params.part,
-    p_qty: params.qty,
-    p_unique: params.unique ?? null,
-    p_locator_id: params.locatorId ?? null,
+  const id = await http.post<string | null>('/api/outbound/scan', {
+    part: params.part,
+    qty: params.qty,
+    unique: params.unique ?? null,
+    locatorId: params.locatorId ?? null,
   })
-  if (error) throw error
-  return data as string
+  return id ?? ''
 }

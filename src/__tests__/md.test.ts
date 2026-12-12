@@ -1,9 +1,4 @@
-import { describe, it, expect, vi } from 'vitest'
-
-vi.mock('../lib/supabase', () => ({
-  supabase: {},
-  isSupabaseConfigured: false,
-}))
+import { describe, it, expect } from 'vitest'
 
 import {
   formatMdDate,

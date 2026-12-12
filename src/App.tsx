@@ -21,7 +21,7 @@ import { UpdateDataPage } from './pages/admin/UpdateDataPage'
 import { QrTestPage } from './pages/dev/QrTestPage'
 import { PrintTestPage } from './pages/dev/PrintTestPage'
 import { ConfigNoticePage } from './pages/system/ConfigNoticePage'
-import { isSupabaseConfigured } from './lib/supabase'
+import { isApiConfigured } from './lib/http'
 
 function LocalRedirect({ to }: { to: string }) {
   const location = useLocation()
@@ -32,7 +32,7 @@ function LocalRedirect({ to }: { to: string }) {
 
 export default function App() {
   if (
-    !isSupabaseConfigured &&
+    !isApiConfigured &&
     window.location.pathname !== '/qr-test' &&
     window.location.pathname !== '/print-test'
   ) {

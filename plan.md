@@ -1,9 +1,10 @@
-# Plan: Menjaga Keamanan Transaksi & Request (Backend + Frontend)
+# Plan: Keamanan Transaksi, Performa, dan Migrasi ke PostgreSQL + API Sendiri
 
 > Status: rencana disimpan. **Belum ada perubahan kode / eksekusi.**
 > Tujuan: aplikasi tetap konsisten (tidak ada data kelewat/double/mismatch) saat
 > menerima banyak transaksi (`IN`, `OUT`, `MOVE`, `THROW`, `PRINT`) dan request
-> secara bersamaan, tanpa mengubah flow yang sudah berjalan.
+> secara bersamaan, tanpa mengubah flow yang sudah berjalan, lalu bermigrasi ke
+> PostgreSQL sendiri + API Fastify (lepas Supabase/Vercel).
 
 ## 0. Keputusan yang sudah ditetapkan (locked)
 
@@ -18,6 +19,11 @@
 | `xlsx` | **Tidak** di-upgrade (kebutuhan fitur) |
 | Password policy | Tetap minimal **6** karakter |
 | Deploy | Setelah cloud + PostgreSQL sendiri, **lepas** Supabase/Vercel |
+| Target akhir | PostgreSQL sendiri + API Fastify; lepas Supabase/Vercel |
+| Auth pengganti | JWT + refresh token di cookie `HttpOnly`; argon2 (fallback bcrypt legacy) |
+| Realtime | Polling dulu; SSE/WebSocket opsional setelah stabil |
+| Data lama | Migrasi via `pg_dump` (default); fresh start jika disepakati |
+| Hosting | VPS + Docker Compose + Nginx/Caddy TLS (default) |
 
 > Semua di atas hanya **dicatat** dulu di dokumen ini; belum ada implementasi
 > sampai ada instruksi lanjut.
@@ -69,6 +75,9 @@
   tanpa rekonsiliasi -> berpotensi mismatch antar device.
 - Realtime refetch per event: `AdminPage.tsx:145`, `LogOutputPage.tsx:123`
   -> badai refetch saat ramai.
+
+> Catatan: nomor baris `000_main_query_supabase.sql` di atas adalah referensi
+> historis; setelah migrasi M1, acuan pindah ke `000_main_query.sql`.
 
 ---
 
@@ -194,17 +203,184 @@ Tujuan: menutup double/missing walau frontend retry, tanpa mengubah flow.
 
 ---
 
-## 5. Catatan migrasi (Postgres cloud + API sendiri)
+## 5. Migrasi ke PostgreSQL + API Sendiri
 
-- Frontend saat ini bicara langsung ke Supabase (Auth + PostgREST + RPC + Realtime):
-  `src/lib/supabase.ts`, `src/lib/api.ts`, `src/contexts/AuthContext.tsx`.
-- Pindah ke Postgres cloud generik berarti perlu: **API server** (Fastify/Node + `pg`),
-  **auth pengganti** (JWT + tabel users/argon2), **pooler** (PgBouncer transaction mode),
-  dan **pengganti realtime** (SSE/WebSocket dari API).
-- RLS tetap dipertahankan sebagai lapisan kedua; otorisasi utama pindah ke server.
-- Migrasi data via `pg_dump`/restore + verifikasi jumlah baris per tabel.
-- **Urutan aman:** selesaikan Fase 1-2 di DB sekarang (tetap berguna), lalu bangun API,
-  lalu ganti data layer frontend, lalu load test.
+> Status: rencana, belum dieksekusi. Menggantikan catatan migrasi singkat sebelumnya.
+> Mengikuti keputusan `security.md:28` dan catatan `plan.md` lama.
+
+### 5.1 Arsitektur target
+
+```text
+Browser (React/Vite)
+   │  same-origin HTTPS
+   ▼
+Nginx/Caddy
+   ├── /        → static dist/
+   └── /api/*   → Fastify API (Node 20 + pg + zod)
+                        │
+                        ▼
+                 PostgreSQL 16 (RLS tetap aktif)
+```
+
+- Frontend tidak lagi bicara langsung ke database.
+- API memakai `pg` Pool; PgBouncer opsional (transaction mode).
+- Auth: JWT akses pendek + refresh token di cookie `HttpOnly`, `Secure`, `SameSite=Strict`.
+- Realtime awal: polling; SSE opsional.
+- Cetak label tetap `window.print()` di PC yang membuka web (tidak berubah).
+
+### 5.2 Inventaris yang harus diganti
+
+| Lapisan | Sekarang | Target | Bukti |
+|---|---|---|---|
+| Client DB | `@supabase/supabase-js` | `fetch` wrapper + API | `src/lib/supabase.ts:23` |
+| Auth | `supabase.auth.*` | `/api/auth/*` | `src/contexts/AuthContext.tsx:93,107,159,218,252` |
+| Data | 23 RPC + 8 tabel via `supabase` | endpoint API | `src/lib/api.ts:37-1047` |
+| Realtime | 2 channel `postgres_changes` | polling/SSE | `AdminPage.tsx:145`, `LogOutputPage.tsx:128` |
+| Config | `VITE_SUPABASE_*` | `VITE_API_URL` | `App.tsx:24`, `ConfigNoticePage.tsx` |
+| Script user | Supabase Admin API | API admin / SQL | `scripts/create-users.mjs:85` |
+| SQL | `000_main_query_supabase.sql` + plain | `000_main_query.sql` (kanonik) + migrasi API | `supabase/migrations/` |
+
+Tidak ada penggunaan Storage, Edge Functions, atau `auth.admin` di runtime frontend.
+
+### 5.3 Fase migrasi (M0-M6)
+
+Fase 1-5 lama tetap berlaku (atomik, performa, outbox, realtime, load test).
+Fase migrasi memakai prefix M agar tidak bentrok.
+
+**M0 - Pengamanan & persiapan**
+- Backup penuh Supabase (schema + data + `auth.users`).
+- Rotasi service role key/anon key/password; repo privat; hapus `.env` dari tracking (`security.md` P0).
+- Siapkan staging: PostgreSQL 16 + API + frontend.
+- Acceptance: dump bisa direstore ke staging; tidak ada secret di repo.
+
+**M1 - Database**
+- Jadikan `supabase/migrations/000_main_query.sql` sebagai skema kanonik
+  (sudah plain Postgres: `users`, `login`, `register`, `current_user_id`, RLS, seed).
+- Tambah migrasi baru:
+  - `auth_sessions` (refresh token hash, expiry, revoke, user agent/IP).
+  - `login_attempts` (rate limit server-side).
+  - `profiles.must_change_password` (reset password super-admin).
+  - Role DB `wms_api` (LOGIN, least privilege) + grant `authenticated`.
+- RLS dipertahankan sebagai lapisan kedua.
+- Acceptance: fungsi/RPC plain berjalan; anon ditolak, unapproved ditolak, role matrix benar.
+- **Status: selesai.** `001_api_auth.sql` diterapkan dan diuji di Postgres 16 lokal.
+  Perbaikan: `stamp_attribution()` tidak lagi menulis `user_nik/user_name` ke
+  `scan_pending` (kolom tidak ada); `created_by` tetap diisi.
+
+**M2 - API server (Fastify + pg)**
+- Struktur `server/`: `db.ts`, `auth/`, `routes/`, `schemas/`, `middleware/`.
+- Wrapper transaksi per request:
+
+  ```sql
+  begin;
+  set local role authenticated;
+  select set_config('app.current_user_id', $1, true);
+  -- query / rpc
+  commit;
+  ```
+
+  Penting agar `current_user_id()`, RLS, dan trigger atribusi bekerja tanpa bocor antar request.
+- Jangan memakai `public.login()` karena memakai `set_config(..., false)` (session-level);
+  verifikasi password di API (pgcrypto/argon2).
+- Endpoint:
+  - Auth: `POST /api/auth/login|signup|logout|refresh`, `GET /api/auth/me`.
+  - Resource: locators, items, profiles, parts-master, labels, outbound, relocations.
+  - RPC allowlist: `POST /api/rpc/:fn` hanya untuk 23 fungsi yang dipakai frontend.
+  - Admin: `PATCH/DELETE /api/admin/users`, `DELETE /api/admin/locators`.
+- Authz middleware: approved + role matrix:
+  - `staff`/`user-desktop`: scan IN/OUT/MOVE/THROW + baca data.
+  - `admin`: area admin kecuali super-admin.
+  - `super-admin`: semua.
+  - `admin-pc`: hanya labels + print log.
+- Rate limit login + account lockout di server.
+- Error mapping: kapasitas penuh, duplikat, kredensial salah, belum approved, 401/403.
+- Acceptance: integration test per endpoint; kontrak respons sama dengan `api.ts`; RLS aktif.
+- **Status: implementasi selesai, smoke test lokal lulus.**
+  - Sudah ada: `server/` (config, db, auth, routes, error mapping, RPC allowlist 23 fungsi).
+  - Sudah diuji: login/refresh/logout/me, signup + approve, locator, item manual, scan
+    pending→submit, outbound scan, labels print + status, throw + log raw, rate limit,
+    role 403. Unit test: 9 lulus; `tsc --noEmit` lulus.
+  - Sisa: integration test otomatis per endpoint; matriks `admin-pc` masih UI-only
+    (hardening M6); endpoint bulk tambahan jika frontend membutuhkan.
+
+**M3 - Frontend**
+- Tambah `src/lib/http.ts` (base URL, credentials, error handling, 401 → logout).
+- Rewrite isi `src/lib/api.ts`; nama fungsi, parameter, dan return type dipertahankan.
+- Rewrite `AuthContext` dengan kontrak yang sama
+  (`session`, `user`, `profile`, `signIn`, `signUp`, `signOut`, `refreshProfile`).
+- Ganti realtime `AdminPage`/`LogOutputPage` dengan polling 10 detik + refresh saat tab aktif.
+- Ganti `isSupabaseConfigured` → `isApiConfigured`; perbarui `ConfigNoticePage`.
+- Hapus `@supabase/supabase-js`, `src/lib/supabase.ts`, mock di `src/__tests__/md.test.ts`.
+- Update `vite.config.ts` (proxy `/api` saat dev), `.env.example`, dokumentasi.
+- Acceptance: `npm run build`, `npm test`, login/scan/label/admin berjalan di staging.
+
+**M4 - Migrasi data**
+- Export dari Supabase via `pg_dump` koneksi langsung (port 5432), bukan pooler.
+- Tabel publik: `profiles`, `locators`, `items`, `outbound_transactions`,
+  `item_relocations`, `parts_master`, `inventory_lot`, `labels`, `scan_pending`,
+  `trx_current`, `out_prepare`, `throw_allocation`, `log_entry`, `log_archive`,
+  `output_archive`.
+- `auth.users` → `public.users`: pertahankan `id`, `email`, `created_at`,
+  `encrypted_password` → `password_hash` (bcrypt lama; verifikasi legacy lalu
+  rehash argon2 saat login pertama).
+- Urutan import mengikuti FK; nonaktifkan trigger atribusi selama import, lalu aktifkan.
+- Verifikasi: jumlah baris per tabel, FK, sample checksum, smoke test UAT.
+- Acceptance: data staging identik; tidak ada FK rusak; login user lama berhasil.
+
+**M5 - Cutover**
+- Deploy frontend + API + Postgres (default: satu VPS + Docker Compose + Nginx/Caddy TLS).
+- Maintenance window singkat: freeze tulis Supabase → delta import → switch DNS/build.
+- Snapshot DB sebelum cutover; simpan build lama + Supabase read-only untuk rollback.
+- Acceptance: semua flow UAT lulus; monitoring error 0; rollback teruji.
+
+**M6 - Hardening & load test**
+- Cabut grant tulis langsung yang tidak perlu; semua tulis lewat RPC/endpoint tervalidasi
+  (`security.md` P1).
+- CSP + security header; rate limit; audit log reset password/force logout.
+- Load test k6/Artillery sesuai Fase 5 (target error < 1%, p95 < 1s).
+- Backup harian + retensi; monitoring/log aggregation.
+
+### 5.4 File yang akan disentuh
+
+Frontend: `src/lib/api.ts`, `src/contexts/AuthContext.tsx`, `src/App.tsx`,
+`src/pages/admin/AdminPage.tsx`, `src/pages/admin/LogOutputPage.tsx`,
+`src/pages/system/ConfigNoticePage.tsx`, `src/lib/auth.ts`, `src/lib/supabase.ts` (hapus),
+`src/__tests__/md.test.ts`, `package.json`, `vite.config.ts`, `.env.example`.
+
+Backend baru: `server/src/index.ts`, `server/src/db.ts`, `server/src/auth/*`,
+`server/src/routes/*`, `server/src/middleware/*`, `server/src/schemas/*`,
+`server/package.json`, `server/tsconfig.json`, test.
+
+Database: `supabase/migrations/000_main_query.sql` (kanonik), migrasi baru
+`001_api_auth.sql`, `002_api_hardening.sql`; rename folder `supabase/` → `db/`
+setelah cutover.
+
+Deploy/dokumen: `Dockerfile`, `docker-compose.yml`, `nginx.conf`, `README.md`,
+`PROJECT.md`, `security.md`, `plan.md`, `vercel.json` (dihapus/diganti).
+
+### 5.5 Keamanan & operasional
+
+- Secret di secret manager/env server; tidak ada service role di frontend.
+- DB user least-privilege (`wms_api`); RLS tetap aktif.
+- Cookie `HttpOnly` + `Secure` + `SameSite=Strict`; proteksi CSRF via Origin check.
+- Rate limit/login lockout di server, bukan hanya localStorage.
+- Backup harian + uji restore; monitoring error/latency; log audit aksi admin.
+- Seed password default wajib diganti sebelum produksi.
+
+### 5.6 Rollback
+
+- Snapshot DB sebelum cutover; dump sebelum maintenance.
+- Simpan build frontend lama dan Supabase read-only selama masa observasi.
+- Rollback = kembalikan build + DNS ke Supabase, lalu restore snapshot jika perlu.
+- Jangan hapus project Supabase sampai masa rollback selesai.
+
+### 5.7 Keputusan yang perlu dikonfirmasi
+
+1. Hosting: VPS + Docker Compose (disarankan) vs managed Postgres + API PaaS.
+2. Data lama: migrasi semua data Supabase (disarankan) vs fresh install + reset akun.
+3. Sesi auth: JWT + refresh di cookie HttpOnly (disarankan) vs opaque session token.
+4. Realtime: polling dulu (disarankan) vs SSE sejak awal.
+5. Password: argon2 + verifikasi bcrypt legacy (disarankan) vs tetap pgcrypto/bcrypt.
 
 ---
 
@@ -216,6 +392,11 @@ Tujuan: menutup double/missing walau frontend retry, tanpa mengubah flow.
 - Mengganti arsitektur sekaligus; lakukan aditif + uji paralel.
 - Membuat unique index tanpa dedupe data lama (migrasi bisa gagal).
 - Mengubah aturan/constraint `unique_id` atau pembuatan label sebelum rules baru final.
+- Memakai `public.login()` di API (session-level `set_config` bisa bocor antar request).
+- Query DB di luar wrapper transaksi `SET LOCAL ROLE` + `set_config(..., true)`.
+- Mengekspos service role/anon key ke frontend.
+- Cutover tanpa dump/snapshot + verifikasi.
+- Menghapus Supabase sebelum masa rollback selesai.
 
 ---
 
@@ -229,3 +410,9 @@ Tujuan: menutup double/missing walau frontend retry, tanpa mengubah flow.
 - [ ] Outbox frontend idempotent + lock retry + rekonsiliasi.
 - [ ] Realtime ter-throttle + pagination.
 - [ ] Load test 1000 VU campuran lulus SLO (error < 1%, p95 < 1s).
+- [ ] Tidak ada `@supabase` / `VITE_SUPABASE_*` di frontend.
+- [ ] API auth + authz matrix + rate limit server-side.
+- [ ] RLS tetap aktif; satu request = satu transaksi.
+- [ ] Data parity + UAT staging lulus.
+- [ ] Realtime polling/SSE berjalan.
+- [ ] Backup/restore + rollback teruji.

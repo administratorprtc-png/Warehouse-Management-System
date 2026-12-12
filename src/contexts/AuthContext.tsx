@@ -1,10 +1,6 @@
-import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react'
-import { supabase } from '../lib/supabase'
-import { authEmailForNik, describeAuthError, normalizeName, normalizeNik } from '../lib/auth'
-import type { Session } from '@supabase/supabase-js'
-import type { Database } from '../lib/database.types'
-
-type ProfileRow = Database['public']['Tables']['profiles']['Row']
+import React, { createContext, useContext, useEffect, useState, useCallback } from 'react'
+import { http } from '../lib/http'
+import { normalizeName, normalizeNik } from '../lib/auth'
 
 export interface AuthUser {
   id: string
@@ -18,17 +14,39 @@ export interface AuthUser {
   isUserDesktop: boolean
 }
 
+export interface UserProfile {
+  id: string
+  name: string
+  nik: string
+  role: AuthUser['role']
+  approved: boolean
+  mustChangePassword: boolean
+}
+
+export interface AuthSession {
+  user: { id: string }
+}
+
 export interface SignUpResult {
   user: AuthUser | null
   needsConfirmation: boolean
 }
 
+interface ApiUser {
+  id: string
+  name: string
+  nik: string
+  role: AuthUser['role']
+  approved: boolean
+  mustChangePassword?: boolean
+}
+
 interface AuthContextValue {
-  session: Session | null
+  session: AuthSession | null
   loading: boolean
   user: AuthUser | null
-  profile: ProfileRow | null
-  refreshProfile: () => Promise<ProfileRow | null>
+  profile: UserProfile | null
+  refreshProfile: () => Promise<UserProfile | null>
   signIn: (name: string, nik: string, password: string) => Promise<AuthUser>
   signUp: (name: string, nik: string, password: string) => Promise<SignUpResult>
   signOut: () => Promise<void>
@@ -45,105 +63,85 @@ const AuthContext = createContext<AuthContextValue>({
   signOut: async () => { },
 })
 
-function authUserFromProfile(profile: ProfileRow | null): AuthUser | null {
-  if (!profile) return null
+function authUserFromApi(row: ApiUser | null): AuthUser | null {
+  if (!row) return null
   return {
-    id: profile.id,
-    name: profile.name,
-    nik: profile.nik,
-    role: profile.role,
-    approved: profile.approved,
-    isAdmin: profile.role === 'admin' && profile.approved,
-    isAdminPc: profile.role === 'admin-pc' && profile.approved,
-    isSuperAdmin: profile.role === 'super-admin' && profile.approved,
-    isUserDesktop: profile.role === 'user-desktop',
+    id: row.id,
+    name: row.name,
+    nik: row.nik,
+    role: row.role,
+    approved: row.approved,
+    isAdmin: row.role === 'admin' && row.approved,
+    isAdminPc: row.role === 'admin-pc' && row.approved,
+    isSuperAdmin: row.role === 'super-admin' && row.approved,
+    isUserDesktop: row.role === 'user-desktop',
+  }
+}
+
+function profileFromApi(row: ApiUser): UserProfile {
+  return {
+    id: row.id,
+    name: row.name,
+    nik: row.nik,
+    role: row.role,
+    approved: row.approved,
+    mustChangePassword: Boolean(row.mustChangePassword),
   }
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [session, setSession] = useState<Session | null>(null)
-  const [profile, setProfile] = useState<ProfileRow | null>(null)
+  const [session, setSession] = useState<AuthSession | null>(null)
+  const [profile, setProfile] = useState<UserProfile | null>(null)
   const [user, setUser] = useState<AuthUser | null>(null)
   const [loading, setLoading] = useState(true)
-  const authOpRef = useRef<'signin' | 'signup' | null>(null)
 
-  const fetchProfile = useCallback(async (userId: string): Promise<ProfileRow | null> => {
-    const { data, error } = await supabase
-      .from('profiles')
-      .select('*')
-      .eq('id', userId)
-      .maybeSingle()
-    if (error) throw error
-
-    return (data as ProfileRow | null) ?? null
+  const applyUser = useCallback((row: ApiUser | null): UserProfile | null => {
+    const nextProfile = row ? profileFromApi(row) : null
+    const nextUser = authUserFromApi(row)
+    setProfile(nextProfile)
+    setUser(nextUser)
+    setSession(nextUser ? { user: { id: nextUser.id } } : null)
+    return nextProfile
   }, [])
 
-  const loadProfile = useCallback(async (userId: string): Promise<ProfileRow | null> => {
-    const row = await fetchProfile(userId)
-    setProfile(row)
-    setUser(authUserFromProfile(row))
-    return row
-  }, [fetchProfile])
+  const clear = useCallback(() => {
+    setSession(null)
+    setProfile(null)
+    setUser(null)
+  }, [])
 
   useEffect(() => {
     let active = true
 
-      ; (async () => {
-        try {
-          const { data } = await supabase.auth.getSession()
-          if (!active) return
-          if (data.session) {
-            await loadProfile(data.session.user.id)
-            if (!active) return
-          }
-          setSession(data.session)
-        } finally {
-          if (active) setLoading(false)
-        }
-      })()
-
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((event, nextSession) => {
-      if (authOpRef.current) return
-
-      if (!nextSession) {
-        setSession(null)
-        setProfile(null)
-        setUser(null)
-        return
+    void (async () => {
+      try {
+        const data = await http.get<{ user: ApiUser }>('/api/auth/me')
+        if (active) applyUser(data.user)
+      } catch {
+        if (active) clear()
+      } finally {
+        if (active) setLoading(false)
       }
+    })()
 
-      if (event === 'TOKEN_REFRESHED') {
-        setSession(nextSession)
-        return
-      }
-
-      setLoading(true)
-      void loadProfile(nextSession.user.id)
-        .then(() => {
-          setSession(nextSession)
-        })
-        .catch(() => {
-          setSession(null)
-          setProfile(null)
-          setUser(null)
-        })
-        .finally(() => {
-          setLoading(false)
-        })
-    })
+    const onUnauthorized = () => clear()
+    window.addEventListener('wms:unauthorized', onUnauthorized)
 
     return () => {
       active = false
-      subscription.unsubscribe()
+      window.removeEventListener('wms:unauthorized', onUnauthorized)
     }
-  }, [loadProfile])
+  }, [applyUser, clear])
 
-  const refreshProfile = useCallback(async (): Promise<ProfileRow | null> => {
-    if (!session) return null
-    return loadProfile(session.user.id)
-  }, [loadProfile, session])
+  const refreshProfile = useCallback(async (): Promise<UserProfile | null> => {
+    try {
+      const data = await http.get<{ user: ApiUser }>('/api/auth/me')
+      return applyUser(data.user)
+    } catch {
+      clear()
+      return null
+    }
+  }, [applyUser, clear])
 
   const signIn = useCallback(
     async (name: string, nik: string, password: string): Promise<AuthUser> => {
@@ -154,51 +152,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         throw new Error('Name, NIK, and password are required')
       }
 
-      authOpRef.current = 'signin'
-      try {
-        const { data, error } = await supabase.auth.signInWithPassword({
-          email: authEmailForNik(cleanNik),
-          password,
-        })
+      const data = await http.authPost<{ user: ApiUser }>('/api/auth/login', {
+        name: cleanName,
+        nik: cleanNik,
+        password,
+      })
 
-        if (error) {
-          throw new Error(describeAuthError(error))
-        }
-        if (!data.session) {
-          throw new Error('Invalid name, NIK, or password')
-        }
+      const signedIn = authUserFromApi(data.user)
+      if (!signedIn) throw new Error('Invalid name, NIK, or password')
 
-        const row = await fetchProfile(data.user.id)
-        const signedIn = authUserFromProfile(row)
-        if (
-          !signedIn ||
-          normalizeName(row?.name ?? '') !== normalizeName(cleanName) ||
-          row?.nik !== cleanNik
-        ) {
-          await supabase.auth.signOut()
-          setSession(null)
-          setProfile(null)
-          setUser(null)
-          throw new Error('Invalid name, NIK, or password')
-        }
-
-        if (!signedIn.approved) {
-          await supabase.auth.signOut()
-          setSession(null)
-          setProfile(null)
-          setUser(null)
-          throw new Error('Your account is not approved yet. Wait for admin approval.')
-        }
-
-        setProfile(row)
-        setUser(signedIn)
-        setSession(data.session)
-        return signedIn
-      } finally {
-        authOpRef.current = null
+      const serverName = normalizeName(data.user.name)
+      if (serverName !== normalizeName(cleanName)) {
+        await http.post<void>('/api/auth/logout', {}).catch(() => undefined)
+        clear()
+        throw new Error('Invalid name, NIK, or password')
       }
+
+      applyUser(data.user)
+      return signedIn
     },
-    [fetchProfile]
+    [applyUser, clear]
   )
 
   const signUp = useCallback(
@@ -213,47 +186,29 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         throw new Error('NIK may only contain letters and numbers')
       }
 
-      authOpRef.current = 'signup'
-      try {
-        const { data, error } = await supabase.auth.signUp({
-          email: authEmailForNik(cleanNik),
-          password,
-          options: {
-            data: { name: cleanName, nik: cleanNik },
-          },
-        })
+      const data = await http.authPost<{ user: ApiUser; needsConfirmation?: boolean }>(
+        '/api/auth/signup',
+        { name: cleanName, nik: cleanNik, password }
+      )
 
-        if (error) {
-          if (error.message.toLowerCase().includes('signups not allowed')) {
-            throw new Error('Registration is disabled in Supabase. Contact an administrator.')
-          }
-          throw new Error(describeAuthError(error))
-        }
-        if (!data.user) throw new Error('Failed to create account. Please try again.')
-
-        if (!data.session) {
-          return { user: null, needsConfirmation: true }
-        }
-
-        const row = await fetchProfile(data.user.id)
-        const signedUp = authUserFromProfile(row)
-        setProfile(row)
-        setUser(signedUp)
-        setSession(data.session)
-        return { user: signedUp, needsConfirmation: false }
-      } finally {
-        authOpRef.current = null
+      if (!data?.user) {
+        return { user: null, needsConfirmation: true }
       }
+
+      const signedUp = authUserFromApi(data.user)
+      applyUser(data.user)
+      return { user: signedUp, needsConfirmation: false }
     },
-    [fetchProfile]
+    [applyUser]
   )
 
   const signOut = useCallback(async () => {
-    await supabase.auth.signOut()
-    setSession(null)
-    setProfile(null)
-    setUser(null)
-  }, [])
+    try {
+      await http.post<void>('/api/auth/logout', {})
+    } finally {
+      clear()
+    }
+  }, [clear])
 
   return (
     <AuthContext.Provider

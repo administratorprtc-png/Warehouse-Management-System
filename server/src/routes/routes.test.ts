@@ -1,0 +1,245 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { FastifyInstance } from 'fastify'
+
+const { mockQuery, mockPoolEnd } = vi.hoisted(() => ({
+  mockQuery: vi.fn(),
+  mockPoolEnd: vi.fn(async () => undefined),
+}))
+
+vi.mock('../db.js', () => ({
+  pool: {
+    query: mockQuery,
+    end: mockPoolEnd,
+  },
+  withApi: async (fn: (client: { query: typeof mockQuery }) => Promise<unknown>) =>
+    fn({ query: mockQuery }),
+  withUser: async (
+    _userId: string,
+    fn: (client: { query: typeof mockQuery }) => Promise<unknown>
+  ) => fn({ query: mockQuery }),
+}))
+
+import { buildApp } from '../index.js'
+import { ACCESS_COOKIE } from '../auth/cookies.js'
+import { signAccessToken } from '../auth/jwt.js'
+
+const USER_ID = '00000000-0000-0000-0000-000000000001'
+const TARGET_ID = '00000000-0000-0000-0000-000000000002'
+
+async function cookieFor(role: string, approved = true): Promise<string> {
+  const token = await signAccessToken({
+    sub: USER_ID,
+    role,
+    approved,
+    name: `${role} user`,
+    nik: role.toUpperCase().replace(/[^A-Z0-9]/g, ''),
+  })
+  return `${ACCESS_COOKIE}=${token}`
+}
+
+describe('API route integration & role matrix', () => {
+  let app: FastifyInstance
+
+  beforeAll(async () => {
+    app = await buildApp()
+  })
+
+  afterAll(async () => {
+    await app.close()
+  })
+
+  beforeEach(() => {
+    mockQuery.mockReset()
+    mockQuery.mockResolvedValue({ rows: [], rowCount: 0 })
+  })
+
+  it('returns health ok and security headers', async () => {
+    mockQuery.mockResolvedValueOnce({ rows: [{ now: '2026-12-12T00:00:00Z' }] })
+    const res = await app.inject({ method: 'GET', url: '/api/health' })
+
+    expect(res.statusCode).toBe(200)
+    expect(res.json()).toEqual({ ok: true, now: '2026-12-12T00:00:00Z' })
+    expect(res.headers['x-content-type-options']).toBe('nosniff')
+    expect(res.headers['x-frame-options']).toBe('DENY')
+    expect(res.headers['referrer-policy']).toBe('strict-origin-when-cross-origin')
+  })
+
+  it('rejects unauthenticated and unapproved requests', async () => {
+    const unauth = await app.inject({ method: 'GET', url: '/api/locators' })
+    expect(unauth.statusCode).toBe(401)
+
+    const unapproved = await app.inject({
+      method: 'GET',
+      url: '/api/locators',
+      headers: { cookie: await cookieFor('staff', false) },
+    })
+    expect(unapproved.statusCode).toBe(403)
+    expect(unapproved.json().code).toBe('NOT_APPROVED')
+  })
+
+  it('restricts admin-pc to labels, print-log, and parts-master', async () => {
+    const adminPcCookie = await cookieFor('admin-pc')
+
+    const parts = await app.inject({
+      method: 'GET',
+      url: '/api/parts-master',
+      headers: { cookie: adminPcCookie },
+    })
+    expect(parts.statusCode).toBe(200)
+
+    const printLog = await app.inject({
+      method: 'GET',
+      url: '/api/labels/print-log',
+      headers: { cookie: adminPcCookie },
+    })
+    expect(printLog.statusCode).toBe(200)
+
+    const labelRpc = await app.inject({
+      method: 'POST',
+      url: '/api/rpc/create_print_labels',
+      headers: { cookie: adminPcCookie },
+      payload: { p_station_code: 'ST0001', p_items: [] },
+    })
+    expect(labelRpc.statusCode).toBe(200)
+
+    for (const blocked of [
+      { method: 'GET' as const, url: '/api/items/all' },
+      { method: 'GET' as const, url: '/api/locators' },
+      { method: 'GET' as const, url: '/api/logs/rows' },
+      { method: 'GET' as const, url: '/api/barcode-data' },
+      { method: 'GET' as const, url: '/api/profiles' },
+      { method: 'POST' as const, url: '/api/rpc/scan_item' },
+    ]) {
+      const res = await app.inject({
+        method: blocked.method,
+        url: blocked.url,
+        headers: { cookie: adminPcCookie },
+        payload: blocked.method === 'POST' ? {} : undefined,
+      })
+      expect(res.statusCode).toBe(403)
+      expect(res.json().code).toBe('FORBIDDEN')
+    }
+  })
+
+  it('enforces staff vs admin vs super-admin boundaries', async () => {
+    const staffCookie = await cookieFor('staff')
+    const adminCookie = await cookieFor('admin')
+    const superCookie = await cookieFor('super-admin')
+
+    expect(
+      (
+        await app.inject({
+          method: 'GET',
+          url: '/api/items/all',
+          headers: { cookie: staffCookie },
+        })
+      ).statusCode
+    ).toBe(200)
+
+    expect(
+      (
+        await app.inject({
+          method: 'GET',
+          url: '/api/labels/print-log',
+          headers: { cookie: staffCookie },
+        })
+      ).statusCode
+    ).toBe(403)
+
+    expect(
+      (
+        await app.inject({
+          method: 'GET',
+          url: '/api/profiles',
+          headers: { cookie: staffCookie },
+        })
+      ).statusCode
+    ).toBe(403)
+
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url: '/api/rpc/admin_set_user',
+          headers: { cookie: staffCookie },
+          payload: {},
+        })
+      ).statusCode
+    ).toBe(403)
+
+    expect(
+      (
+        await app.inject({
+          method: 'GET',
+          url: '/api/profiles',
+          headers: { cookie: adminCookie },
+        })
+      ).statusCode
+    ).toBe(200)
+
+    expect(
+      (
+        await app.inject({
+          method: 'POST',
+          url: `/api/admin/users/${TARGET_ID}/force-logout`,
+          headers: { cookie: adminCookie },
+        })
+      ).statusCode
+    ).toBe(403)
+
+    mockQuery.mockResolvedValueOnce({ rows: [], rowCount: 2 })
+    mockQuery.mockResolvedValueOnce({ rows: [], rowCount: 1 })
+    const forceRes = await app.inject({
+      method: 'POST',
+      url: `/api/admin/users/${TARGET_ID}/force-logout`,
+      headers: { cookie: superCookie },
+    })
+    expect(forceRes.statusCode).toBe(204)
+    expect(mockQuery).toHaveBeenCalledWith(
+      expect.stringContaining('update public.auth_sessions'),
+      [TARGET_ID]
+    )
+    expect(mockQuery).toHaveBeenCalledWith(
+      expect.stringContaining('api_write_audit_log'),
+      expect.arrayContaining([USER_ID, 'force_logout', TARGET_ID])
+    )
+  })
+
+  it('rejects unknown RPCs and cross-origin mutations', async () => {
+    const adminCookie = await cookieFor('admin')
+
+    const unknownRpc = await app.inject({
+      method: 'POST',
+      url: '/api/rpc/drop_everything',
+      headers: { cookie: adminCookie },
+      payload: {},
+    })
+    expect(unknownRpc.statusCode).toBe(404)
+
+    const crossOrigin = await app.inject({
+      method: 'POST',
+      url: '/api/locators',
+      headers: {
+        cookie: adminCookie,
+        host: 'wms.example.com',
+        origin: 'https://evil.example.com',
+      },
+      payload: { code: 'LOC-1' },
+    })
+    expect(crossOrigin.statusCode).toBe(403)
+    expect(crossOrigin.json().code).toBe('CSRF_FORBIDDEN')
+
+    mockQuery.mockResolvedValueOnce({ rows: [{ id: TARGET_ID, code: 'LOC-1' }] })
+    const sameOrigin = await app.inject({
+      method: 'POST',
+      url: '/api/locators',
+      headers: {
+        cookie: adminCookie,
+        host: 'wms.example.com',
+        origin: 'https://wms.example.com',
+      },
+      payload: { code: 'LOC-1' },
+    })
+    expect(sameOrigin.statusCode).toBe(200)
+  })
+})
