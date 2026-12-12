@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import QRCode from 'qrcode'
+import { generateCrispQrSvg } from '../components/CrispQRCode'
 import { formatScan } from '../lib/parser'
 import type { ThermalPrintJob } from '../components/ThermalPrintRoot'
 
-export type ThermalLabelSize = '58x40' | '78x78' | '80x80'
+export type ThermalLabelSize = '58x40' | '80x80' | '80-roll'
 
 export interface ThermalPrintItemInput {
   item_name: string
@@ -31,10 +32,10 @@ function applyPageSize(size: ThermalLabelSize) {
   document.getElementById(PAGE_STYLE_ID)?.remove()
   if (size === '58x40') return
 
-  const pageDimension = size === '78x78' ? '78mm 78mm' : '80mm 80mm'
+  const pageSize = size === '80-roll' ? 'auto' : '80mm 80mm'
   const style = document.createElement('style')
   style.id = PAGE_STYLE_ID
-  style.textContent = `@media print { @page { size: ${pageDimension}; margin: 0; } }`
+  style.textContent = `@media print { @page { size: ${pageSize}; margin: 0; } }`
   document.head.appendChild(style)
 }
 
@@ -89,27 +90,36 @@ export function useThermalPrint(onAfterPrint?: (job: ThermalPrintJob) => void) {
 
     if (printable.length === 0) return false
 
-    const qrWidth = labelSize === '80x80' || labelSize === '78x78' ? 360 : 176
-    const qrUrls = await Promise.all(
-      printable.map((item) =>
-        QRCode.toDataURL(
-          item.payload ??
-            formatScan({
-              item_name: item.item_name,
-              qty: item.qty,
-              parse_version: 'canonical',
-            }),
-          {
-            errorCorrectionLevel: 'M',
-            margin: 1,
-            width: qrWidth,
-            color: { dark: '#000000', light: '#FFFFFF' },
-          }
-        )
-      )
-    )
+    const isVectorRoll = labelSize === '80-roll'
+    const qrWidth = labelSize === '80x80' ? 360 : 176
+    const resolvePayload = (item: ThermalPrintItemInput) =>
+      item.payload ??
+      formatScan({
+        item_name: item.item_name,
+        qty: item.qty,
+        parse_version: 'canonical',
+      })
 
-    await Promise.all(qrUrls.map(decodeImage))
+    const qrSvgs = isVectorRoll
+      ? await Promise.all(printable.map((item) => generateCrispQrSvg(resolvePayload(item), 1)))
+      : undefined
+
+    const qrUrls = isVectorRoll
+      ? []
+      : await Promise.all(
+          printable.map((item) =>
+            QRCode.toDataURL(resolvePayload(item), {
+              errorCorrectionLevel: 'M',
+              margin: 1,
+              width: qrWidth,
+              color: { dark: '#000000', light: '#FFFFFF' },
+            })
+          )
+        )
+
+    if (qrUrls.length > 0) {
+      await Promise.all(qrUrls.map(decodeImage))
+    }
 
     applyPageSize(labelSize)
 
@@ -128,6 +138,7 @@ export function useThermalPrint(onAfterPrint?: (job: ThermalPrintJob) => void) {
         expired: Boolean(item.expired),
       })),
       qrUrls,
+      qrSvgs,
     })
 
     await new Promise<void>((resolve) => {

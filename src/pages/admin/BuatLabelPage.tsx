@@ -301,7 +301,7 @@ export function BuatLabelPage() {
       const started = await print({
         locatorCode: stationCode,
         headerLabel: 'STATION',
-        labelSize: '78x78',
+        labelSize: '80-roll',
         items: freshQueue.map((row) => ({
           item_name: row.printName ?? row.part,
           qty: row.qty,
@@ -500,8 +500,8 @@ export function BuatLabelPage() {
             </div>
           </div>
           <p className="text-xs text-slate-500">
-            Station {stationCode} • Mode {mode} • {queue.length} labels in list • Label size
-            78×78 mm
+            Station {stationCode} • Mode {mode} • {queue.length} labels in list • Label width
+            80 mm (auto-cut)
           </p>
           </section>
         </div>

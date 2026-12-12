@@ -7,6 +7,25 @@ interface Props {
   margin?: number
 }
 
+export async function generateCrispQrSvg(payload: string, margin = 4): Promise<string> {
+  const svg = await QRCode.toString(payload, {
+    type: 'svg',
+    errorCorrectionLevel: 'M',
+    margin,
+    color: {
+      dark: '#000000',
+      light: '#FFFFFF',
+    },
+  })
+  let cleanSvg = svg
+  if (!cleanSvg.includes('shape-rendering="crispEdges"')) {
+    cleanSvg = cleanSvg.replace('<svg ', '<svg shape-rendering="crispEdges" ')
+  }
+  cleanSvg = cleanSvg.replace(/width="[^"]*"/, 'width="100%"')
+  cleanSvg = cleanSvg.replace(/height="[^"]*"/, 'height="100%"')
+  return cleanSvg
+}
+
 /**
  * Renders a crisp vector SVG QR code.
  * - Pure vector with shape-rendering="crispEdges"
@@ -20,25 +39,9 @@ export function CrispQRCode({ payload, className = '', margin = 4 }: Props) {
 
   useEffect(() => {
     let isCurrent = true
-    QRCode.toString(payload, {
-      type: 'svg',
-      errorCorrectionLevel: 'M',
-      margin,
-      color: {
-        dark: '#000000',
-        light: '#FFFFFF',
-      },
-    })
-      .then((svg) => {
+    generateCrispQrSvg(payload, margin)
+      .then((cleanSvg) => {
         if (!isCurrent) return
-        let cleanSvg = svg
-        // Guarantee shape-rendering="crispEdges" is explicitly set
-        if (!cleanSvg.includes('shape-rendering="crispEdges"')) {
-          cleanSvg = cleanSvg.replace('<svg ', '<svg shape-rendering="crispEdges" ')
-        }
-        // Scale responsively via viewBox
-        cleanSvg = cleanSvg.replace(/width="[^"]*"/, 'width="100%"')
-        cleanSvg = cleanSvg.replace(/height="[^"]*"/, 'height="100%"')
         setSvgMarkup(cleanSvg)
       })
       .catch((err) => {

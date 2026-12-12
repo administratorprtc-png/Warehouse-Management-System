@@ -87,13 +87,13 @@
     page-break-after: auto;
   }
 
-  #print-root[data-print-size="78x78"],
-  #print-root[data-print-size="78x78"] .thermal-label {
-    width: 78mm !important;
+  #print-root[data-print-size="80-roll"],
+  #print-root[data-print-size="80-roll"] .thermal-label {
+    width: 80mm !important;
   }
 
-  #print-root[data-print-size="78x78"] .thermal-label {
-    height: 78mm !important;
+  #print-root[data-print-size="80-roll"] .thermal-label {
+    height: auto !important;
   }
 
   #print-root[data-print-size="80x80"],
