@@ -270,6 +270,11 @@ export function BuatLabelPage() {
     setQueue((previous) => previous.filter((row) => row.id !== id))
   }
 
+  function resetQueue() {
+    setQueue([])
+    setError(null)
+  }
+
   async function handlePrint() {
     if (queue.length === 0) {
       setError('Add at least one label to the list before printing')
@@ -302,7 +307,6 @@ export function BuatLabelPage() {
         locatorCode: stationCode,
         headerLabel: 'STATION',
         labelSize: '80-roll',
-        perLabel: true,
         items: freshQueue.map((row) => ({
           item_name: row.printName ?? row.part,
           qty: row.qty,
@@ -316,6 +320,8 @@ export function BuatLabelPage() {
       })
       if (!started) {
         setError('No label with a Unique Code available to print')
+      } else {
+        setQueue([])
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to print labels')
@@ -342,6 +348,15 @@ export function BuatLabelPage() {
             >
               <span className="material-symbols-outlined text-lg">receipt_long</span>
               <span>Print Log</span>
+            </button>
+            <button
+              type="button"
+              onClick={resetQueue}
+              disabled={busy || queue.length === 0}
+              className="flex h-10 items-center gap-2 rounded-md border border-red-300 bg-white px-4 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <span className="material-symbols-outlined text-lg">delete_sweep</span>
+              <span>Reset Queue</span>
             </button>
           </div>
         )}

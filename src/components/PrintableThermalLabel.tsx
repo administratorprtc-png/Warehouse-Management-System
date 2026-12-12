@@ -226,7 +226,7 @@ export function ThermalLabel80({
           <span
             style={{
               fontSize: '10pt',
-              fontWeight: 300,
+              fontWeight: 400,
               lineHeight: 1,
               whiteSpace: 'nowrap',
             }}
