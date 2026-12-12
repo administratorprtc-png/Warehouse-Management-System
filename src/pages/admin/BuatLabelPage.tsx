@@ -302,6 +302,7 @@ export function BuatLabelPage() {
         locatorCode: stationCode,
         headerLabel: 'STATION',
         labelSize: '80-roll',
+        perLabel: true,
         items: freshQueue.map((row) => ({
           item_name: row.printName ?? row.part,
           qty: row.qty,
