@@ -30,9 +30,9 @@ const PAGE_STYLE_ID = 'thermal-page-size'
 function applyPageSize(size: ThermalLabelSize) {
   if (typeof document === 'undefined') return
   document.getElementById(PAGE_STYLE_ID)?.remove()
-  if (size === '58x40') return
 
-  const pageSize = size === '80-roll' ? 'auto' : '80mm 80mm'
+  const pageSize =
+    size === '80-roll' ? '80mm 297mm' : size === '80x80' ? '80mm 80mm' : '58mm 40mm'
   const style = document.createElement('style')
   style.id = PAGE_STYLE_ID
   style.textContent = `@media print { @page { size: ${pageSize}; margin: 0; } }`

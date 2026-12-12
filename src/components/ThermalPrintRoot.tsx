@@ -35,7 +35,7 @@ export function ThermalPrintRoot({ job }: { job: ThermalPrintJob | null }) {
         id="print-root"
         className="print-labels-root"
         data-print-size="80-roll"
-        style={{ width: '80mm' }}
+        style={{ width: '80mm', margin: 0, padding: 0 }}
       >
         {job.items.map((item, index) => (
           <ThermalLabel80

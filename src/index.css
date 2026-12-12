@@ -48,15 +48,15 @@
 
 @media print {
   @page {
-    size: 58mm 40mm;
     margin: 0;
   }
 
   html,
   body,
   #root {
-    margin: 0;
-    padding: 0;
+    margin: 0 !important;
+    padding: 0 !important;
+    height: auto !important;
     background: #ffffff;
   }
 
@@ -87,12 +87,14 @@
     page-break-after: auto;
   }
 
-  #print-root[data-print-size="80-roll"],
-  #print-root[data-print-size="80-roll"] .thermal-label {
+  #print-root[data-print-size="80-roll"] {
+    margin: 0;
+    padding: 0;
     width: 80mm !important;
   }
 
   #print-root[data-print-size="80-roll"] .thermal-label {
+    width: 80mm !important;
     height: auto !important;
   }
 

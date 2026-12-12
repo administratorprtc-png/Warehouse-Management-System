@@ -26,14 +26,14 @@ export function ThermalLabel80({
       className="thermal-label bg-white text-black"
       style={{
         width: '80mm',
-        paddingTop: '4mm',
-        paddingRight: '5mm',
+        paddingTop: '3mm',
+        paddingRight: '7mm',
         paddingBottom: '4mm',
-        paddingLeft: '5mm',
+        paddingLeft: '7mm',
         boxSizing: 'border-box',
         backgroundColor: '#ffffff',
         color: '#000000',
-        fontFamily: 'Calibri, "Segoe UI", Arial, Helvetica, sans-serif',
+        fontFamily: '"Segoe UI", Calibri, Arial, Helvetica, sans-serif',
         border: isPreview ? '1px solid #cbd5e1' : undefined,
         boxShadow: isPreview ? '0 1px 2px rgba(15, 23, 42, 0.08)' : undefined,
       }}
@@ -41,7 +41,7 @@ export function ThermalLabel80({
       <div
         style={{
           width: '100%',
-          height: '56mm',
+          height: '58mm',
           boxSizing: 'border-box',
           border: '0.45mm solid #000000',
           display: 'flex',
@@ -57,10 +57,10 @@ export function ThermalLabel80({
             minHeight: 0,
             display: 'flex',
             flexDirection: 'column',
-            paddingTop: '2.2mm',
-            paddingRight: '6mm',
-            paddingBottom: '1.5mm',
-            paddingLeft: '2.2mm',
+            paddingTop: '3mm',
+            paddingRight: '6.5mm',
+            paddingBottom: '2mm',
+            paddingLeft: '3.5mm',
             boxSizing: 'border-box',
           }}
         >
@@ -74,9 +74,9 @@ export function ThermalLabel80({
           >
             <div
               style={{
-                fontSize: '14.5pt',
+                fontSize: '17pt',
                 fontWeight: 700,
-                lineHeight: 1.1,
+                lineHeight: 1.05,
                 letterSpacing: '0.01em',
                 maxWidth: '100%',
                 overflow: 'hidden',
@@ -91,7 +91,7 @@ export function ThermalLabel80({
                 fontSize: '8.5pt',
                 fontWeight: 400,
                 lineHeight: 1.15,
-                marginTop: '1.5mm',
+                marginTop: '2.2mm',
                 minHeight: '3mm',
                 maxWidth: '100%',
                 overflow: 'hidden',
@@ -106,7 +106,7 @@ export function ThermalLabel80({
                 fontSize: '8pt',
                 fontWeight: 400,
                 lineHeight: 1.1,
-                marginTop: '0.8mm',
+                marginTop: '0.9mm',
               }}
             >
               0
@@ -120,7 +120,7 @@ export function ThermalLabel80({
               display: 'flex',
               alignItems: 'stretch',
               justifyContent: 'space-between',
-              marginTop: '1.4mm',
+              marginTop: '1.5mm',
             }}
           >
             <div
@@ -130,11 +130,11 @@ export function ThermalLabel80({
                 display: 'flex',
                 flexDirection: 'column',
                 justifyContent: 'space-between',
-                paddingTop: '1.2mm',
+                paddingTop: '1mm',
                 paddingBottom: '0.2mm',
               }}
             >
-              <div style={{ width: '24mm', marginLeft: '3.5mm', textAlign: 'center' }}>
+              <div style={{ width: '23mm', marginLeft: '4.5mm', textAlign: 'center' }}>
                 <div
                   style={{
                     fontSize: '9.5pt',
@@ -162,7 +162,7 @@ export function ThermalLabel80({
                   fontSize: '8pt',
                   fontWeight: 400,
                   lineHeight: 1.1,
-                  marginLeft: '8.5mm',
+                  marginLeft: '9mm',
                 }}
               >
                 0
@@ -175,10 +175,10 @@ export function ThermalLabel80({
                 display: 'flex',
                 alignItems: 'flex-end',
                 justifyContent: 'flex-end',
-                paddingRight: '1.4mm',
+                paddingRight: '2.5mm',
               }}
             >
-              <div style={{ width: '21.5mm', height: '21.5mm' }}>
+              <div style={{ width: '20.5mm', height: '20.5mm' }}>
                 {qrSvgMarkup ? (
                   <div
                     className="h-full w-full bg-white [&>svg]:block [&>svg]:h-full [&>svg]:w-full"
@@ -194,11 +194,11 @@ export function ThermalLabel80({
           <div
             style={{
               position: 'absolute',
-              right: '1.1mm',
-              bottom: '1.4mm',
+              right: '1.3mm',
+              bottom: '1.8mm',
               writingMode: 'vertical-rl',
               transform: 'rotate(180deg)',
-              fontSize: '9pt',
+              fontSize: '8pt',
               fontWeight: 600,
               lineHeight: 1,
               whiteSpace: 'nowrap',
@@ -211,22 +211,22 @@ export function ThermalLabel80({
 
         <div
           style={{
-            height: '6mm',
+            height: '7.5mm',
             flexShrink: 0,
             backgroundColor: '#000000',
             color: '#ffffff',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            paddingLeft: '2.2mm',
-            paddingRight: '7.5mm',
+            paddingLeft: '3mm',
+            paddingRight: '7mm',
             boxSizing: 'border-box',
           }}
         >
           <span
             style={{
-              fontSize: '10.5pt',
-              fontWeight: 400,
+              fontSize: '10pt',
+              fontWeight: 300,
               lineHeight: 1,
               whiteSpace: 'nowrap',
             }}
