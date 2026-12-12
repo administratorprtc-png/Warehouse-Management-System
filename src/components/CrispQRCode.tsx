@@ -4,17 +4,18 @@ import QRCode from 'qrcode'
 interface Props {
   payload: string
   className?: string
+  margin?: number
 }
 
 /**
  * Renders a crisp vector SVG QR code.
  * - Pure vector with shape-rendering="crispEdges"
  * - Black modules (#000000) on pure white (#FFFFFF)
- * - 4-module quiet zone (margin: 4)
+ * - Configurable quiet zone (defaults to 4-module margin)
  * - Error correction level M (optimal density for screen scanning)
  * - No CSS blur, no bitmap scaling artifacts
  */
-export function CrispQRCode({ payload, className = '' }: Props) {
+export function CrispQRCode({ payload, className = '', margin = 4 }: Props) {
   const [svgMarkup, setSvgMarkup] = useState<string>('')
 
   useEffect(() => {
@@ -22,7 +23,7 @@ export function CrispQRCode({ payload, className = '' }: Props) {
     QRCode.toString(payload, {
       type: 'svg',
       errorCorrectionLevel: 'M',
-      margin: 4,
+      margin,
       color: {
         dark: '#000000',
         light: '#FFFFFF',
@@ -47,7 +48,7 @@ export function CrispQRCode({ payload, className = '' }: Props) {
     return () => {
       isCurrent = false
     }
-  }, [payload])
+  }, [payload, margin])
 
   if (!svgMarkup) {
     return (

@@ -15,6 +15,7 @@ import {
 import {
   buildLabelPayload,
   buildPrintPlan,
+  formatMonthLabel,
   generateLabelUnique,
   getStationCode,
   labelPartForPrint,
@@ -132,7 +133,6 @@ export function BuatLabelPage() {
   const [copies, setCopies] = useState('1')
   const [mode, setMode] = useState<LabelMode>('Normal')
   const [stationCode, setStationCodeState] = useState(() => getStationCode())
-  const [monthLabel, setMonthLabel] = useState('')
   const [mdCode, setMdCode] = useState('')
   const [queue, setQueue] = useState<QueueRow[]>(() => loadStoredQueue())
   const [error, setError] = useState<string | null>(null)
@@ -190,7 +190,7 @@ export function BuatLabelPage() {
   const previewMdCode = selected?.needs_md ? mdCode.trim() : null
   const previewUnique = useMemo(
     () => generateLabelUnique(),
-    [previewPart, qty, copies, mode, monthLabel, previewMdCode, selected?.needs_md]
+    [previewPart, qty, copies, mode, previewMdCode, selected?.needs_md]
   )
   const previewRow: QueueRow = queue[0] ?? {
     id: 'preview',
@@ -207,7 +207,7 @@ export function BuatLabelPage() {
     }),
     fromLoc: selected?.from_loc ?? null,
     toLoc: selected?.to_loc ?? null,
-    monthLabel: monthLabel.trim() || null,
+    monthLabel: formatMonthLabel(),
     uniqueCode: previewUnique,
     payload: buildLabelPayload(
       {
@@ -241,7 +241,7 @@ export function BuatLabelPage() {
       mdCode: selected?.needs_md ? mdCode.trim() : null,
       fromLoc: selected?.from_loc ?? null,
       toLoc: selected?.to_loc ?? null,
-      monthLabel: monthLabel.trim() || null,
+      monthLabel: formatMonthLabel(),
     }
     const validation = validatePrintItem(item, parts)
     if (validation) {
@@ -301,12 +301,16 @@ export function BuatLabelPage() {
       const started = await print({
         locatorCode: stationCode,
         headerLabel: 'STATION',
+        labelSize: '78x78',
         items: freshQueue.map((row) => ({
           item_name: row.printName ?? row.part,
           qty: row.qty,
           unique_id: row.uniqueCode,
           payload: row.payload,
           md_label: row.monthLabel?.trim() || null,
+          description: row.description ?? null,
+          fromLoc: row.fromLoc ?? null,
+          toLoc: row.toLoc ?? null,
         })),
       })
       if (!started) {
@@ -417,14 +421,6 @@ export function BuatLabelPage() {
                 className="rounded-md border border-slate-300 px-3 py-2 font-mono text-xs uppercase focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
               />
             </label>
-            <label className="flex flex-col gap-1">
-              <span className="text-[11px] font-semibold text-slate-500">Label Month</span>
-              <input
-                value={monthLabel}
-                onChange={(event) => setMonthLabel(event.target.value)}
-                className="rounded-md border border-slate-300 px-3 py-2 font-mono text-xs focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]"
-              />
-            </label>
             {selected?.needs_md && (
               <label className="col-span-2 flex flex-col gap-1">
                 <span className="text-[11px] font-semibold text-slate-500">
@@ -498,12 +494,14 @@ export function BuatLabelPage() {
               {previewRow.payload}
             </span>
           </div>
-          <div className="flex justify-center py-3">
-            <PrintableThermalLabel label={toLabelForPrint(previewRow)} />
+          <div className="flex justify-center overflow-x-auto py-3">
+            <div className="shrink-0">
+              <PrintableThermalLabel label={toLabelForPrint(previewRow)} />
+            </div>
           </div>
           <p className="text-xs text-slate-500">
-            Station {stationCode} • Mode {mode} • {queue.length} labels in list • Initial size
-            58×40 mm
+            Station {stationCode} • Mode {mode} • {queue.length} labels in list • Label size
+            78×78 mm
           </p>
           </section>
         </div>

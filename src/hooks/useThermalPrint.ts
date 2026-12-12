@@ -3,13 +3,16 @@ import QRCode from 'qrcode'
 import { formatScan } from '../lib/parser'
 import type { ThermalPrintJob } from '../components/ThermalPrintRoot'
 
-export type ThermalLabelSize = '58x40' | '80x80'
+export type ThermalLabelSize = '58x40' | '78x78' | '80x80'
 
 export interface ThermalPrintItemInput {
   item_name: string
   qty: number
   unique_id: string | null
   md_label?: string | null
+  description?: string | null
+  fromLoc?: string | null
+  toLoc?: string | null
   expired?: boolean
   payload?: string
 }
@@ -26,11 +29,12 @@ const PAGE_STYLE_ID = 'thermal-page-size'
 function applyPageSize(size: ThermalLabelSize) {
   if (typeof document === 'undefined') return
   document.getElementById(PAGE_STYLE_ID)?.remove()
-  if (size !== '80x80') return
+  if (size === '58x40') return
 
+  const pageDimension = size === '78x78' ? '78mm 78mm' : '80mm 80mm'
   const style = document.createElement('style')
   style.id = PAGE_STYLE_ID
-  style.textContent = '@media print { @page { size: 80mm 80mm; margin: 0; } }'
+  style.textContent = `@media print { @page { size: ${pageDimension}; margin: 0; } }`
   document.head.appendChild(style)
 }
 
@@ -85,7 +89,7 @@ export function useThermalPrint(onAfterPrint?: (job: ThermalPrintJob) => void) {
 
     if (printable.length === 0) return false
 
-    const qrWidth = labelSize === '80x80' ? 360 : 176
+    const qrWidth = labelSize === '80x80' || labelSize === '78x78' ? 360 : 176
     const qrUrls = await Promise.all(
       printable.map((item) =>
         QRCode.toDataURL(
@@ -118,6 +122,9 @@ export function useThermalPrint(onAfterPrint?: (job: ThermalPrintJob) => void) {
         qty: item.qty,
         unique_id: item.unique_id,
         md_label: item.md_label ?? null,
+        description: item.description ?? null,
+        fromLoc: item.fromLoc ?? null,
+        toLoc: item.toLoc ?? null,
         expired: Boolean(item.expired),
       })),
       qrUrls,

@@ -1,17 +1,21 @@
 import { createPortal } from 'react-dom'
+import { ThermalLabel78x78 } from './PrintableThermalLabel'
 
 export interface ThermalPrintItem {
   item_name: string
   qty: number
   unique_id: string
   md_label: string | null
+  description?: string | null
+  fromLoc?: string | null
+  toLoc?: string | null
   expired: boolean
 }
 
 export interface ThermalPrintJob {
   locatorCode: string
   headerLabel: string
-  labelSize?: '58x40' | '80x80'
+  labelSize?: '58x40' | '78x78' | '80x80'
   items: ThermalPrintItem[]
   qrUrls: string[]
 }
@@ -23,6 +27,35 @@ export interface ThermalPrintJob {
  */
 export function ThermalPrintRoot({ job }: { job: ThermalPrintJob | null }) {
   if (typeof document === 'undefined' || !job) return null
+
+  if (job.labelSize === '78x78') {
+    return createPortal(
+      <div
+        id="print-root"
+        className="print-labels-root"
+        data-print-size="78x78"
+        style={{ width: '78mm' }}
+      >
+        {job.items.map((item, index) => (
+          <ThermalLabel78x78
+            key={`${item.unique_id}-${index}`}
+            label={{
+              uniqueCode: item.unique_id,
+              payload: '',
+              part: item.item_name,
+              qty: item.qty,
+              description: item.description ?? null,
+              monthLabel: item.md_label ?? null,
+              fromLoc: item.fromLoc ?? null,
+              toLoc: item.toLoc ?? null,
+            }}
+            qrImageSrc={job.qrUrls[index]}
+          />
+        ))}
+      </div>,
+      document.body
+    )
+  }
 
   return createPortal(
     <div id="print-root" className="print-labels-root">
